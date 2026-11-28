@@ -1,0 +1,2496 @@
+AURELIUS PAY
+Cahier des charges fonctionnel et technique pour le développement
+
+Version 1.0 du 28 novembre 2026. Porteur du projet : Marc Aurele Yetgang. Nom commercial provisoire :
+AURELIUS PAY. Destinataires : direction produit, développeurs, responsables sécurité, opérations, conformité et
+partenaires financiers.
+Ce document définit une application de paiement du quotidien pour les résidents du Cameroun et la
+diaspora, avec une architecture préparée à une extension pays par pays. Il sert à établir un devis,
+concevoir les écrans, développer les services et vérifier les livraisons. Les fonctionnalités couvrent les
+salaires, envois aux proches, commerces, loyers, santé, factures, scolarité, tontines, hôtels et dépôts ou
+retraits chez des agents mandatés.
+Les exigences décidées par le porteur sont distinguées des propositions techniques et des
+dépendances externes. Les paramètres de sécurité, règles fiscales, limites réglementaires et modalités
+bancaires doivent être validés avant leur activation en production. Aucun accord bancaire, agrément,
+tarif de prestataire ou accès à une API n’est considéré comme acquis par ce document.
+
+Organisation de la lecture
+   Direction produit : chapitres 1 à 14 et 25 à 28.
+   Développeurs et architectes : ensemble du document, notamment chapitres 15 à 22.
+   Sécurité et conformité : chapitres 5, 6, 11 à 16, 21 à 24 et 27.
+   Réseau d’agents et support : chapitres 11, 14, 23 et 24.
+   Recette et réception des livraisons : chapitres 25 à 28.
+
+
+
+
+AURELIUS PAY Version 1.0                     Page 1 sur 45
+Sommaire
+1 Vision du produit et exigences fondatrices
+2 Vocabulaire et règles de lecture
+3 Architecture des interfaces
+4 Rôles et permissions
+5 Création du compte et numéro de compte
+6 Connexion PIN et récupération
+7 Parcours commun de paiement
+8 Interface Business et salaires
+9 Paiements des dépenses et des factures
+10 Tontines et associations
+11 Réseau des agents partenaires
+12 Diaspora et connexions financières externes
+13 Fiscalité frais et reversements
+14 Cycle de vie des opérations
+15 Registre comptable et protection des fonds
+16 Risque fraude et sécurité
+17 Modèle de données
+18 Contrats des API
+19 Architecture technique et organisation du code
+20 Contrats des intégrations
+21 Données personnelles et conformité
+22 Qualité de service et exploitation technique
+23 Assistance incidents et litiges
+24 Indicateurs et gouvernance du produit
+25 Plan de vérification et de recette
+26 Phases de développement et portes de validation
+27 Registre des décisions et paramètres à figer
+28 Dossier à remettre et critères de réception
+29 Références et fondements documentaires
+
+
+
+
+AURELIUS PAY Version 1.0                   Page 2 sur 45
+1 Vision du produit et exigences fondatrices
+Finalité
+Permettre à une personne de recevoir son argent, de le conserver dans son portefeuille de paiement, de
+l’envoyer et de payer ses dépenses courantes avec une utilisation simple. Le bénéficiaire doit pouvoir
+réutiliser ses encaissements pour ses propres dépenses. Les partenaires physiques assurent l’accès
+aux espèces lorsque cela reste nécessaire, notamment dans les zones éloignées.
+Le produit cible une réduction de l’usage des espèces par l’acceptation et la facilité de paiement. Il ne
+supprime pas le droit du client d’obtenir la restitution de son argent selon les conditions applicables.
+L’activité télécom n’entre pas dans ce développement.
+
+Décisions du porteur à respecter
+     ID                     Exigence ferme                         Conséquence pour le développement
+
+             Paiement généraliste au Cameroun et depuis
+  REQ-01                                                      Ne pas concevoir un produit limité à la scolarité
+             la diaspora
+
+                                                              Séparer les droits des particuliers, professionnels,
+  REQ-02     Plusieurs interfaces sur un système commun
+                                                              employeurs, groupes, agents et équipes internes
+
+             Numéro de compte propre à chaque compte          Identifiant stable indépendant du téléphone et de
+  REQ-03
+             de paiement                                      l’email
+
+                                                              Aucun compte ne peut initier un paiement avant
+  REQ-04     Création obligatoire d’un PIN secret
+                                                              l’enregistrement de son moyen d’autorisation
+
+                                                              Chaque débit initié par le client exige une
+  REQ-05     PIN exigé pour les paiements
+                                                              autorisation transactionnelle avec PIN
+
+                                                              Aucun SMS ni USSD indispensable pour
+  REQ-06     Connexion sans code SMS                          l’inscription, la connexion ou la récupération
+                                                              AURELIUS PAY
+
+             Vérifications renforcées pour les opérations     Contrôle avant exécution et possibilité d’examen
+  REQ-07
+             inhabituelles                                    humain pour les risques élevés
+
+             Dépôts et retraits chez des partenaires          Interface agent, liquidité, reçus, supervision et
+  REQ-08
+             installés                                        traitement des litiges
+
+                                                              Moteur fiscal par juridiction, traçabilité et
+  REQ-09     Collecte des taxes applicables
+                                                              reversements selon les obligations attribuées
+
+                                                              Compte receveur, favoris, paiements employeurs
+  REQ-10     Recevoir son salaire et envoyer aux proches
+                                                              et connexions bancaires adaptées
+
+                                                              Règles de groupe, contributions et distributions
+  REQ-11     Tontines et associations
+                                                              explicitement autorisées
+
+                                                              Parcours courts et protection vérifiable du serveur,
+  REQ-12     Simplicité et sécurité élevées
+                                                              des comptes et des fonds
+
+
+Propositions de référence
+Pour permettre le chiffrage, la présente version propose un PIN de six chiffres, une connexion par
+passkey ou authentificateur cryptographique approuvé, un serveur organisé en monolithe modulaire et
+
+
+AURELIUS PAY Version 1.0                      Page 3 sur 45
+un registre comptable central en partie double. Ce sont des choix de conception proposés, pas des
+exigences légales universelles. Leur modification passe par le registre des décisions du chapitre 27.
+
+Fonctions soumises à des partenaires
+L’accès aux comptes bancaires, au GIMAC, aux autres portefeuilles, aux cartes étrangères, aux
+facturiers, à la réservation d’hôtels et aux versements fiscaux dépend d’accords, de spécifications et
+d’autorisations. Chaque connexion reste désactivée tant que ses conditions ne sont pas remplies. Une
+interface de démonstration ne doit jamais laisser croire qu’une connexion financière réelle existe.
+Les offres d’épargne rémunérée, crédit, assurance ou conservation réglementée de fonds collectifs font
+l’objet de dossiers distincts avant activation. Un coffre de répartition non rémunéré peut organiser
+l’argent disponible, sans le présenter comme un placement.
+
+
+2 Vocabulaire et règles de lecture
+Termes métier
+           Terme                                             Définition retenue
+
+ Utilisateur               Personne physique qui s’authentifie et agit avec des droits attribués
+
+ Organisation              Entreprise, institution ou association représentée par des utilisateurs habilités
+
+                           Compte nominatif particulier ou professionnel, rattaché à une entité juridique et à
+ Compte de paiement
+                           une juridiction
+
+                           Vue des fonds d’un compte dans une devise ; un compte multidevise futur
+ Portefeuille
+                           comporte des portefeuilles séparés
+
+ Numéro AURELIUS           Identifiant public du compte ; il ne vaut pas automatiquement RIB ou IBAN
+
+                           Proposition serveur du bénéficiaire, du montant, des frais, des taxes et du total à
+ Devis de paiement
+                           autoriser
+
+ Ordre de paiement         Instruction autorisée, identifiable et traçable, distincte de ses tentatives techniques
+
+ Réservation de fonds      Somme temporairement indisponible pendant le traitement d’un ordre
+
+ Agent                     Partenaire habilité à servir certaines opérations au nom du prestataire agréé
+
+ Cantonnement              Protection des fonds de clientèle chez la banque selon le montage applicable
+
+ Idempotence               Répéter une demande technique ne produit pas un second effet financier
+
+                           Comparaison des mouvements et soldes internes avec ceux des banques et
+ Rapprochement
+                           prestataires
+
+                           Autorisation documentée précisant qui peut agir, sur quels montants et pendant
+ Mandat
+                           quelle période
+
+
+Niveaux de prescription
+« Doit » désigne une exigence de cette spécification. « Proposition » désigne un choix de référence à
+arbitrer. « Dépendance » désigne un élément extérieur nécessaire. « Porte de validation » désigne une
+condition obligatoire avant ouverture d’une fonction réelle. Les règles de droit prévalent sur une
+configuration métier et nécessitent une validation locale documentée.
+
+
+AURELIUS PAY Version 1.0                    Page 4 sur 45
+Découpage juridique et financier
+Chaque mouvement identifie au minimum l’entité juridique opératrice, le pays du compte émetteur, le
+pays du compte bénéficiaire, la devise, le canal, le prestataire et la qualification de l’opération. Une
+monnaie commune ne remplace pas la qualification fiscale et réglementaire par pays.
+Les mouvements entre pays, entités ou devises ne sont pas traités comme un simple transfert interne
+tant que leurs circuits de règlement et leurs responsabilités ne sont pas définis.
+
+
+3 Architecture des interfaces
+Surfaces à livrer
+          Surface             Support principal                                 Utilisation
+
+ AURELIUS PAY              Application Android et      Argent personnel, paiements, proches, factures et accès
+ Particulier               iOS                         aux agents
+
+ AURELIUS PAY              Portail web et vues         Encaissements, factures, gestion d’établissements et
+ Business                  mobiles adaptées            paiements professionnels
+
+                           Espace du portail           Bénéficiaires salariés, préparation et validation des
+ Employeur
+                           Business                    salaires
+
+                           Espace dans les
+ Tontine et association                                Règles du groupe, calendrier, contributions et distributions
+                           interfaces autorisées
+
+                           Application dédiée ou
+                                                       Caisse, dépôts, retraits, réapprovisionnement et
+ AURELIUS PAY Agent        distribution
+                                                       réclamations
+                           professionnelle séparée
+
+                                                       Support, conformité, fraude, finance, agents et
+ Administration            Portail interne séparé
+                                                       paramétrage
+
+Une personne peut avoir plusieurs fonctions, mais son contexte actif doit être visible : compte
+personnel, organisation ou agence. Changer de contexte ne doit jamais transférer les permissions d’un
+compte à un autre. L’administration ne partage pas les sessions du portail client.
+
+Navigation du particulier
+Accueil : solde disponible, sommes réservées identifiables, cinq actions principales Envoyer, Payer,
+Recevoir, Déposer et Retirer. Présenter les favoris et l’historique récent sous ces actions. Le solde peut
+être masqué par le client.
+Payer ouvre les catégories loyers, santé, éducation, factures, commerces, tontines et hôtels. L’accès
+aux catégories est un raccourci vers le moteur commun ; aucune catégorie ne contourne les
+vérifications.
+Recevoir présente le numéro de compte, le QR code de réception et les coordonnées bancaires
+réellement disponibles. Envoyer propose un favori, un numéro AURELIUS ou un QR code. L’accès au
+carnet d’adresses du téléphone est facultatif et soumis au consentement.
+
+Inventaire minimal des écrans
+       Ensemble                                                Écrans obligatoires
+
+ Entrée                    Langue, présentation des frais et conditions, création de compte, consentements
+
+
+AURELIUS PAY Version 1.0                       Page 5 sur 45
+         Ensemble                                               Écrans obligatoires
+
+ Identité                  Pièce et informations demandées, suivi de dossier, demande de complément
+
+ Accès                     Enregistrement d’appareil, création et confirmation du PIN, connexion, récupération
+
+ Compte                    Accueil, numéro et QR, profil, appareils, sécurité, limites et fermeture
+
+                           Recherche du bénéficiaire, saisie, devis, vérification, PIN, contrôle renforcé, statut et
+ Paiement
+                           reçu
+
+ Factures                  Annuaire, référence de facture, détail, paiement partiel autorisé, historique
+
+                           Carte et liste d’agents, détails du point, demande de dépôt ou retrait, statut, reçu et
+ Espèces
+                           litige
+
+ Groupes                   Groupes, règles, adhésion, calendrier, contributions, approbations et distributions
+
+ Historique                Liste filtrable, détail, frais et taxes, justificatif, signalement et suivi de réclamation
+
+                           Établissements, caisses, collaborateurs, factures, encaissements, exports et
+ Business
+                           remboursements
+
+ Employeur                 Salariés, préparation, erreurs, validations, exécution et résultat de chaque ordre
+
+                           Ouverture de caisse, opérations, espèces, solde électronique, approvisionnement et
+ Agent
+                           clôture
+
+                           Files de dossiers, recherche contrôlée, investigation, rapprochement, déclarations et
+ Interne
+                           journaux
+
+Tous les écrans disposent d’états chargement, absence de données, erreur, accès refusé et connexion
+interrompue. Les messages de paiement distinguent clairement une opération échouée d’une opération
+encore en vérification.
+
+
+4 Rôles et permissions
+Principe de séparation
+Les permissions sont vérifiées sur le serveur pour chaque demande et chaque objet. Le masquage d’un
+bouton ne constitue pas une protection. Toute action identifie l’utilisateur réel, l’organisation représentée
+et le compte concerné.
+
+           Rôle              Autorisations principales                               Limites obligatoires
+
+                     Son profil, ses comptes, paiements et             Aucun accès aux comptes d’un proche sans
+ Particulier
+                     réclamations                                      mandat formel
+
+ Propriétaire        Paramétrage de son organisation,                  Pas de modification directe des écritures
+ professionnel       collaborateurs et bénéficiaires                   comptables
+
+                     Créer des demandes et consulter les               Aucun accès aux salaires ni aux dépenses
+ Caissier marchand
+                     encaissements de sa caisse                        personnelles du propriétaire
+
+ Préparateur de      Préparer les données et corriger les              Ne valide pas seul les paiements qu’il a
+ paie                erreurs                                           préparés
+
+ Approbateur de      Vérifier et autoriser les ordres dans ses
+                                                                       Aucun changement silencieux après validation
+ paie                limites
+
+
+AURELIUS PAY Version 1.0                        Page 6 sur 45
+       Rôle                 Autorisations principales                         Limites obligatoires
+
+ Responsable de      Proposer des règles et suivre les           Aucun retrait libre dans les portefeuilles des
+ groupe              contributions                               membres
+
+                     Voir ses droits, cotiser et consulter les   Confidentialité des informations des autres
+ Membre de groupe
+                     éléments autorisés                          membres
+
+                     Dépôt et retrait de son point et de sa      N’obtient jamais le PIN client et ne modifie pas
+ Agent opérateur
+                     caisse                                      son identité
+
+ Superviseur         Suivi de liquidité et demandes              Pas de création d’argent ni de manipulation de
+ agents              d’approvisionnement                         soldes
+
+                     Dossiers et données nécessaires à           Pas d’autorisation de paiement ni de
+ Support
+                     l’assistance                                récupération unilatérale
+
+                     Dossiers KYC et contrôles
+ Conformité                                                      Accès documenté et limité à sa mission
+                     réglementaires
+
+                     Alertes, mesures de protection et           Pas d’effacement de preuves ni de transfert
+ Fraude
+                     investigations                              libre des fonds
+
+                     Rapprochement, règlement et                 Double validation pour les ajustements et
+ Finance
+                     propositions d’ajustement                   reversements sensibles
+
+ Administrateur
+                     Infrastructure et déploiements              Pas de pouvoir métier illimité sur les fonds
+ technique
+
+                     Consultation en lecture seule et exports    Aucun changement de configuration ou de
+ Auditeur
+                     autorisés                                   données
+
+
+Actions nécessitant deux personnes
+Prévoir une séparation préparation et approbation pour les modifications fiscales, plafonds sensibles,
+comptes de règlement, bénéficiaires institutionnels, ajustements comptables, décaissements de
+trésorerie et récupérations manuelles à risque élevé. L’initiateur ne peut approuver sa propre demande.
+Les accès d’urgence sont temporaires, justifiés, journalisés et revus.
+
+
+5 Création du compte et numéro de compte
+Parcours particulier
+1. Choisir la langue et le pays de résidence ou d’ouverture selon les règles du service.
+2. Consulter et accepter les conditions applicables et l’information sur les données personnelles.
+3. Créer l’identité de connexion AURELIUS et associer un appareil sécurisé.
+4. Fournir les éléments KYC demandés pour le pays et le niveau de compte.
+5. Créer puis confirmer le PIN de paiement ; aucune valeur de démonstration ne doit être préremplie.
+6. Préparer une méthode de récupération et expliquer la marche à suivre en cas de perte d’appareil.
+7. Après validation requise, activer le compte de paiement, attribuer son numéro et afficher ses limites.
+Un profil provisoire peut exister pour déposer un dossier ; il ne devient pas un compte utilisable avant
+les conditions d’activation. Un email peut être vérifié pour les communications et certaines étapes
+
+
+
+AURELIUS PAY Version 1.0                      Page 7 sur 45
+approuvées. La possession d’un email ou d’un numéro de téléphone ne prouve pas à elle seule l’identité
+financière.
+Le téléphone ne constitue pas l’identifiant primaire. Sa collecte comme coordonnée est facultative sauf
+exigence locale ou du partenaire validée. Aucune possession de numéro non vérifiée ne permet de
+retrouver automatiquement un compte bénéficiaire.
+
+Parcours professionnel et agent
+Recueillir les informations d’existence de l’organisation, ses responsables, ses bénéficiaires effectifs et
+les habilitations du représentant selon la politique applicable. Vérifier séparément l’établissement et les
+personnes qui l’exploitent. Un agent fait l’objet d’une validation supplémentaire du point physique, du
+contrat, de la formation et de sa capacité à gérer la liquidité.
+L’âge minimum, les pièces recevables, niveaux KYC, plafonds et restrictions sont des configurations
+légales validées par pays. L’offre initiale proposée est destinée aux personnes ayant la capacité légale
+requise ; tout produit pour mineurs nécessite un parcours spécifique.
+
+Numéro AURELIUS
+Le système utilise deux identifiants : un UUID interne non significatif et un numéro public unique. Le
+numéro public ne contient aucune donnée d’identité, date de naissance ou numéro de téléphone. Il n’est
+jamais recyclé après fermeture. La recherche de bénéficiaire est authentifiée et limitée pour éviter
+l’énumération des comptes.
+Proposition de format interne à valider : préfixe AP, pays d’ouverture sur deux lettres, quatorze chiffres
+aléatoires et deux chiffres de contrôle. Générer avec une source aléatoire cryptographique, imposer une
+contrainte UNIQUE et réessayer en cas de collision. Proposition de contrôle : convertir les lettres A à Z
+en valeurs 10 à 35, conserver les chiffres, puis calculer les deux chiffres comme 98 moins le reste
+modulo 97 de la chaîne convertie terminée par 00. La chaîne complète avec ces deux chiffres doit
+donner un reste de 1 modulo 97. Cette convention interne doit être testée et validée avec le format
+retenu ; elle ne certifie aucune compatibilité bancaire. Un QR évite la saisie manuelle de cette chaîne.
+Un numéro destiné à recevoir des virements bancaires externes est fourni ou routé par le partenaire
+bancaire selon son propre contrat. L’écran ne présente des coordonnées bancaires que lorsqu’elles
+sont réellement opérationnelles et rattachées au titulaire concerné.
+
+Cycle de vie
+             État                                                    Effet
+
+ Dossier en préparation    Collecte d’informations, aucun paiement réel
+
+ Vérification en cours     Dossier transmis, demandes de complément possibles
+
+ Actif                     Opérations autorisées dans les limites du compte
+
+ Restreint                 Fonctions précisément limitées avec motif et recours selon les obligations applicables
+
+ Suspendu                  Protection ou restriction réglementaire, droits résiduels définis
+
+ Fermeture demandée        Traitement des opérations en cours et du solde selon le processus applicable
+
+                           Aucun nouveau mouvement client, conservation des preuves et traitement des
+ Fermé
+                           obligations restantes
+
+La restriction de paiement ne doit pas masquer l’historique ni supprimer les voies de réclamation. Les
+communications liées à une investigation réglementaire suivent les règles de confidentialité applicables.
+
+AURELIUS PAY Version 1.0                       Page 8 sur 45
+6 Connexion PIN et récupération
+Connexion sans SMS obligatoire
+Le parcours cible utilise une passkey ou un authentificateur cryptographique approuvé, avec preuve de
+possession d’un appareil ou d’une clé enregistrée. Le déverrouillage local peut utiliser le code de
+l’appareil ou sa biométrie selon compatibilité et autorisations. Une vérification locale seule ne suffit
+jamais : le serveur vérifie le défi cryptographique et la session. Références techniques : S05 et S06.
+Il faut tester l’inscription, le changement d’appareil et la récupération sans SMS AURELIUS. Une
+passkey synchronisée peut dépendre des procédures du fournisseur du gestionnaire de clés ; une voie
+de secours indépendante doit être proposée. Le mécanisme exact, notamment biométrie ou
+confirmation par courriel, est validé avec le prestataire réglementé avant production. Le présent
+document ne considère pas les recommandations NIST comme une loi camerounaise.
+
+PIN de paiement
+Chaque personne physique possède son PIN personnel. Les collaborateurs d’une organisation ou d’un
+point agent ne partagent pas un PIN collectif : leurs droits propres déterminent les comptes qu’ils
+peuvent engager. Proposition : six chiffres, saisis deux fois lors de la création. Refuser les suites
+triviales et les codes présents sur une liste locale de valeurs trop communes. Ne pas construire une
+règle dont la seule fonction serait de collecter des informations personnelles supplémentaires.
+Le PIN est demandé pour chaque ordre de débit initié par l’utilisateur. Une biométrie de connexion ne le
+remplace pas. Le PIN n’est jamais envoyé par email ou SMS, affiché au support, conservé en clair ni
+mémorisé par les journaux, outils d’analyse ou captures techniques. Il ne doit pas rester stocké dans
+l’application après usage.
+Pour un PIN vérifié par le serveur, prévoir un vérificateur cryptographique avec sel propre et secret
+additionnel protégé par un gestionnaire de clés ou HSM ; les paramètres de dérivation sont évalués par
+l’équipe sécurité. Un simple hachage rapide d’un code de six chiffres est insuffisant. Les clés d’appareil
+restent dans le stockage sécurisé de la plateforme. Le PIN de portefeuille est distinct d’un PIN de carte
+bancaire.
+Limiter les tentatives par compte, authentificateur et origine. Proposition de départ : temporisation
+croissante après cinq échecs, sans réinitialiser le compteur en changeant d’adresse IP. La politique
+définit le verrouillage et la récupération ; elle évite de permettre à un tiers de bloquer facilement un
+compte par de simples demandes publiques.
+Le changement volontaire du PIN exige le PIN actuel et une authentification forte. Un oubli relève de la
+récupération renforcée. Un changement ou une réinitialisation invalide les preuves PIN de paiement
+encore ouvertes et notifie le titulaire ; un simple lien reçu par email ne suffit pas.
+
+Autorisation liée au paiement
+Après préparation du devis, le serveur crée un défi unique lié à l’ordre, au bénéficiaire, au montant, aux
+frais, taxes, devise, expiration et version du devis. Le client affiche ces données, recueille le PIN et
+produit la preuve de l’authentificateur enregistré. Le serveur valide les deux éléments et le statut de
+risque avant toute exécution. Un changement de bénéficiaire ou de total exige un nouveau devis et une
+nouvelle autorisation. Voir S07.
+Une preuve expirée, réutilisée ou destinée à un autre ordre est rejetée. Le serveur est l’autorité sur la
+validité de la transaction ; il ne se fie jamais à un booléen « PIN validé » envoyé par le téléphone.
+
+
+
+
+AURELIUS PAY Version 1.0                    Page 9 sur 45
+Sessions et appareils
+Sessions courtes, renouvellement avec rotation des jetons et révocation des familles compromises.
+Cookies de portail sécurisés et protection contre les requêtes intersites ; stockage des jetons mobiles
+dans le coffre sécurisé du système. Le vol d’une session ne doit pas autoriser un paiement sans le
+contrôle transactionnel.
+Le client peut voir ses appareils, révoquer un appareil et fermer ses autres sessions. L’enregistrement
+d’un nouvel authentificateur exige une preuve actuelle ou un parcours de récupération renforcé. Notifier
+les changements sensibles par les canaux disponibles, en limitant les données visibles sur l’écran
+verrouillé.
+
+Récupération du compte
+Prévoir un second authentificateur ou des codes de secours longs, à usage unique, remis lors d’une
+session sûre. Le client doit pouvoir les conserver séparément du téléphone. Les codes de secours
+servent à une récupération encadrée, pas à remplacer le PIN de paiement habituel.
+En l’absence de moyen disponible : nouvelle vérification d’identité, contrôle de cohérence avec le
+dossier, examen humain si nécessaire et séparation des rôles de validation. L’email seul, les questions
+personnelles faciles à deviner et l’appel d’un prétendu proche ne permettent pas de prendre le contrôle
+du compte.
+Après récupération à risque : révoquer les anciennes sessions et clés concernées, notifier le titulaire et
+appliquer des restrictions temporaires proportionnées avant les gros débits. Les délais exacts sont
+définis dans la politique de risque. L’assistance ne demande jamais le PIN complet.
+
+Paiements programmés et PIN obligatoire
+La référence initiale est une échéance préparée avec rappel, puis confirmation du client par PIN au
+moment de payer. Aucun débit récurrent autonome n’est introduit implicitement. Un mandat de
+prélèvement ou de lot devra faire l’objet d’une décision produit explicite, d’un parcours de consentement
+et d’une validation réglementaire avant de permettre une exécution sans nouveau PIN pour chaque
+ordre.
+Les réceptions, corrections techniques et restitutions réglementaires ne sont pas des paiements
+volontaires initiés par le client. Leur autorisation repose sur des règles spécifiques, une justification et
+des contrôles internes ; elles ne permettent pas de contourner la règle sur les débits volontaires.
+
+
+7 Parcours commun de paiement
+Préparation
+Le client choisit un favori, un QR ou un numéro de compte. Le serveur vérifie le destinataire, son état, la
+devise et la capacité à recevoir. Afficher le nom vérifié ou le nom commercial vérifié et une partie du
+numéro pour réduire les erreurs. Un surnom tel que Maman est une préférence personnelle, pas une
+preuve d’identité du bénéficiaire.
+Le montant doit être strictement positif, dans l’unité monétaire permise, et compatible avec les limites
+cumulées. Un QR statique identifie un bénéficiaire ; il n’autorise pas à débiter le compte qui le présente.
+Un QR de facture peut porter une référence, un montant et une expiration vérifiables côté serveur.
+
+Devis et confirmation
+Le devis affiche le montant destiné au bénéficiaire, les frais commerciaux, les taxes détaillées, le total
+débité, les éventuels frais côté bénéficiaire connus et le solde disponible estimé après opération. Pour
+
+AURELIUS PAY Version 1.0                    Page 10 sur 45
+une opération internationale, ajouter les deux devises, le taux, la durée de validité et le montant garanti
+ou estimé selon le contrat.
+Le serveur calcule les frais et taxes. Le client n’envoie jamais son propre total comme source de vérité.
+Une nouvelle règle fiscale ne modifie pas silencieusement un devis déjà autorisé ; si une nouvelle
+autorisation devient nécessaire, le client reçoit un devis mis à jour.
+
+Exécution interne
+Après PIN, preuve transactionnelle et décision de risque favorable, réserver ou comptabiliser les fonds
+dans une transaction de base de données. Une simple saisie ou consultation de devis ne permet pas à
+un tiers de réserver les fonds du client ; une réservation de paiement exige une autorisation valable du
+titulaire ou du représentant habilité. Pour un transfert interne immédiat, le débit, le crédit bénéficiaire, les
+frais et taxes sont enregistrés ensemble. L’opération réussit entièrement ou n’a aucun effet financier
+définitif.
+Une notification informe les deux parties selon leurs préférences. L’échec d’un email ou d’une
+notification ne remet pas en cause un paiement déjà comptabilisé.
+
+Historique et reçus
+Le détail comporte référence unique, date, statut, identité des parties dans les limites de confidentialité,
+montant, devise, frais, taxes, total, canal et moyen d’assistance. Le client peut télécharger un reçu
+accessible. Un reçu « en cours » ne doit pas ressembler à une preuve de paiement définitif.
+Une capture d’écran n’est jamais la source de vérité d’un commerçant ou d’un agent. Leur interface
+consulte le statut serveur de l’ordre concerné.
+
+Erreur de bénéficiaire et annulation
+Avant exécution, une annulation libère la réservation selon le statut. Après exécution définitive, une
+demande de retour suit un processus distinct ; aucun remboursement n’est promis comme un simple
+bouton universel. Le traitement dépend du bénéficiaire, du réseau et des obligations applicables. La
+demande, les décisions et les éventuels mouvements de retour restent liés à l’opération initiale.
+
+
+8 Interface Business et salaires
+Organisation et établissements
+Une organisation possède ses établissements, caisses, collaborateurs et comptes autorisés. Chaque
+établissement a un nom vérifié, une adresse, un identifiant et les services qu’il peut proposer. Les
+utilisateurs reçoivent des permissions par établissement et fonction. Les départs de salariés révoquent
+leurs accès sans supprimer les preuves de leurs actions passées.
+Le commerçant peut afficher un QR statique, générer une demande de montant précis ou envoyer un
+lien de paiement signé et expirant. Les références personnelles ne sont pas exposées dans des URL
+publiques. L’ouverture d’un lien ne déclenche aucun débit.
+
+Encaissements et remboursements
+La caisse affiche les paiements attendus et confirmés. Une vente possède une référence unique et une
+politique de paiement partiel ou multiple. Le système empêche le dépassement involontaire du montant
+dû lorsqu’un lien est ouvert sur deux téléphones. Les paiements fractionnés expressément permis sont
+consolidés dans la facture.
+
+
+
+AURELIUS PAY Version 1.0                    Page 11 sur 45
+Un remboursement référence le paiement initial, son bénéficiaire et son solde remboursable. Le cumul
+des remboursements ne dépasse pas le montant éligible. Appliquer les règles fiscales et les conditions
+de frais au remboursement. La personne qui prépare un remboursement important peut être distincte de
+celle qui l’approuve. Aucun remboursement n’est envoyé à un compte arbitraire fourni dans un message
+de support.
+
+Salaires et versements professionnels
+L’employeur alimente son compte par un circuit bancaire validé. L’application distingue un
+approvisionnement annoncé d’un crédit effectivement disponible. Un salarié fournit son numéro
+AURELIUS ou ses coordonnées bancaires opérationnelles. Vérifier l’existence du compte et afficher le
+titulaire avant autorisation.
+Un fichier de paie contient une référence de période, le salarié, le compte destinataire, le montant et la
+devise. Le format doit être documenté, avec import CSV sécurisé, modèle téléchargeable et protection
+contre les formules dangereuses lors des exports. Éviter les données de paie inutiles au paiement.
+L’employeur peut tenir son calcul de paie dans son système habituel.
+Le système contrôle les lignes en double, bénéficiaires inactifs, devises incompatibles, montants
+incorrects, références déjà payées, droits des approbateurs et provisions. Présenter les erreurs avant
+exécution. Une référence employeur, période et ligne sert à prévenir un nouveau versement involontaire
+; les régularisations explicites utilisent une référence distincte et un motif.
+
+Autorisation des lots
+La préparation d’un lot et sa validation organisationnelle sont séparées. Après validation, ses
+bénéficiaires et montants deviennent immuables ; une modification invalide les autorisations et génère
+une nouvelle version.
+Pour respecter REQ-05, la version de référence exige le PIN pour chaque ordre de débit. Une
+autorisation unique couvrant un lot complet n’est activée qu’après décision DEC-03 définissant un
+mandat explicite, une présentation contrôlable de toutes les lignes et une signature liée au contenu
+complet. Aucun serveur ne conserve un PIN pour exécuter les lignes ultérieures.
+La réception d’un salaire sur un compte actif ne demande pas le PIN du salarié. Il ne voit que ses
+propres mouvements. L’employeur reçoit le résultat de chaque paiement ; un lot partiellement réussi ne
+doit pas être réexécuté en totalité.
+
+Données métier des salaires
+L’application peut distinguer le brut, les retenues déclarées par l’employeur et le net à payer, mais le
+calcul de l’impôt sur le revenu ou des cotisations n’est pas inféré du simple montant reçu. Toute fonction
+de paie complète nécessite des règles locales séparées. Les frais et taxes sur le service de paiement
+restent identifiés indépendamment.
+
+
+9 Paiements des dépenses et des factures
+Moteur commun des factures
+Une facture contient l’émetteur, une référence unique dans son périmètre, le client ou dossier concerné,
+la devise, le montant, les taxes déjà comprises, l’échéance, l’état et les règles de paiement partiel.
+L’utilisateur n’a pas besoin de stocker toutes les catégories de factures dans son téléphone : elles sont
+retrouvées par référence ou bénéficiaire autorisé.
+
+
+
+AURELIUS PAY Version 1.0                   Page 12 sur 45
+Le serveur du facturier confirme si une facture est payable et le montant actuel. Sans connexion au
+facturier, afficher une demande émise par un établissement vérifié et les limites de cette vérification. Le
+règlement de l’argent et la confirmation métier du facturier sont des états distincts : reçu payé, puis
+confirmation du fournisseur si nécessaire.
+
+Cas par catégorie
+         Catégorie                                     Données et contrôles propres
+
+                           Bailleur vérifié, logement, contrat ou référence, période, montant dû et quittance ;
+ Loyer
+                           intégration PIOL par contrat d’API
+
+                           Établissement, numéro de facture ou dossier financier, montant et reçu ; minimiser les
+ Santé
+                           données de diagnostic
+
+                           Établissement, élève ou matricule limité au nécessaire, année ou période, échéances
+ Éducation
+                           et reçu
+
+                           Numéro d’abonné ou compteur, facture ou recharge, confirmation du facturier,
+ Électricité et eau
+                           restitution du jeton de recharge si applicable
+
+ Internet et téléphone     Compte fournisseur, produit ou abonnement et période
+
+ Commerce                  Marchand, caisse, référence de vente, montant, remise et taxes figurant sur la facture
+
+                           Établissement, réservation, dates, montant d’acompte ou solde, règles d’annulation et
+ Hôtel
+                           confirmation
+
+ Autres services           Émetteur habilité, qualification de l’opération et référence contrôlable
+
+
+Paiement par un tiers ou depuis la diaspora
+Le payeur peut régler la facture d’un proche sans obtenir l’accès à son compte personnel. Présenter
+l’identité de l’émetteur et la référence de la dépense. Le droit de consulter les détails d’une facture
+sensible est géré séparément du droit de la payer. Par exemple, payer un hôpital ne donne pas
+automatiquement accès aux informations médicales du patient.
+Le reçu doit permettre au payeur et au bénéficiaire autorisé de constater le règlement. Les notifications
+sont adressées aux personnes dont les coordonnées et les droits sont vérifiés.
+
+Réservations d’hôtel
+Prévoir deux niveaux de service. Le paiement d’une réservation déjà établie utilise une facture ou un
+lien de l’hôtel. La recherche et la réservation de chambres dans l’application demandent une connexion
+à l’inventaire et aux conditions de l’hôtel ou de son fournisseur.
+Pour la réservation native, obtenir un maintien temporaire de disponibilité, présenter le prix total et les
+conditions, puis autoriser le paiement. Le système gère la réservation confirmée, l’expiration,
+l’indisponibilité et le remboursement ou déblocage prévu lorsque la confirmation échoue. Les
+responsabilités et délais sont fixés dans le contrat partenaire. Le paiement seul ne crée pas une
+chambre disponible.
+
+Loyers et paiements récurrents
+Un échéancier produit des demandes à payer et des rappels. Il ne prélève pas automatiquement le
+portefeuille dans la version de référence. L’utilisateur confirme chaque règlement par PIN. Une quittance
+
+
+
+AURELIUS PAY Version 1.0                      Page 13 sur 45
+est produite par la partie habilitée et peut être liée au justificatif de paiement ; les deux documents
+conservent leur nature propre.
+
+
+10 Tontines et associations
+Configuration du groupe
+Créer un groupe, définir ses responsables, ses membres, la devise, le montant des contributions, le
+calendrier, l’ordre des bénéficiaires et les conditions de sortie. Les membres consultent et acceptent les
+règles avant leur première participation. Toute modification sensible est versionnée et approuvée selon
+la règle de gouvernance du groupe.
+Les informations visibles par chaque membre sont définies : ses versements, le calendrier, les montants
+collectés et les éléments nécessaires à la transparence. Le groupe ne donne aucun accès aux autres
+dépenses personnelles des membres.
+
+Cotisation
+À chaque échéance, générer un appel de cotisation et un rappel. Le membre confirme le bénéficiaire ou
+le compte collectif autorisé, le montant, les frais et taxes, puis saisit son PIN. Relier le paiement à une
+échéance pour éviter qu’une même contribution soit comptée deux fois après une coupure réseau.
+Un retard, une contribution partielle ou un changement de membre produit un état visible et un
+traitement prévu par les règles acceptées. L’application ne paie pas à la place d’un membre défaillant et
+ne garantit pas un rendement ou la solvabilité d’un participant.
+
+Conservation et distribution des fonds
+Le mode initial peut organiser des versements directement au bénéficiaire désigné avec suivi collectif.
+Un portefeuille collectif conservant les fonds n’est activé qu’après validation de la titularité, des droits
+des membres, de la protection des fonds et du périmètre réglementaire du partenaire.
+Dans le mode collectif autorisé, distinguer le solde total, les fonds réservés pour un tour et les montants
+distribuables. Un responsable ne peut modifier un bénéficiaire et retirer immédiatement sans les
+approbations requises. La distribution exige les autorisations applicables et le PIN des personnes
+habilitées. Le transfert financier est inscrit dans le même registre que les autres paiements.
+Le scénario d’une tontine rotative à contributions fixes doit être livré et testé avant d’ajouter des
+mécanismes d’enchères, crédit ou rémunération, qui exigent une qualification séparée.
+
+
+11 Réseau des agents partenaires
+Recrutement et habilitation
+Le dossier d’agent contient son identité ou celle de son organisation, le point physique, les
+responsables, les coordonnées, les services autorisés, les horaires, le contrat, les formations et les
+limites opérationnelles. L’interface publique permet de vérifier qu’un point est actif. L’agent affiche la
+marque et les tarifs approuvés.
+Le règlement CEMAC encadre le recours à des distributeurs et sous-distributeurs habilités et la
+responsabilité du prestataire pour leurs opérations. Le partenaire réglementé valide les habilitations et
+contrôles requis. Référence S01, articles 63 à 66.
+
+
+
+
+AURELIUS PAY Version 1.0                    Page 14 sur 45
+Deux réserves distinctes
+Les espèces disponibles chez l’agent servent aux retraits. Son solde électronique préfinancé sert aux
+dépôts clients. La réception physique d’espèces ne permet jamais à l’agent de créer un crédit
+électronique sans contrepartie. Un stock d’espèces déclaré dans l’application ne constitue pas une
+preuve bancaire ni une garantie absolue de disponibilité.
+L’agent dispose de limites par opération, par journée, par caisse et par employé. Les commissions sont
+définies dans un barème versionné. Aucun frais manuel non prévu ne peut être ajouté à l’ordre final
+sans nouveau devis accepté.
+
+Dépôt d’espèces
+1. Identifier le compte bénéficiaire par numéro ou QR et vérifier le titulaire affiché.
+2. Saisir le montant et obtenir le devis de dépôt avec les éventuels frais ou taxes applicables.
+3. Vérifier la disponibilité électronique de l’agent et le statut des deux comptes.
+4. Compter et contrôler les espèces selon la procédure du point, puis confirmer leur réception.
+5. L’agent autorise l’opération avec son propre moyen sécurisé ; aucun PIN client n’est demandé pour
+   un simple crédit entrant.
+6. Débiter le portefeuille agent et créditer le portefeuille client dans la même transaction comptable, avec
+   les composantes prévues au devis.
+7. Afficher la confirmation serveur et remettre le reçu au client. Si l’opération ne peut pas être finalisée,
+   appliquer la procédure de restitution des espèces ou de litige documentée.
+Le client doit pouvoir consulter le crédit sur son propre appareil ou un reçu vérifiable. Le réseau ne
+s’appuie pas exclusivement sur une capture du téléphone de l’agent. Une plainte pour dépôt non crédité
+contient le point, l’heure, le montant et les références disponibles, sans exiger un SMS.
+
+Retrait d’espèces
+1. Le client choisit un agent actif et un montant ; l’agent confirme sa capacité à servir l’opération.
+2. Le serveur produit un devis lié au client, à l’agent, au montant, aux frais et aux taxes.
+3. Le client contrôle le devis, saisit son PIN et accomplit les vérifications de risque demandées.
+4. Le serveur réserve les fonds et crée une demande temporaire à usage unique.
+5. L’agent retrouve cette demande dans son interface. Un QR ou code de retrait n’est exploitable que
+   pour cet agent, ce montant et cette durée ; ce code n’est pas le PIN du client.
+6. L’agent obtient l’autorisation serveur d’engager la remise, remet les espèces et confirme la livraison
+   selon la procédure convenue.
+7. Le système finalise le débit du client et le crédit du portefeuille agent, puis délivre le reçu. Les frais et
+   commissions sont inscrits séparément.
+L’autorisation d’un retrait et la preuve de remise physique sont distinctes. Le système ne peut déduire
+d’un bouton que les espèces ont matériellement été remises : il conserve les confirmations, contrôles,
+rapprochements et voies de réclamation nécessaires. Le client ne communique jamais son PIN à
+l’agent.
+
+Coupure pendant un retrait
+Une demande non engagée peut expirer et libérer les fonds. Une remise d’espèces déclarée en cours
+ou potentiellement effectuée n’expire pas avec remboursement automatique : il faut consulter le statut et
+
+AURELIUS PAY Version 1.0                     Page 15 sur 45
+résoudre le cas. Après une coupure, l’agent ne redonne pas des espèces en créant un nouvel ordre
+pour le même retrait.
+Définir les états de caisse : créée, autorisée par le client, fonds réservés, acceptée par l’agent, remise
+en cours, remise déclarée, finalisée et contestée. Une opération contestée conserve son état financier
+et ouvre un dossier ; elle n’est pas effacée.
+
+Liquidité et supervision
+L’interface indique les espèces comptées, le solde électronique confirmé, les réservations, les
+opérations ouvertes et les écarts de caisse. L’agent peut demander un réapprovisionnement auprès
+d’un circuit autorisé. Ne créditer son portefeuille qu’après une contrepartie de règlement vérifiée ou un
+financement contractuellement autorisé.
+La supervision détecte les échecs répétés, opérations fractionnées, surcharges de frais, écarts de
+caisse, appareils partagés non déclarés et points inactifs. Prévoir des inspections et un dispositif de
+réclamation client indépendant de l’agent mis en cause.
+
+Zones à faible connexion
+Prévoir une application légère, des reprises sur incident, une liste d’agents avec dernière mise à jour,
+une recherche par localité et un affichage hors ligne des reçus déjà confirmés. Une disponibilité
+d’espèces affichée peut être indicative et doit porter son heure de mise à jour.
+Les dépôts et retraits exigent une confirmation en ligne. Un point peut fournir une connexion locale ; la
+sécurité repose sur les preuves et échanges chiffrés de l’application, pas sur la confiance dans ce Wi-Fi.
+Aucun mode hors ligne ne doit annoncer un nouveau paiement définitif sans protocole spécialisé
+approuvé.
+L’accès des personnes sans smartphone nécessite un parcours distinct, par exemple carte et terminal
+sécurisé, à qualifier avec le partenaire. Un QR imprimé peut identifier un compte ; il n’autorise pas un
+débit. Le PIN ne se saisit pas dans un champ visible ou contrôlé librement par l’agent. Ce canal
+supplémentaire n’est pas remplacé par un SMS ou USSD obligatoire.
+
+
+12 Diaspora et connexions financières externes
+Circuits à distinguer
+         Circuit                                          Conditions avant ouverture
+
+ Virement bancaire
+                           Coordonnées, référence de routage, identification du titulaire et confirmation de crédit
+ entrant
+
+ Virement bancaire
+                           Bénéficiaire vérifié, frais, délais et statut final du partenaire
+ sortant
+
+                           Prestataire habilité pour cet usage, pays et cartes acceptés, gestion des contestations
+ Carte étrangère
+                           et périmètre PCI
+
+ Transfert international
+                           Agréments du corridor, responsabilités, change, préfinancement et règlement local
+ partenaire
+
+ Autre portefeuille ou
+                           Contrat, homologation éventuelle, messages, tarifs, limites et rapprochement
+ GIMAC
+
+ Paiement direct d’une
+                           Connexion du bénéficiaire et preuve de règlement de la facture
+ facture
+
+
+AURELIUS PAY Version 1.0                       Page 16 sur 45
+Le corridor de lancement est choisi après étude des coûts et droits de distribution, sans supposer que
+tous les pays de la diaspora peuvent être ouverts simultanément. La connexion AURELIUS reste sans
+SMS obligatoire ; une banque ou un émetteur de carte externe peut imposer sa propre authentification.
+L’application doit expliquer cette frontière et proposer les circuits disponibles sans prétendre contrôler
+les procédures de tiers.
+
+Approvisionnement et disponibilité
+Un crédit annoncé par le navigateur ou un retour vers l’application ne constitue pas une confirmation
+financière. Utiliser une confirmation serveur vérifiée, le statut du partenaire et les conditions
+contractuelles de disponibilité. Un paiement par carte peut rester contestable après sa réussite
+technique ; sa disponibilité et les réserves éventuelles sont gérées par une politique documentée.
+Les données de carte passent par les composants hébergés ou SDK du prestataire choisi. AURELIUS
+conserve les références tokenisées nécessaires et n’enregistre pas le CVV ni les secrets
+d’authentification de carte. L’externalisation ne supprime pas toute obligation PCI ; le périmètre exact
+est validé avec les parties compétentes. Référence S12.
+
+Change et remboursement
+Le devis distingue le montant payé dans la devise source, les frais, le taux réellement appliqué, la
+marge éventuelle, les taxes et le montant reçu en XAF. La durée de validité est explicite. La marge de
+change est un revenu brut éventuel qui supporte des coûts ; elle n’est ni garantie ni assimilée à un taux
+de placement.
+Le remboursement transfrontalier indique le montant et la devise restitués, les frais remboursables et le
+traitement des variations de change selon les conditions acceptées. Chaque mouvement possède ses
+propres écritures par devise et entité. Ne jamais équilibrer un journal en additionnant des montants de
+devises différentes.
+
+Contestations et retours externes
+Les retours bancaires et contestations de carte sont des événements financiers distincts. Lier chaque
+dossier au crédit initial, aux fonds encore disponibles et aux réserves prévues. Prévoir les cas où
+l’argent a déjà été dépensé ; aucune écriture fictive ne doit masquer la perte ou créer un découvert
+client non autorisé. Les responsabilités, provisions et financements de pertes appartiennent à une
+politique validée avant lancement du circuit.
+
+
+13 Fiscalité frais et reversements
+Moteur de règles par juridiction
+La règle fiscale identifie la juridiction, le fondement officiel, la qualification de l’opération, le redevable,
+l’entité collectrice, la base, le taux ou droit fixe, les seuils, plafonds, exonérations, arrondis, dates d’effet
+et modalités de reversement. Le pays n’est pas déterminé uniquement par la géolocalisation ou
+l’adresse IP.
+Pour un corridor international, plusieurs obligations peuvent exister ; le moteur conserve les
+composantes et responsabilités séparées. La circulaire DGI de 2025 décrit une collecte informatique
+automatique et traçable du droit spécifique camerounais. Ce document ne fige aucun taux fiscal
+universel pour les pays futurs. Référence S03.
+
+
+
+
+AURELIUS PAY Version 1.0                     Page 17 sur 45
+Séparation des composantes
+Les frais de plateforme, commissions agents, coûts partenaires, taxes sur l’opération et taxes déjà
+facturées sur un bien ou service sont des composantes différentes. La réception d’un salaire ne
+déclenche pas automatiquement un calcul d’impôt salarial. Une cotisation à une tontine n’est pas
+présumée être un revenu taxable du bénéficiaire sans qualification locale.
+Un composant déjà collecté par la banque ne doit pas être collecté à nouveau par AURELIUS pour le
+même fait générateur. Identifier pour chaque taxe le collecteur effectif et la référence de collecte. Les
+justificatifs distinguent montant brut, somme reçue, taxes et total débité.
+
+Configuration et changement de règle
+La modification suit une préparation, une vérification indépendante, des tests et une activation à date
+précise. Archiver le texte justificatif et la version de configuration. Interdire les modifications rétroactives
+des règles utilisées par des opérations déjà exécutées.
+Chaque devis conserve la version du barème et le détail du calcul ; chaque écriture fiscale pointe vers le
+fait générateur. Les calculs utilisent des entiers et des fractions ou décimaux exacts avec méthode
+d’arrondi documentée. L’utilisateur ne peut choisir librement un type d’opération exonéré : l’émetteur, le
+canal et les données de facture doivent justifier la qualification.
+
+Comptabilisation et déclarations
+Comptabiliser les sommes collectées comme dettes fiscales identifiées, séparées des revenus
+commerciaux. Les répartir par pays, taxe, période et collecteur. Une collecte à chaque opération peut
+être reversée selon une échéance périodique ; elle ne suppose pas un virement au Trésor à chaque
+paiement.
+L’interface finance présente collecté, ajusté, déclaré, versé et restant dû, avec les preuves. L’export est
+adapté au format de l’administration ou du partenaire. Un connecteur de reversement n’est activé
+qu’après accord sur les références et confirmations. Les écarts entre déclarations, comptabilité et
+paiements font l’objet d’un dossier suivi.
+
+Annulations et corrections fiscales
+Un échec avant le fait générateur ne doit pas produire de prélèvement fiscal définitif. Une opération en
+statut incertain n’est pas requalifiée arbitrairement en échec. Après exécution, le traitement d’une taxe
+lors d’un remboursement ou d’une annulation suit la règle officielle : un remboursement du principal
+n’implique pas automatiquement le remboursement de toutes les taxes.
+Les corrections utilisent des écritures liées, un motif et les approbations requises. Une nouvelle tentative
+technique ne doit ni doubler la taxe ni créer une seconde déclaration du même événement.
+
+
+14 Cycle de vie des opérations
+États financiers et opérationnels
+          État de l’ordre                     Signification                       Effet de référence
+
+ DRAFT                                Saisie non autorisée            Aucun débit ni réservation
+
+ QUOTED                               Devis valide disponible         Aucun débit définitif
+
+ AWAITING_AUTHORIZATION               PIN ou preuve requis            Aucun débit définitif
+
+
+
+AURELIUS PAY Version 1.0                     Page 18 sur 45
+           État de l’ordre                    Signification                       Effet de référence
+
+                                      Vérification de risque ou       Réservation éventuelle explicitement
+ AWAITING_REVIEW
+                                      conformité                      affichée
+
+                                      Autorisation valide liée au
+ AUTHORIZED                                                           Exécution possible pendant sa validité
+                                      devis
+
+ RESERVED                             Fonds réservés                  Disponible diminué, réservation traçable
+
+ PROCESSING                           Traitement engagé               Ne pas relancer comme un nouvel ordre
+
+                                                                      Fonds protégés selon le schéma de
+ PENDING_EXTERNAL                     Réponse externe attendue
+                                                                      règlement
+
+                                      Résultat externe non            Conserver l’exposition et interroger le
+ UNKNOWN_EXTERNAL
+                                      déterminé                       partenaire
+
+ COMPLETED                            Effet financier confirmé        Reçu définitif et écritures validées
+
+                                      Échec définitif sans paiement   Libération ou compensation des
+ FAILED
+                                      final                           réservations selon le circuit
+
+                                      Annulation autorisée avant
+ CANCELLED                                                            Aucun nouvel effet financier définitif
+                                      finalité
+
+                                      Devis ou autorisation
+ EXPIRED                                                              Pas d’exécution sur cette autorisation
+                                      inutilisable avant engagement
+
+Les statuts du risque, du règlement partenaire et du litige sont des champs séparés. Un paiement
+COMPLETED peut ensuite avoir un litige ouvert ou un remboursement partiel ; son historique de
+réussite n’est pas effacé. Le remboursement est un nouvel ordre lié à l’original.
+
+Transitions et finalité
+Le serveur autorise explicitement les transitions et interdit les sauts depuis DRAFT vers COMPLETED.
+Toute transition enregistre l’acteur, l’événement, l’heure et la référence. Les préconditions sont
+revérifiées lors de l’engagement : compte actif, autorisation valide, limites disponibles et fonds
+suffisants.
+Une validation humaine de risque ne prolonge pas une preuve de paiement expirée : si le devis ou
+l’autorisation n’est plus valide, demander une nouvelle confirmation au titulaire avant engagement.
+L’expiration d’un devis ne libère pas automatiquement des fonds déjà engagés chez un prestataire. Un
+délai réseau dépassé devient PENDING_EXTERNAL ou UNKNOWN_EXTERNAL, jamais FAILED sans
+preuve suffisante. Une réponse tardive doit être rapprochée avec l’état existant ; un conflit déclenche
+une investigation et des écritures contrôlées.
+
+Idempotence et reprise
+Chaque intention de paiement possède un identifiant stable. Le client génère une clé aléatoire par
+intention et la réutilise lors des reprises. Le serveur lie cette clé à l’acteur, la route et l’empreinte des
+données. Une même clé avec un autre contenu provoque une erreur de conflit.
+La base impose des contraintes uniques sur les ordres, références de comptabilisation et événements
+externes. Les tentatives techniques peuvent être multiples ; l’effet financier d’un ordre ne l’est pas. La
+conservation de l’identité financière de l’ordre ne dépend pas de la durée courte d’un cache.
+
+
+
+
+AURELIUS PAY Version 1.0                     Page 19 sur 45
+Les partenaires disposent de leurs propres règles de déduplication. Chaque adaptateur conserve une
+référence constante et connaît la durée de protection externe. Au-delà d’un délai incertain, il interroge
+ou rapproche avant une nouvelle soumission. Références techniques S10 et S11, utilisées comme
+exemples de comportement de prestataire, sans sélection de Stripe comme fournisseur du projet.
+
+Notifications et événements
+Écrire l’événement métier à publier dans une table outbox au sein de la transaction de comptabilisation.
+Un travailleur le publie ensuite et supporte les répétitions. Le consommateur enregistre les identifiants
+déjà traités et ne suppose pas une livraison unique ou un ordre d’arrivée garanti.
+Une notification sert à informer et à ouvrir l’application ; elle n’autorise pas seule un débit. Les webhooks
+entrants sont vérifiés sur leur contenu signé, horodatage et contexte, enregistrés durablement, puis
+traités. Ils ne créent pas un second paiement lorsqu’ils sont rejoués.
+
+
+15 Registre comptable et protection des fonds
+Autorité sur l’argent
+Le registre financier est central, en partie double, et constitue l’autorité sur les mouvements. Une
+notification, un compteur mobile, Redis ou un statut du navigateur ne décide jamais d’un solde. Une
+projection de soldes peut accélérer les lectures mais est mise à jour atomiquement avec les écritures et
+régulièrement reconstruite pour contrôle.
+Un journal est identifié par entité juridique et devise. Chaque transaction comporte au moins deux
+lignes, avec somme des débits égale à somme des crédits dans sa devise. Une contrainte vérifiée au
+niveau de la base ou d’une procédure de comptabilisation contrôlée applique cette règle ; une simple
+vérification dans l’interface est insuffisante.
+
+Comptes comptables nécessaires
+          Famille                                                  Utilisation
+
+ Actifs bancaires protégés    Fonds effectivement détenus et confirmés dans les comptes concernés
+
+ Dettes envers particuliers   Soldes dus aux utilisateurs, y compris les montants réservés
+
+ Dettes envers
+                              Soldes dus aux commerçants, employeurs et établissements
+ professionnels
+
+ Dettes envers agents         Soldes électroniques préfinancés des partenaires
+
+ Fonds collectifs autorisés   Soldes par groupe et droits déterminés par le montage validé
+
+ Règlements en cours          Flux engagés chez un partenaire, avec sous-comptes et rapprochement
+
+ Taxes à reverser             Sommes fiscales collectées, par juridiction et composante
+
+ Revenus de commissions       Frais acquis à l’entreprise selon le traitement applicable
+
+ Charges et commissions
+                              Rémunération des points et coûts de paiement
+ agents
+
+ Suspens et écarts            Montants identifiés en investigation, avec responsable et date de résolution
+
+ Comptes de pertes et
+                              Contestations, remboursements et pertes dûment constatés
+ retours
+
+
+
+AURELIUS PAY Version 1.0                      Page 20 sur 45
+La conception comptable détaillée et les comptes de trésorerie sont validés par la finance et le
+partenaire réglementé. Les fonds de clients ne servent pas à financer les charges de l’entreprise. La
+séparation bancaire et les transferts de commissions acquises suivent le montage de cantonnement
+convenu. Référence S01, articles 49 et 52 à 54.
+
+Montants et devises
+Stocker les montants en unités mineures entières, avec leur devise. Pour le XAF, l’unité mineure ISO
+est zéro décimale : le montant 10000 représente 10 000 FCFA. Prévoir les exposants propres aux
+autres devises et les vérifier dans le référentiel monétaire retenu. Référence S13.
+Utiliser BIGINT ou une représentation entière de capacité démontrée pour les mouvements. Les
+messages JSON transportent les montants sous forme de chaînes décimales afin d’éviter les pertes de
+précision dans les clients JavaScript. Les calculs de taux emploient des fractions ou décimaux exacts.
+Ne jamais utiliser de nombres flottants binaires pour déterminer une somme à prélever.
+
+Disponible et réservations
+Le solde comptabilisé représente la dette envers le titulaire. Le disponible correspond à ce solde
+diminué des réservations actives et restrictions applicables. Ne pas diminuer une seconde fois le
+disponible en soustrayant également un débit déjà comptabilisé pour la même opération.
+Les crédits externes non confirmés sont présentés séparément des fonds disponibles. Une réservation
+possède un ordre propriétaire, un montant, une raison, une échéance applicable et un état. Sa libération
+et sa conversion en paiement sont atomiques et mutuellement exclusives.
+
+Exemples de comptabilisation
+Les exemples suivants sont pédagogiques. Les frais et taxes sont fictifs et ne constituent ni un tarif
+proposé ni une exonération fiscale.
+Exemple A : transfert de 10 000 FCFA, commission fictive 100 FCFA et taxe fictive 25 FCFA, soit un
+total de 10 125 FCFA.
+
+                           Compte                                      Débit FCFA             Crédit FCFA
+
+ Dette envers le payeur                                                     10 125                        0
+
+ Dette envers le bénéficiaire                                                    0                   10 000
+
+ Revenu de commission                                                            0                       100
+
+ Taxe à reverser                                                                 0                       25
+
+ Total                                                                      10 125                   10 125
+
+Exemple B : dépôt d’espèces de 20 000 FCFA chez un agent préfinancé, composantes annexes omises
+pour expliquer le principal. Débiter la dette de portefeuille envers l’agent de 20 000 et créditer la dette
+envers le client de 20 000. Les espèces changent de détenteur physique ; elles ne créent pas un
+deuxième actif bancaire chez AURELIUS.
+Exemple C : retrait de 20 000 FCFA chez l’agent, composantes annexes omises. Débiter la dette envers
+le client de 20 000 et créditer la dette envers l’agent de 20 000 après la procédure de remise. Le retrait
+ne doit pas créer un crédit de portefeuille agent deux fois lorsque la confirmation est renvoyée.
+Exemple D : virement bancaire confirmé de 100 000 FCFA. Débiter l’actif bancaire concerné de 100 000
+et créditer la dette envers le titulaire de 100 000. Une simple annonce de virement ne suffit pas à
+produire ces écritures.
+
+AURELIUS PAY Version 1.0                  Page 21 sur 45
+Exemple E : reversement des 25 FCFA de taxe déjà collectée. Débiter la dette fiscale concernée et
+créditer l’actif de règlement réellement utilisé. Le rapprochement doit permettre de retrouver la
+déclaration et la preuve de versement.
+
+Concurrence et double dépense
+Les fonds disponibles et les limites cumulées sont vérifiés et consommés dans la même transaction que
+la réservation ou le mouvement. Verrouiller les lignes de comptes dans un ordre déterministe ou utiliser
+une isolation sérialisable correctement reprise. Le choix est documenté et testé sous concurrence.
+Références S08 et S09.
+L’application ne fait pas un contrôle de solde puis un débit indépendant. Deux demandes concurrentes
+de 8 000 sur un disponible de 10 000 ne doivent pas toutes les deux réussir. Les tentatives reprises
+après un conflit utilisent les mêmes identifiants d’ordre et règles d’idempotence.
+Aucun solde client ne devient négatif hors produit de crédit spécifiquement autorisé, absent de la
+version initiale. Les droits directs UPDATE ou DELETE sur les écritures sont retirés aux rôles applicatifs
+ordinaires. Une correction après validation passe par une nouvelle écriture liée, avec motif et
+approbation.
+
+Rapprochement et couverture
+Rapprocher les comptes de protection, les soldes dus à la clientèle, les réservations, les fonds engagés,
+les flux partenaires et les composantes fiscales. Exécuter des contrôles automatiques fréquents et un
+arrêté quotidien supervisé. Les montants attendus mais non reçus ne sont pas présentés comme de la
+trésorerie bancaire confirmée.
+Un écart ouvre un dossier, une alerte et une décision de protection proportionnée. Il n’est pas effacé par
+un ajustement automatique destiné uniquement à faire correspondre les totaux. Définir les délais de
+résolution et la responsabilité de chaque suspens. Tester les changements de jour, fuseaux horaires,
+jours non ouvrés et dates de valeur.
+
+
+16 Risque fraude et sécurité
+Analyse avant le débit
+Le moteur évalue notamment le montant, le solde utilisé, l’historique pertinent, le bénéficiaire,
+l’ancienneté de la relation, les appareils, les changements de sécurité et les opérations récentes. Il
+cumule les montants sur plusieurs fenêtres pour détecter un compte vidé en plusieurs petits envois.
+Les seuils ne sont pas définis comme un pourcentage universel qui bloquerait tout petit compte.
+Combiner part du solde, valeur absolue, habitudes et contexte. Les nouveaux clients sans historique
+suivent une politique explicite. Les signaux géographiques ne sont ni une preuve de fraude ni une
+autorisation suffisante, notamment pour la diaspora et les voyageurs.
+
+Résultats possibles
+        Résultat                                                    Action
+
+ Autoriser                 Poursuivre après PIN et preuve transactionnelle
+
+ Renforcer                 Demander une preuve supplémentaire approuvée et refaire le contrôle
+
+                           Mettre l’ordre en attente, informer le client dans les limites permises et ouvrir un
+ Examiner
+                           dossier
+
+
+
+AURELIUS PAY Version 1.0                      Page 22 sur 45
+        Résultat                                                   Action
+
+ Refuser                   Ne pas engager le paiement et fournir une voie de résolution adaptée
+
+Le résultat conserve les signaux, la version de politique et le motif accessible aux équipes habilitées.
+Les messages publics ne révèlent pas les seuils exploitables ni les informations confidentielles d’un
+signalement réglementaire.
+
+Compte presque vidé
+Lorsqu’une opération présente ce risque, afficher le total débité et le solde restant. Une confirmation
+renforcée doit porter sur le véritable destinataire et la somme, pas sur un bouton générique « approuver
+». Les opérations après récupération de compte, changement de PIN ou ajout d’appareil peuvent subir
+des limites et délais supplémentaires.
+Le client peut signaler qu’une demande de paiement provient d’une pression ou d’une personne
+inconnue. La protection contre l’escroquerie tient compte du fait qu’un utilisateur légitime peut lui-même
+autoriser un paiement trompeur ; un PIN correct n’est donc pas une preuve que tout risque est écarté.
+
+Mesures techniques minimales
+Chiffrement des échanges et des données sensibles, gestion séparée des clés, rotation, moindre
+privilège, limitation des appels, contrôle d’accès par objet, protection des dépendances et mises à jour
+signées. Les secrets et clés ne sont jamais inclus dans le code mobile ou les dépôts Git.
+Les documents d’identité, jetons, PIN, données de carte et pièces de paie sont exclus des journaux non
+nécessaires, outils publicitaires et remontées d’erreurs. Les liens vers les justificatifs sont temporaires et
+contrôlés. Vérifier les fichiers reçus, types autorisés et logiciels malveillants ; limiter la taille et isoler leur
+traitement.
+L’analyse des appareils compromis est un signal parmi d’autres ; elle ne dispense pas du contrôle
+serveur. Les notifications doivent masquer les soldes et informations sensibles par défaut lorsque le
+téléphone est verrouillé. Le refus de notifications ne bloque pas l’accès à son historique.
+
+Vérification indépendante
+Utiliser une sélection documentée d’exigences OWASP ASVS et MASVS, avec une matrice de
+conformité adaptée au risque financier. Références S14 et S15. Faire examiner l’architecture, les
+autorisations, les reprises, la récupération et les intégrations par une équipe distincte. Toute
+vulnérabilité critique ou élevée exploitable sur les fonds ou identités bloque l’ouverture concernée
+jusqu’à correction et vérification.
+Les contrôles de sécurité sont une exigence à démontrer par des preuves. Le produit ne promet pas
+une absence absolue de fraude ou de piratage.
+
+
+17 Modèle de données
+Entités principales
+           Entité                                         Champs et liens essentiels
+
+ User                         ID interne, état, identité de connexion, langue, références KYC
+
+ PersonProfile                Données personnelles minimisées, pays, coordonnées et consentements
+
+
+
+
+AURELIUS PAY Version 1.0                      Page 23 sur 45
+           Entité                                        Champs et liens essentiels
+
+ Organization              Identité légale, responsables, bénéficiaires effectifs et état KYB
+
+ OrganizationMembership    Utilisateur, organisation, rôle, portée, dates et habilitation
+
+ DeviceCredential          Utilisateur, clé publique, type, statut, date d’enregistrement et révocation
+
+ Session                   Identité, appareil, empreinte du jeton, expiration et révocation
+
+ PinVerifier               Référence du vérificateur protégé, version, compte de tentatives et état
+
+ RecoveryCase              Motif, preuves, examinateurs, décisions et authentificateurs révoqués
+
+ PaymentAccount            Numéro public, titulaire, entité opératrice, juridiction, statut et niveau KYC
+
+ Wallet                    Compte, devise, projection de solde, réservations et version de concurrence
+
+ LedgerAccount             Entité, devise, nature comptable, rattachement et état
+
+ JournalTransaction        Référence unique, ordre d’origine, devise, date et journal lié de correction
+
+ JournalEntry              Transaction, compte comptable, sens, montant entier et référence métier
+
+ FundsHold                 Ordre, portefeuille, montant, raison, état et conditions de libération
+
+ PaymentQuote              Parties, principal, frais, taxes, change, total, versions, empreinte et expiration
+
+ PaymentOrder              Intention, devis, auteur, état, références et dates d’engagement ou de finalité
+
+ PaymentAuthorization      Ordre, défi, preuve d’appareil, preuve PIN liée, expiration et consommation
+
+ IdempotencyRecord         Acteur, route, clé, empreinte du contenu, ordre et réponse ou état
+
+ ExternalAttempt           Ordre, partenaire, référence stable, tentative, réponse et statut de règlement
+
+ WebhookInbox              Partenaire, événement unique, signature vérifiée, contenu protégé et traitement
+
+ OutboxEvent               Événement métier, objet, date, publication et tentatives
+
+ Beneficiary               Titulaire, favori, destination vérifiée et état de confiance
+
+ MerchantLocation          Organisation, point de vente, caisse, services et QR
+
+ Invoice                   Émetteur, référence unique, dossier, devise, montant, taxes incluses et état
+
+ InvoicePayment            Facture, ordre, montant imputé et éventuel remboursement
+
+ PayrollBatch              Employeur, période, version, empreinte, approbateurs et état
+
+ PayrollItem               Lot, salarié, destination, montant, référence unique et ordre lié
+
+ Group                     Type, responsables, devise, règle active, mode de détention et état
+
+ GroupMembership           Membre, consentement, droits, entrée et sortie
+
+ ContributionSchedule      Groupe, période, montant, bénéficiaire et règle versionnée
+
+ Contribution              Échéance, membre, ordre et montant réellement confirmé
+
+ Distribution              Groupe, bénéficiaire, approbations, montant et ordre de versement
+
+ AgentPoint                Organisation, lieu, habilitation, horaires, limites et statut
+
+
+
+AURELIUS PAY Version 1.0                    Page 24 sur 45
+             Entité                                      Champs et liens essentiels
+
+ AgentTill                  Point, opérateur, session de caisse, comptages, écarts et clôture
+
+ CashOperation              Dépôt ou retrait, client, agent, état de remise, montant et ordre lié
+
+ LiquidityRequest           Point, besoin espèces ou électronique, approbation et règlement confirmé
+
+ FeeRule                    Canal, produit, barème, plafonds, dates d’effet et approbations
+
+ TaxRule                    Juridiction, base, calcul exact, exonérations, collecteur, source et version
+
+ TaxAssessment              Ordre, règle, fait générateur, base, montant et statut de collecte
+
+ TaxRemittance              Collecteur, juridiction, période, déclaration, montant et preuve de paiement
+
+ RiskDecision               Ordre ou action, signaux, politique, résultat et examen
+
+ ComplianceCase             Type de contrôle, données d’enquête, accès et décision
+
+ ReconciliationItem         Source externe, montant, devise, correspondance et écart
+
+                            Ordre, demandeur, catégorie, preuves, délais, décisions et mouvements de
+ Dispute
+                            résolution
+
+ AuditEvent                 Auteur, rôle, action, objet, motif, date, origine et corrélation
+
+ CountryConfiguration       Entité, langues, devise, produits, limites, contrats et versions actives
+
+
+Contraintes à imposer
+Numéro public unique, références externes uniques dans leur périmètre partenaire et entité, une
+comptabilisation finale par effet d’ordre, montant positif pour les lignes, devise compatible avec les
+comptes, références de facture uniques chez l’émetteur, unicité des contributions liées à un paiement et
+interdiction des autorisations consommées plusieurs fois.
+Les données historiques essentielles sont conservées avec leur version. Une suppression logique de
+profil ne supprime pas les écritures financières. Toute clé étrangère et contrainte de rétention est définie
+dans les migrations, avec un comportement de suppression explicite. Les recherches métier utilisent
+des index documentés et évitent d’exposer des données par une jointure sans filtre d’organisation.
+
+Dates et confidentialité
+Conserver les instants techniques en UTC et les présenter dans le fuseau choisi. Les périodes fiscales,
+dates d’échéance et dates de valeur utilisent aussi le calendrier local défini pour l’entité. Stocker
+séparément la date métier lorsqu’elle ne correspond pas simplement à l’instant UTC.
+Séparer les données d’identité des références de paiement autant que possible. Chiffrer les attributs
+sensibles et définir les clés, droits et durées de conservation par famille. Les métriques analytiques
+utilisent des identifiants pseudonymisés et des agrégats adaptés.
+
+
+18 Contrats des API
+Conventions
+API JSON versionnée sous /v1, accessible uniquement par transport sécurisé. Autorisation par session
+et permissions vérifiées sur chaque objet. Les intégrations partenaires utilisent des identités de service,
+
+
+AURELIUS PAY Version 1.0                     Page 25 sur 45
+des signatures et éventuellement une authentification mutuelle selon le contrat ; elles ne réutilisent
+jamais le PIN d’un client.
+Les écritures et créations financières exigent une clé Idempotency-Key. Les montants sont des chaînes
+entières avec code devise. Dates au format ISO 8601, identifiants opaques, pagination par curseur,
+limites de taille et codes d’erreur stables. Chaque réponse comporte un identifiant de corrélation
+consultable par le support sans exposer de secret.
+
+Routes de référence
+            Domaine                                 Routes ou opérations minimales
+
+                            POST /registrations ; POST /registrations/{id}/identity ; GET
+ Inscription
+                            /registrations/{id}/status
+
+                            POST /auth/passkeys/registration-options ; POST /auth/passkeys/register ;
+ Connexion
+                            POST /auth/passkeys/login-options ; POST /auth/passkeys/login
+
+ Sessions                   POST /auth/refresh ; POST /auth/logout ; GET /devices ; DELETE /devices/{id}
+
+                            POST /security/pin ; POST /security/pin/change ; POST /security/pin/verify-
+ PIN
+                            transaction
+
+                            POST /recovery-cases ; POST /recovery-cases/{id}/evidence ; GET /recovery-
+ Récupération
+                            cases/{id}/status
+
+                            GET /accounts ; GET /accounts/{id} ; GET /accounts/{id}/balance ; POST
+ Comptes
+                            /beneficiary-lookups
+
+                            POST /payment-quotes ; POST /payment-orders ; POST
+ Paiements
+                            /payment-orders/{id}/authorizations ; POST /payment-orders/{id}/cancel
+
+                            GET /payment-orders ; GET /payment-orders/{id} ; GET
+ Historique
+                            /payment-orders/{id}/receipt
+
+ Favoris                    GET et POST /beneficiaries ; PATCH et DELETE /beneficiaries/{id}
+
+ Factures                   GET /billers ; POST /invoice-lookups ; POST /invoices ; GET /invoices/{id}
+
+                            POST /payment-orders/{id}/refund-quotes ; POST /refund-orders ; GET /refund-
+ Remboursements
+                            orders/{id}
+
+                            GET et POST /organizations/{id}/locations ; GET et POST
+ Business
+                            /organizations/{id}/memberships
+
+                            POST /payroll-batches ; POST /payroll-batches/{id}/validate ; POST /payroll-
+ Salaires
+                            batches/{id}/approve ; GET /payroll-batches/{id}/items
+
+                            POST /groups ; POST /groups/{id}/invitations ; POST /groups/{id}/rule-versions ;
+ Groupes
+                            POST /groups/{id}/consents
+
+                            GET /groups/{id}/schedules ; POST /contribution-quotes ; POST /distribution-
+ Tontines
+                            proposals ; POST /distribution-proposals/{id}/approvals
+
+                            GET /agent-points ; GET /agent-points/{id} ; POST /cash-deposit-quotes ; POST
+ Agents
+                            /cash-withdrawal-quotes
+
+                            POST /cash-operations ; POST /cash-operations/{id}/accept ; POST /cash-
+ Opérations espèces
+                            operations/{id}/delivery-start ; POST /cash-operations/{id}/delivery-confirm
+
+
+
+
+AURELIUS PAY Version 1.0                    Page 26 sur 45
+             Domaine                                 Routes ou opérations minimales
+
+ Liquidité                  POST /agent-tills ; POST /agent-tills/{id}/counts ; POST /liquidity-requests
+
+ Litiges                    POST /disputes ; GET /disputes/{id} ; POST /disputes/{id}/evidence
+
+ Notifications              GET /notifications ; PATCH /notification-preferences ; POST /push-subscriptions
+
+ Prestataires               POST /webhooks/{provider} ; interrogation des statuts via adaptateurs côté serveur
+
+                            Files KYC, risque, rapprochement et fiscalité sous routes internes avec droits
+ Administration
+                            dédiés
+
+La création d’une distribution, d’un remboursement ou d’un salaire réutilise le service d’ordre et les
+contrôles d’autorisation. Les routes spécialisées ne contiennent pas de deuxième moteur de solde.
+L’API détaillée OpenAPI doit être produite par l’équipe avant l’intégration des écrans et tenue
+synchronisée avec les tests de contrat.
+
+Exemple de devis
+Exemple fictif de contrat JSON, sans valeur de tarification. Les identifiants de démonstration ne sont pas
+des comptes réels.
+{
+    "quote_id": "quote_example_001",
+    "operation_type": "INTERNAL_TRANSFER",
+    "currency": "XAF",
+    "recipient": {
+       "account_id": "account_example_002",
+       "display_name": "Titulaire exemple"
+    },
+    "principal_minor": "10000",
+    "fee_minor": "100",
+    "taxes": [
+       {
+         "rule_version": "fictional_rule_v1",
+         "amount_minor": "25"
+       }
+    ],
+    "total_debit_minor": "10125",
+    "recipient_credit_minor": "10000",
+    "quote_hash": "server_generated_hash",
+    "expires_at": "2026-11-28T23:02:00Z"
+}
+
+
+
+Exemple de preuve d’autorisation
+La route sécurisée de vérification du PIN reçoit temporairement le code saisi, le défi et l’ordre concerné,
+sous session et preuve d’appareil. Elle produit une référence courte durée, à usage unique, liée à cette
+opération. Aucun PIN n’est placé dans une URL ni un journal. L’autorisation consomme ensuite cette
+preuve et la preuve cryptographique selon le protocole approuvé.
+{
+    "order_id": "order_example_001",
+    "quote_hash": "server_generated_hash",
+    "challenge_id": "challenge_example_001",
+    "pin_verification_token": "single_use_operation_bound_token",
+    "device_assertion": "signed_assertion_for_this_challenge"
+}
+
+
+
+
+AURELIUS PAY Version 1.0                    Page 27 sur 45
+Le jeton de vérification ne constitue pas un laissez-passer pour d’autres paiements. Le serveur le lie au
+compte, à l’utilisateur habilité, à l’appareil, au devis et à son expiration ; il rejette tout usage multiple.
+Une vérification de PIN ne garantit pas l’autorisation finale si le risque, le compte ou les fonds ont
+changé.
+
+Erreurs et états publics
+                Code métier                                     Comportement client attendu
+
+ IDENTITY_REQUIRED                            Ouvrir le complément d’identité autorisé
+
+ ACCOUNT_RESTRICTED                           Afficher les fonctions restantes et la voie d’assistance permise
+
+ BENEFICIARY_UNAVAILABLE                      Ne pas permettre l’envoi à cette destination
+
+                                              Afficher le manque de provision avec le total incluant frais et
+ INSUFFICIENT_FUNDS
+                                              taxes
+
+                                              Afficher la limite pertinente sans exposer les règles secrètes de
+ LIMIT_EXCEEDED
+                                              risque
+
+ QUOTE_EXPIRED ou QUOTE_CHANGED               Demander un nouveau devis puis une nouvelle confirmation
+
+ PIN_INVALID ou PIN_RATE_LIMITED              Permettre une nouvelle tentative selon la temporisation
+
+ AUTHORIZATION_REQUIRED                       Refaire l’autorisation liée à cet ordre
+
+ ADDITIONAL_VERIFICATION_REQUIRED             Ouvrir le parcours renforcé
+
+ REVIEW_PENDING                               Afficher l’attente et conserver la référence existante
+
+                                              Corriger la demande ; ne pas générer une nouvelle clé pour
+ IDEMPOTENCY_CONFLICT
+                                              contourner le conflit
+
+ PROVIDER_PENDING ou
+                                              Consulter le statut de l’ordre existant sans répéter le paiement
+ PROVIDER_UNKNOWN
+
+ AGENT_UNAVAILABLE                            Proposer un autre point avant engagement financier
+
+                                              Ouvrir un dossier lié, sans nouvelle remise ni remboursement
+ CASH_DELIVERY_UNCERTAIN
+                                              automatique
+
+Utiliser des statuts HTTP cohérents : 201 pour une création, 202 pour un traitement accepté non
+terminé, 400 pour une forme invalide, 401 pour une session absente, 403 pour une permission refusée,
+409 pour un conflit, 422 pour une validation métier et 429 pour une limitation. Un code HTTP 200 ne
+prouve pas un paiement réussi ; lire l’état métier.
+
+
+19 Architecture technique et organisation du code
+Architecture de référence
+Proposition : un monolithe modulaire pour le serveur, avec frontières métier strictes, interfaces
+versionnées et traitements asynchrones. Ce choix réduit les transactions distribuées au démarrage tout
+en permettant une séparation ultérieure motivée par la charge ou les obligations. Le registre reste une
+autorité financière unique par périmètre de livre, même si les interfaces sont multiples.
+Les applications mobiles et portails accèdent à une API sécurisée. L’API orchestre l’identité, les droits,
+les devis, les autorisations, le risque et le moteur de paiement. Le moteur financier écrit dans
+
+
+AURELIUS PAY Version 1.0                    Page 28 sur 45
+PostgreSQL ; les travailleurs exécutent les intégrations et notifications à partir d’événements durables.
+Les banques, facturiers et prestataires restent derrière des adaptateurs isolés.
+
+
+
+
+                           Architecture de référence et frontières des responsabilités
+
+Technologies proposées
+        Couche                      Choix de référence                       Exigence de réalisation
+
+                           React Native et TypeScript, avec Expo   Builds natifs de production, intégration réelle
+ Mobile client
+                           si compatible                           des clés et stockage sécurisé
+
+                           Base technique partagée, distribution   Permissions et parcours séparés du
+ Mobile agent
+                           professionnelle distincte               particulier
+
+
+
+
+AURELIUS PAY Version 1.0                     Page 29 sur 45
+         Couche                     Choix de référence                           Exigence de réalisation
+
+                                                                       Sessions sécurisées, accessibilité et contrôle
+ Portails web              React et Next.js avec TypeScript
+                                                                       des autorisations côté serveur
+
+                           Node.js maintenu et NestJS ou cadre         Modules explicites, validation des entrées,
+ API
+                           équivalent                                  contrats et dépendances verrouillées
+
+                                                                       Transactions ACID, contraintes, reprise sur
+ Comptabilité              PostgreSQL maintenu
+                                                                       conflit et réplication appropriée
+
+                                                                       Aucun rôle d’autorité sur les soldes ou
+ Cache et quotas           Redis ou service équivalent
+                                                                       écritures
+
+                                                                       Reprise, déduplication, file d’échec et
+ Files de travail          File durable et mécanisme outbox
+                                                                       supervision
+
+                           Stockage objet privé avec chiffrement       Accès temporaire, contrôle d’accès et cycle
+ Documents
+                           et clés gérées                              de conservation
+
+                           Gestionnaire de secrets et KMS ou           Rotation, séparation des environnements et
+ Secrets
+                           HSM adapté                                  traçabilité
+
+                           Journaux structurés, métriques et           Masquage des secrets et données
+ Observabilité
+                           traces corrélées                            personnelles non nécessaires
+
+Les versions exactes sont choisies au démarrage selon leur maintien, les exigences des boutiques
+d’applications et la compatibilité des SDK partenaires. Les dépendances et leurs licences sont
+inventoriées. Une maquette web ou un environnement Expo de démonstration ne remplace pas la
+validation des fonctions natives de sécurité.
+
+Modules du serveur
+Identity, Access, Accounts, Beneficiaries, Quotes, Fees, Taxes, Authorizations, Risk, Payments, Ledger,
+CashAgents, Business, Payroll, Invoices, Groups, ExternalConnectors, Reconciliation, Disputes,
+Notifications, Reporting et CountryConfiguration.
+Le module Ledger expose un service de réservation, comptabilisation et compensation. Les modules
+métier appellent ce service au lieu d’écrire leurs propres soldes. Le module Authorizations ne peut pas
+modifier une taxe ; le module Taxes ne peut pas initier librement un virement. Définir les interfaces de
+ces modules avant leur implémentation parallèle par l’équipe de développement.
+
+Structure de dépôt proposée
+           Chemin                                                  Contenu
+
+ apps/customer-mobile      Application des particuliers
+
+ apps/agent-mobile         Application des agents
+
+ apps/business-web         Portail des organisations et employeurs
+
+ apps/operations-web       Administration interne séparée
+
+ services/api              Modules métier et API
+
+ services/workers          Intégrations asynchrones et notifications
+
+ packages/contracts        Types, schémas et documentation OpenAPI
+
+
+AURELIUS PAY Version 1.0                      Page 30 sur 45
+         Chemin                                                    Contenu
+
+ packages/ui               Composants accessibles et traduction
+
+ packages/security         Interfaces des authentificateurs et utilitaires approuvés
+
+ database/migrations       Schéma, contraintes, droits et migrations
+
+ infrastructure            Environnements et déploiements définis par code
+
+ tests/financial           Invariants comptables, concurrence et reprises
+
+ tests/contracts           Contrats API et prestataires
+
+ tests/e2e                 Parcours complets par rôle
+
+ docs/decisions            Arbitrages d’architecture et décisions approuvées
+
+ docs/runbooks             Procédures d’exploitation, incidents et rapprochement
+
+
+Environnements
+Séparer développement, tests automatisés, intégration partenaire, préproduction et production.
+Comptes, clés, banques, domaines, notifications et bases de données sont distincts. La préproduction
+emploie des données synthétiques ou dûment anonymisées. Les connecteurs simulés portent un
+indicateur visible et ne peuvent pas être activés dans une configuration de production.
+
+
+20 Contrats des intégrations
+Fiche obligatoire par partenaire
+Avant développement du connecteur, réunir le propriétaire de l’intégration, la preuve d’autorisation, le
+contrat, les pays, les devises, les frais, les limites, les horaires, le préfinancement, la finalité, les délais,
+les retours, les fichiers de rapprochement et les interlocuteurs d’incident.
+Le contrat technique précise les URL et versions, authentifications, certificats, signatures, identifiants,
+quotas, délais de réponse, reprises, idempotence, événements, tests disponibles et procédure de
+rotation des secrets. Une absence de documentation de finalité ou de rapprochement constitue un
+blocage pour le circuit financier concerné.
+
+Adaptateur standard
+Chaque adaptateur expose la préparation d’un devis externe, la soumission avec référence stable, la
+consultation du statut, la réception vérifiée des événements, l’annulation si réellement possible, le
+remboursement ou retour, les relevés et la traduction des erreurs.
+Il conserve le statut brut protégé et une correspondance vers l’état AURELIUS. Les changements de
+codes ou versions sont testés. Un disjoncteur limite les appels quand le partenaire est défaillant ; il ne
+transforme pas les ordres incertains en échecs pour améliorer artificiellement les statistiques.
+
+Facturiers et PIOL
+Les données de bailleur, période et quittance circulent seulement selon les droits et finalités définis. La
+référence PIOL est distincte du numéro de compte de paiement. Les doublons d’une même demande
+ne créent pas plusieurs factures ni plusieurs paiements. Prévoir les modifications de bailleur et de
+coordonnées de règlement avec vérification renforcée.
+
+
+AURELIUS PAY Version 1.0                      Page 31 sur 45
+Les facturiers doivent permettre, lorsque leur offre le prévoit, la vérification d’une référence et la
+confirmation métier du règlement. Sans ces fonctions, documenter ce que le reçu AURELIUS prouve et
+organiser les rapprochements nécessaires avec l’établissement.
+
+Limites de dépendance
+L’absence de SMS pour se connecter réduit une dépendance de communication ; elle ne supprime pas
+les contrats bancaires, d’interopérabilité, d’accès internet ou de règlement. Ne pas annoncer des
+paiements vers un réseau uniquement parce que son logo apparaît dans l’interface.
+
+
+21 Données personnelles et conformité
+Cadre à valider avant le lancement
+Le partenaire et le conseil local qualifient les services, les entités et les autorisations. Le règlement
+CEMAC de 2018 prévoit l’agrément de l’autorité monétaire après avis conforme de la COBAC ; les
+normes prudentielles consultées fixent un capital minimum pour un établissement de paiement propre.
+Ces conditions sont distinctes du seul budget de développement. Références S01 et S02.
+Valider séparément les dossiers d’identité, bénéficiaires effectifs, restrictions, vigilance, contrôles de
+transactions, signalements, protection des fonds, agents, authentification et hébergement. Pour la
+diaspora, analyser les pays d’origine et de réception ainsi que les obligations du partenaire de transfert.
+Un enregistrement administratif ne remplace pas toutes les licences nécessaires ; voir S17 pour le cas
+américain.
+
+Politique des données
+La loi camerounaise 2024/017 relative aux données personnelles doit être prise en compte, avec les
+exigences applicables aux autres territoires desservis. Référence S04. Définir les bases du traitement,
+les finalités, destinataires, sous-traitants, transferts internationaux, mesures de sécurité et moyens
+d’exercice des droits avant la collecte.
+Les diagnostics médicaux, détails de vie privée et carnet d’adresses ne sont pas collectés pour le
+simple besoin de transférer de l’argent. Les données d’identité biométriques et leur traitement
+demandent une qualification spécifique ; l’authentification locale par le téléphone n’autorise pas
+automatiquement la constitution d’une base centrale d’empreintes ou de visages.
+
+Conservation et fermeture
+Établir une matrice de conservation par type de donnée et juridiction. Le règlement CEMAC consulté
+prévoit notamment dix ans pour certains documents d’identification et de traçabilité ; la politique
+complète doit être confirmée pour le montage et les autres obligations. Référence S01, article 50.
+La fermeture retire les usages actifs, traite le solde et les opérations ouvertes, puis conserve les
+éléments légalement nécessaires dans un accès restreint. Les données qui ne sont plus nécessaires
+suivent le calendrier de suppression. Une demande d’effacement ne déclenche pas la suppression des
+écritures qui doivent rester disponibles légalement.
+
+Accès des administrations
+La déclaration fiscale contient les informations nécessaires selon le format et le fondement applicable.
+Le moteur de reversement ne donne pas automatiquement un accès permanent à l’ensemble des
+comptes. Les demandes réglementaires sont authentifiées, traitées par un rôle habilité et journalisées,
+avec le niveau de confidentialité requis.
+
+
+AURELIUS PAY Version 1.0                   Page 32 sur 45
+22 Qualité de service et exploitation technique
+Objectifs mesurables proposés
+Les valeurs suivantes sont des objectifs de conception pour le devis et les essais. Elles ne constituent
+pas des performances déjà démontrées. La charge réelle de dimensionnement est confirmée avec le
+plan commercial et les prestataires.
+
+            Sujet                                             Objectif de référence
+
+ Disponibilité du service
+                             99,9 % mensuel, avec méthode de mesure et dépendances documentées
+ interne
+
+ Devis interne               95e percentile inférieur à 1 seconde côté API sous la charge de référence
+
+ Paiement interne autorisé   95e percentile inférieur à 2 secondes côté serveur, hors saisie et contrôle humain
+
+                             200 demandes API par seconde dont 50 ordres financiers par seconde, à ajuster
+ Essai de charge initial
+                             après mesure
+
+ Exactitude                  Aucun déséquilibre comptable ni double effet financier accepté
+
+ Accès mobile                Essais sur appareils modestes, réseau faible, batterie limitée et texte agrandi
+
+ Accessibilité               Référence WCAG 2.2 AA pour les parcours pertinents et tests mobiles adaptés
+
+ Sauvegarde                  Chiffrement, restauration testée et protection contre la suppression malveillante
+
+ Continuité zone             Viser zéro perte de mouvement confirmé pour les pannes couvertes par la
+ d’hébergement               réplication retenue
+
+ Reprise de service
+                             Objectif initial de 60 minutes pour le scénario testé, à confirmer et chiffrer
+ critique
+
+Les temps d’un prestataire externe sont affichés et mesurés séparément. La disponibilité ne s’obtient
+pas en excluant les ordres bloqués de la mesure. Le scénario de perte complète de région, ses objectifs
+de perte de données et ses moyens sont explicitement approuvés ; une sauvegarde périodique ne
+garantit pas à elle seule une perte nulle.
+
+Langues et utilisation
+Français et anglais pour le lancement de référence. Les textes sont externalisés et relus, avec formats
+de date, nombres et monnaie adaptés. Le pidgin ou d’autres langues peuvent être ajoutés sans modifier
+la logique des paiements. Aucun message de sécurité ne repose uniquement sur la couleur ou une
+icône.
+Prévoir contraste, lecteur d’écran, zones tactiles utilisables, taille de police adaptable et descriptions des
+boutons. Les reçus sont consultables dans l’application et exportables. L’interface explique les statuts
+avec des mots courants et affiche les coûts avant confirmation.
+
+Sauvegardes et reprise
+Sauvegardes chiffrées, journalisation de reprise de la base, accès séparé, copies protégées et tests de
+restauration. Conserver la configuration, les versions de règles et les clés nécessaires à la lecture des
+archives selon une politique de rotation maîtrisée.
+Avant de rouvrir les paiements après restauration, vérifier les derniers ordres engagés, les références
+externes et la concordance comptable. Une restauration ne doit pas rendre réutilisable un code de
+
+
+AURELIUS PAY Version 1.0                     Page 33 sur 45
+retrait ou une autorisation déjà consommée. Réconcilier les confirmations émises pendant l’incident et
+bloquer les circuits dont la situation reste incertaine.
+
+Déploiement
+Pipeline avec revue de code, compilation, tests, vérification des dépendances et recherche de secrets.
+Les migrations monétaires sont revues, testées et compatibles avec la version précédente pendant la
+transition. Aucun effacement de journal n’est utilisé comme mécanisme de retour arrière.
+Déployer par étapes et activer les services par pays, partenaire et population de pilote. Un arrêt
+d’urgence peut suspendre les nouveaux débits d’un circuit tout en préservant la consultation, le
+traitement des ordres engagés et les réclamations. Un retour arrière logiciel respecte les états financiers
+déjà créés.
+
+
+23 Assistance incidents et litiges
+Assistance client
+Assistance dans l’application, email et canaux autorisés, sans dépendance au SMS. L’utilisateur choisit
+l’opération concernée pour créer un dossier. Le support peut retrouver une référence, expliquer un état
+et demander une pièce par un canal sécurisé, dans ses droits.
+Le support n’a pas besoin de connaître le PIN, de se connecter à la place du client ou de lire toutes ses
+dépenses pour répondre à une question ciblée. Les conversations, accès et décisions pertinents sont
+tracés selon la politique de conservation.
+
+Typologie de litiges
+Dépôt non crédité, espèces non reçues, montant incorrect, paiement en double apparent, bénéficiaire
+erroné, facture non rapprochée, compte compromis, récupération contestée, frais inattendus,
+contestation de carte et service marchand non fourni. Chaque catégorie définit les preuves requises,
+l’équipe compétente, les délais et les possibilités de résolution.
+Ne pas promettre un remboursement automatique d’un service non fourni si les conditions et
+responsabilités ne le permettent pas. Présenter au client le suivi réel, les mesures de protection prises
+et la voie de recours applicable.
+
+Procédures d’incident
+Définir une procédure pour fuite de clé, compromission d’appareil agent, accès interne indu, écart
+bancaire, indisponibilité d’un partenaire, débit suspect, erreur fiscale et défaillance de la base. Chaque
+procédure contient la détection, le responsable, la protection immédiate, les éléments de preuve, la
+communication, le rétablissement et la vérification finale.
+Les notifications réglementaires sont évaluées par les personnes habilitées selon les obligations
+applicables, sans délai universel inventé dans le code. Après incident, établir les causes, les actions
+correctives et leur vérification.
+
+
+24 Indicateurs et gouvernance du produit
+Tableau de bord métier
+Suivre les utilisateurs réellement actifs, comptes vérifiés, marchands qui encaissent effectivement, taux
+de réussite, temps d’exécution, rétention, répétition des paiements, usage par catégorie et activité des
+agents. Distinguer les comptes créés des personnes et les personnes des utilisateurs actifs.
+
+AURELIUS PAY Version 1.0                   Page 34 sur 45
+Pour mesurer la réduction des espèces, suivre les flux uniques reçus, leur utilisation ultérieure, les
+retraits clients et les retraits marchands sur des périodes définies. Éviter de compter plusieurs fois le
+même argent comme une nouvelle entrée ou de considérer qu’un premier paiement marchand prouve
+une circulation durable.
+
+Tableau de bord financier et sécurité
+Afficher les volumes par type, revenus bruts, coûts variables, commissions agents, pertes, revenus nets
+et obligations fiscales. Les fonds de clientèle et taxes collectées ne sont pas du chiffre d’affaires.
+Suivre les ordres incertains et leur ancienneté, écarts de rapprochement, doubles événements
+absorbés, tentatives de fraude, contrôles renforcés, faux positifs, récupérations de compte et
+réclamations par point. Mesurer la disponibilité d’espèces et la qualité de service du réseau d’agents.
+
+Approbation des changements
+Toute modification sensible indique le motif, le propriétaire, le périmètre, les tests, l’approbateur, la date
+d’effet et la possibilité de désactivation. Les barèmes, seuils et règles fiscales sont versionnés. Les
+alertes de risque évoluent à partir des observations et d’une validation humaine ; aucun modèle d’IA ne
+décide seul d’une nouvelle règle fiscale ou d’un ajustement de solde.
+
+
+
+
+AURELIUS PAY Version 1.0                    Page 35 sur 45
+25 Plan de vérification et de recette
+Méthode
+Chaque exigence donne lieu à un scénario reproductible avec données, préconditions, actions, résultat
+attendu et preuve. Les tests comptables et de concurrence sont automatisés ; les parcours,
+accessibilité, opérations physiques et incidents incluent une recette humaine. Les tests ci-dessous sont
+à implémenter et exécuter par l’équipe : ce document ne constitue pas la preuve qu’une application a
+déjà passé ces essais.
+
+Identité et autorisations
+     ID                         Scénario                                       Résultat attendu
+
+             Inscription, connexion et récupération sans      Parcours réalisable avec les moyens approuvés,
+  TC-A01
+             SMS AURELIUS                                     sans dépendance cachée à un OTP SMS
+
+             Attribution concurrente de numéros et            Unicité en base, numéro stable et absence de
+  TC-A02
+             changement de téléphone                          recyclage
+
+             Utilisateur demandant le compte d’une autre      Accès refusé côté serveur et événement de
+  TC-A03
+             organisation                                     sécurité pertinent
+
+             PIN incorrect depuis plusieurs appareils ou      Compteurs cohérents, temporisation appliquée et
+  TC-A04
+             adresses                                         absence de contournement
+
+             Réutilisation d’une autorisation déjà
+  TC-A05                                                      Aucun deuxième débit
+             consommée
+
+             Connexion biométrique puis tentative de
+  TC-A06                                                      Paiement refusé jusqu’à l’autorisation requise
+             paiement sans PIN
+
+             Bénéficiaire ou montant modifié après
+  TC-A07                                                      Ancienne preuve invalide, nouveau devis requis
+             autorisation
+
+                                                              Anciennes clés révoquées et restrictions prévues
+  TC-A08     Téléphone perdu et récupération validée
+                                                              appliquées
+
+                                                              Prise de contrôle et paiement impossibles par ce
+  TC-A09     Email compromis sans autre preuve
+                                                              seul moyen
+
+             Nouvel appareil ajouté sans preuve actuelle ni
+  TC-A10                                                      Enregistrement refusé
+             récupération
+
+             Jeton de session volé sans preuve
+  TC-A11                                                      Aucune autorisation de paiement
+             transactionnelle
+
+             Compte restreint tentant un débit hors de ses    Refus et conservation de l’historique accessible
+  TC-A12
+             droits                                           selon la politique
+
+
+Argent concurrence et prestataires
+     ID                         Scénario                                       Résultat attendu
+
+  TC-B01     Transfert avec frais et taxes d’essai            Journal équilibré, débit total et crédit exacts
+
+             Deux débits simultanés de 8 000 sur un
+  TC-B02                                                      Au maximum un débit réussi, aucun solde négatif
+             disponible de 10 000
+
+
+AURELIUS PAY Version 1.0                     Page 36 sur 45
+     ID                         Scénario                                         Résultat attendu
+
+             Même intention soumise dix fois avec la
+  TC-B03                                                        Un seul effet financier et même référence
+             même clé
+
+  TC-B04     Même clé utilisée avec un montant différent        Conflit explicite sans nouvelle opération
+
+                                                                État incertain ou en attente, sans remboursement
+  TC-B05     Prestataire silencieux après soumission
+                                                                arbitraire ni double soumission
+
+             Webhooks répétés et reçus dans un ordre
+  TC-B06                                                        Déduplication et état financier cohérent
+             différent
+
+             Expiration du devis après engagement               Aucun déblocage incompatible avec l’exposition
+  TC-B07
+             externe                                            réelle
+
+                                                                Cumul limité au montant éligible et autorisations
+  TC-B08     Remboursements partiels concurrents
+                                                                contrôlées
+
+                                                                Perte ou créance traitée selon la politique, sans
+  TC-B09     Contestation de carte après dépense du crédit
+                                                                écriture fictive
+
+             Journal recevant deux devises ou une               Opération rejetée ou circuits séparés
+  TC-B10
+             mauvaise entité                                    correctement comptabilisés
+
+             Erreur entre débit et crédit dans la transaction   Retour arrière complet sans frais ni taxe définitifs
+  TC-B11
+             SQL                                                isolés
+
+                                                                Paiement conservé, notification reprise sans
+  TC-B12     Notification échouée après paiement final
+                                                                nouveau débit
+
+
+Agents et espèces
+     ID                         Scénario                                         Résultat attendu
+
+             Dépôt demandé à un agent sans provision
+  TC-C01                                                        Aucun crédit créé sans contrepartie
+             électronique
+
+             Agent annonçant ne pas avoir assez
+  TC-C02                                                        Retrait non engagé et autre point proposé
+             d’espèces
+
+             QR de retrait rejoué, expiré ou présenté à un
+  TC-C03                                                        Refus sans nouvelle remise ni crédit agent
+             autre agent
+
+                                                                Statut et dossier conservés, sans remboursement
+  TC-C04     Coupure pendant une remise d’espèces
+                                                                ou nouvelle remise automatique
+
+                                                                Dossier indépendant de l’agent et références
+  TC-C05     Client contestant un dépôt non crédité
+                                                                conservées
+
+             Réapprovisionnement bancaire agent                 Solde non crédité comme disponible avant
+  TC-C06
+             seulement annoncé                                  confirmation requise
+
+                                                                Crédit entrant sans divulgation du PIN du
+  TC-C07     Dépôt sur le compte d’un bénéficiaire
+                                                                bénéficiaire
+
+  TC-C08     Reprise du téléphone après perte de réseau         Même ordre consulté et absence de doublon
+
+  TC-C09     QR imprimé de compte utilisé seul pour retirer     Aucun débit autorisé par cette seule identification
+
+
+
+AURELIUS PAY Version 1.0                      Page 37 sur 45
+     ID                         Scénario                                        Résultat attendu
+
+             Agent ou support cherchant le PIN dans les
+  TC-C10                                                       PIN complet inaccessible et collecte interdite
+             écrans et traces
+
+
+Services professionnels et groupes
+     ID                         Scénario                                        Résultat attendu
+
+             Deux clients paient simultanément la même         Contrôle du montant restant sans double
+  TC-D01
+             facture soldable une fois                         imputation
+
+  TC-D02     Tiers réglant une facture hospitalière            Reçu financier accessible, diagnostic non divulgué
+
+             Deux règlements involontaires d’un même           Détection selon la référence et traitement de
+  TC-D03
+             mois de loyer                                     l’excédent prévu
+
+             Argent payé mais facture non confirmée par le     Statuts financier et métier distincts, dossier de
+  TC-D04
+             fournisseur                                       rapprochement
+
+             Chambre devenue indisponible après                Paiement empêché ou compensation conforme au
+  TC-D05
+             préparation                                       contrat
+
+                                                               Aucun deuxième versement des lignes déjà
+  TC-D06     Réexécution d’une paie partiellement réussie
+                                                               payées
+
+                                                               Autorisations invalidées et nouvelle version
+  TC-D07     Modification d’un lot déjà approuvé
+                                                               requise
+
+             Échéance récurrente sans mandat spécifique        Rappel ou demande préparée, aucun débit
+  TC-D08
+             ni PIN nouveau                                    autonome
+
+             Responsable de tontine tentant de débiter un
+  TC-D09                                                       Refus en l’absence d’ordre autorisé par le titulaire
+             membre
+
+  TC-D10     Changement de bénéficiaire d’un tour collectif    Approbations et consentements prévus exigés
+
+  TC-D11     Caissier tentant de lire les salaires             Accès refusé et cloisonnement effectif
+
+                                                               Pas de seconde retenue salariale inférée ; taxes
+  TC-D12     Salaire déclaré net reçu sur un compte
+                                                               de paiement traitées séparément
+
+
+Fiscalité
+     ID                         Scénario                                        Résultat attendu
+
+             Opération exonérée d’une composante mais          Calcul distinct de chaque composante avec
+  TC-E01
+             pas d’une autre                                   justification
+
+                                                               Bonne version selon la politique de devis et
+  TC-E02     Passage à la date d’effet d’une nouvelle règle
+                                                               d’engagement
+
+                                                               Résultat conforme aux cas de référence
+  TC-E03     Arrondis sur montants limites
+                                                               approuvés
+
+  TC-E04     Taxe déjà collectée par le partenaire             Aucune double collecte du même fait générateur
+
+
+
+
+AURELIUS PAY Version 1.0                      Page 38 sur 45
+     ID                         Scénario                                        Résultat attendu
+
+             Remboursement du principal avec taxe non
+  TC-E05                                                       Application exacte de la règle et reçu explicite
+             remboursable
+
+             Connexion depuis l’étranger pour un compte        Juridiction non déterminée arbitrairement par
+  TC-E06
+             local                                             l’adresse IP
+
+             Déclaration, registre et reversement de
+  TC-E07                                                       Totaux rapprochés et preuves de versement liées
+             période
+
+  TC-E08     Paiement échoué avant fait générateur             Absence de taxe définitive indue
+
+  TC-E09     Tableau de bord des revenus                       Fonds clients et taxes exclus du chiffre d’affaires
+
+  TC-E10     Modificateur fiscal approuvant sa propre règle    Refus du cumul des rôles
+
+
+Fraude et contrôles internes
+     ID                         Scénario                                        Résultat attendu
+
+             Nouveau bénéficiaire recevant presque tout le
+  TC-F01                                                       Contrôle renforcé avant exécution
+             solde dans un contexte à risque
+
+  TC-F02     Vidage par de nombreux petits envois              Détection cumulée sur les fenêtres configurées
+
+  TC-F03     Achat ordinaire utilisant un petit solde          Politique proportionnée et faux positifs mesurés
+
+             Gros envoi juste après récupération du
+  TC-F04                                                       Restrictions et preuves prévues appliquées
+             compte
+
+                                                               Opérations nouvelles refusées et ordres ouverts
+  TC-F05     Appareil agent compromis ou révoqué
+                                                               traités
+
+             Tentative d’ajustement direct de solde par rôle
+  TC-F06                                                       Refus et aucune altération du journal
+             non habilité
+
+             Inspection des journaux, exports et remontées
+  TC-F07                                                       Absence de PIN, secrets et données interdites
+             d’erreurs
+
+             Restauration d’une sauvegarde puis rejeu          Identité de l’ordre et consommation préservées ou
+  TC-F08
+             d’un retrait                                      rapprochées avant ouverture
+
+             Dossier KYC expiré ou restriction nouvelle
+  TC-F09                                                       Préconditions revérifiées et circuit adapté
+             avant engagement
+
+                                                               Ancienne clé inutilisable après la transition prévue
+  TC-F10     Révocation urgente d’une clé partenaire
+                                                               et incidents suivis
+
+
+Qualité de service et données
+     ID                         Scénario                                        Résultat attendu
+
+                                                               Objectifs mesurés, aucun défaut comptable sous
+  TC-G01     Charge de référence et pic validé
+                                                               charge
+
+                                                               Reprise prouvée, derniers engagements
+  TC-G02     Perte d’un composant et restauration
+                                                               rapprochés et objectifs vérifiés
+
+
+
+AURELIUS PAY Version 1.0                      Page 39 sur 45
+     ID                         Scénario                                       Résultat attendu
+
+             Lecteur d’écran, texte agrandi, français et       Parcours essentiel utilisable et messages
+  TC-G03
+             anglais                                           compréhensibles
+
+  TC-G04     Téléphone modeste et réseau intermittent          Interface exploitable et reprise sans doublon
+
+                                                               Solde traité et conservation ou suppression selon
+  TC-G05     Fermeture et demande d’exercice des droits
+                                                               la matrice légale
+
+  TC-G06     Revue ASVS et MASVS et test d’intrusion           Preuves conservées et défauts bloquants corrigés
+
+
+Traçabilité des exigences fondatrices
+       Exigences                                       Éléments de recette associés
+
+ REQ-01 Paiement
+                           TC-D01 à TC-D05 et essais de chaque catégorie réellement raccordée
+ généraliste
+
+ REQ-02 Interfaces et
+                           TC-A03, TC-D11, TC-F06 et parcours complets de tous les rôles
+ droits
+
+ REQ-03 Numéro de
+                           TC-A02 et validation du routage bancaire fourni
+ compte
+
+ REQ-04 et REQ-05
+                           TC-A04 à TC-A07, TC-D07 et TC-D08
+ PIN
+
+ REQ-06 Sans SMS           TC-A01, TC-A08, TC-A09 et audit des dépendances de récupération
+
+ REQ-07 Risque
+                           TC-F01 à TC-F05 et mesures de faux positifs
+ inhabituel
+
+ REQ-08 Agents             TC-C01 à TC-C10 et inspection du pilote physique
+
+ REQ-09 Taxes              TC-E01 à TC-E10
+
+ REQ-10 Salaire et
+                           TC-B01, TC-D06, TC-D07, TC-D11 et TC-D12
+ proches
+
+ REQ-11 Tontines           TC-D09, TC-D10 et cycle complet de contributions puis distribution
+
+ REQ-12 Simplicité et
+                           A à G, essais utilisateurs et revue indépendante
+ sécurité
+
+
+
+26 Phases de développement et portes de validation
+Ordre de réalisation
+           Lot                             Livrables                            Condition de passage
+
+                           Décisions, responsabilités, banque et      Périmètre du pilote et dépendances
+ L00 Cadrage
+                           circuits, règles de référence, maquettes   identifiés par écrit
+
+                           Identité, comptes, numéro, PIN,
+ L01 Fondations            authentificateurs, permissions et          Tests d’accès et récupération réussis
+                           environnements
+
+
+
+AURELIUS PAY Version 1.0                      Page 40 sur 45
+           Lot                              Livrables                               Condition de passage
+
+                           Registre, devis, frais, taxes, ordres,         Invariants et tests de concurrence
+ L02 Argent et fiscalité
+                           risque, idempotence et rapprochement           démontrés
+
+ L03 Particuliers et       Envoi, réception, QR, demandes, reçus,
+                                                                          Parcours internes complets sans SMS
+ encaissements             factures et support
+
+ L04 Agents et             Points, caisses, dépôts, retraits, liquidité   Recette des espèces et rapprochement
+ approvisionnement         et première connexion bancaire                 partenaire
+
+ L05 Entreprises et        Business, salaires selon autorisation          Cloisonnement, paie et distributions
+ groupes                   retenue, loyers et tontines                    vérifiés
+
+ L06 Connexions            Facturiers, santé, éducation, PIOL, hôtel      Chaque prestataire valide son intégration
+ spécialisées              et premier corridor diaspora                   et son règlement
+
+                           Population et points limités, supervision,     Autorisations, tests, formation et
+ L07 Pilote réel
+                           rapprochement quotidien et assistance          processus de sortie vérifiés
+
+                           Couverture marchands, autres villes et         Résultats du pilote et dossier propre à
+ L08 Extension
+                           pays, capacités supplémentaires                chaque extension
+
+Les travaux d’un lot peuvent se préparer pendant le précédent, mais aucune connexion réelle ne passe
+sa porte sans validation. Toutes les catégories restent dans le périmètre cible ; leur ouverture dépend
+de leur raccordement effectif. Un planning calendaire et un prix fiables demandent les réponses des
+partenaires et une estimation par l’équipe sur ce découpage.
+
+Contenu du devis développeur
+Le devis distingue les applications, serveur, registre financier, sécurité, interfaces agents, intégrations
+par prestataire, fiscalité par pays, tests, exploitation et maintenance. Il précise les hypothèses, licences,
+coûts récurrents, limites de support et travail restant chez les partenaires. Ne pas chiffrer l’ensemble
+comme une simple application de formulaires avec un champ solde.
+
+Équipe et responsabilités
+Prévoir un responsable produit, un responsable technique, des compétences serveur et mobile, une
+compétence web, une conception UX, une assurance qualité, une exploitation sécurisée, une finance
+opérationnelle et une conformité locale. Certaines fonctions peuvent être portées par des partenaires ou
+une même personne selon la taille, en préservant les séparations nécessaires pour les validations
+sensibles.
+La direction produit approuve les parcours et arbitrages. Le responsable technique démontre l’intégrité
+du système. Finance valide les écritures et rapprochements. Sécurité valide les preuves et
+récupérations. Conformité et le prestataire réglementé valident les circuits autorisés. Le réseau agents
+valide les procédures physiques avec des utilisateurs réels.
+
+
+27 Registre des décisions et paramètres à figer
+Les points ci-dessous sont explicites pour éviter qu’un développeur invente une règle financière ou
+réglementaire. Une décision comporte propriétaire, preuve, date et version. Une valeur manquante ne
+devient pas silencieusement zéro frais, taxe nulle ou autorisation générale.
+
+
+
+
+AURELIUS PAY Version 1.0                       Page 41 sur 45
+     ID                 Décision ou paramètre                            Référence proposée ou condition
+
+  DEC-01     Nom, marque et domaines                             AURELIUS PAY provisoire, disponibilité à vérifier
+
+                                                                 Six chiffres proposés, temporisation progressive à
+  DEC-02     PIN et politique de tentatives
+                                                                 valider
+
+                                                                 PIN par ordre par défaut ; mandat de lot à décider
+  DEC-03     Autorisation d’un lot de paiements
+                                                                 explicitement
+
+                                                                 Proposition interne du chapitre 5 ; routage
+  DEC-04     Format du numéro de compte
+                                                                 bancaire distinct
+
+                                                                 Contrat, responsabilités et comptes de protection
+  DEC-05     Entité opératrice et banque
+                                                                 nécessaires
+
+                                                                 Sans SMS AURELIUS, compatibilité et validation
+  DEC-06     Authentification et récupération approuvées
+                                                                 réglementaire documentées
+
+  DEC-07     Niveaux KYC et plafonds                             Valeurs et documents validés par pays et rôle
+
+  DEC-08     Barème de frais et commissions agents               Contrats et coûts variables réels, dates d’effet
+
+                                                                 Texte applicable, responsabilité AURELIUS ou
+  DEC-09     Règles fiscales et collecteur
+                                                                 banque, arrondis et échéances
+
+                                                                 Calibrage du pilote, proportionnalité et mesures de
+  DEC-10     Seuils de fraude et délais de sécurité
+                                                                 faux positifs
+
+                                                                 Autorisations, coût, règlement, réserves et
+  DEC-11     Prestataires et premier corridor diaspora
+                                                                 contestations
+
+  DEC-12     Tontines et détention collective                    Circuit direct ou compte collectif validé
+
+                                                                 Moyen d’autorisation sécurisé, contrat et recette
+  DEC-13     Terminaux et clients sans smartphone
+                                                                 spécifiques
+
+                                                                 Matrice Android et iOS compatible avec SDK et
+  DEC-14     Téléphones et versions minimum
+                                                                 clés choisis
+
+                                                                 Partenaire d’inventaire et responsabilités de
+  DEC-15     Réservation native d’hôtel
+                                                                 confirmation
+
+  DEC-16     Hébergement et transferts de données                Lieux, sous-traitants, clés et obligations validés
+
+                                                                 Matrice légale, délais de réponse, recours et
+  DEC-17     Conservation et réclamations
+                                                                 accès
+
+  DEC-18     Continuité et charge                                Scénarios, objectifs, moyens et coûts approuvés
+
+  DEC-19     Retours et remboursements                           Frais, fiscalité, finalité et conditions par circuit
+
+                                                                 Autorisations, fiscalité, langues, devises et
+  DEC-20     Ouverture de pays supplémentaire
+                                                                 règlement propres
+
+
+Paramètres opérationnels à documenter
+Durée des devis, défis et sessions ; durée des codes de retrait ; limites de réservations ; temporisations
+PIN ; plafonds par niveau et canal ; délais d’examen ; commissions ; conditions de caisse ; files et délais
+
+
+
+AURELIUS PAY Version 1.0                        Page 42 sur 45
+de rapprochement ; droits d’export ; calendriers fiscaux ; rétention des données ; conservation des
+références d’idempotence ; rotation des clés ; alertes et permanences d’exploitation.
+Les paramètres sensibles ont une plage autorisée, un propriétaire et des tests de limite. La durée de vie
+d’un devis peut être courte ; elle ne doit jamais être utilisée comme durée de vie d’une exposition
+financière déjà engagée.
+
+
+28 Dossier à remettre et critères de réception
+Livrables du développeur
+   Dépôt source complet et accès administratifs du porteur, sans dépendance cachée à un compte
+    personnel de prestataire.
+   Maquettes et composants des interfaces, textes français et anglais et inventaire des états d’erreur.
+   Architecture approuvée, décisions, modèle de données et migrations rejouables.
+   Documentation OpenAPI, exemples, schémas des messages et contrats des intégrations.
+   Registre comptable, dictionnaire des écritures et règles de réservation et de compensation.
+   Configuration versionnée des pays, frais, taxes, limites et contrôles de risque.
+   Tests automatisés pertinents, résultats de recette, essais de concurrence et preuves de sécurité.
+   Infrastructure décrite par code, pipeline, inventaire des secrets et procédures de rotation.
+   Procédures de rapprochement, sauvegarde, restauration, incidents, réclamations et récupération de
+    compte.
+   Guides des particuliers, agents, employeurs et équipes internes, avec formation des points
+    physiques.
+   Liste des services payants, licences, coûts récurrents, responsabilités et modalités de maintenance.
+   Dossier des validations nécessaires à chaque activation réelle et liste des fonctions encore
+    désactivées.
+
+Conditions de réception du pilote réel
+Le pilote exige les validations externes nécessaires, l’identité et les droits vérifiés, un parcours sans
+SMS AURELIUS, le PIN pour les débits initiés par le client, un registre équilibré, une provision vérifiée,
+l’absence de double effet financier sous reprise, la fiscalité validée et le rapprochement opérationnel.
+Il exige aussi des agents habilités et formés, un traitement des remises incertaines, des reçus
+vérifiables, des réclamations accessibles, une procédure de récupération testée, une restauration
+démontrée et la correction des défauts de sécurité bloquants.
+Les connexions réelles non validées restent fermées. Les tests du chapitre 25 sont exécutés dans les
+environnements appropriés et leurs résultats sont signés par les responsables concernés. Le passage
+en production n’est pas déduit de la seule présence d’écrans fonctionnels.
+
+
+
+
+AURELIUS PAY Version 1.0                   Page 43 sur 45
+29 Références et fondements documentaires
+Consultation des références le 28 novembre 2026. Les décisions du porteur exprimées dans cette
+conversation constituent la référence produit REQ-01 à REQ-12. Le business plan joint apporte le
+contexte initial ; les restrictions à un usage exclusivement scolaire et ses hypothèses financières ne sont
+pas reprises comme exigences de développement.
+Les documents techniques donnent des pratiques et exigences à sélectionner selon leur domaine. Ils ne
+constituent pas une approbation réglementaire d’AURELIUS PAY. Les références commerciales de
+prestataire ci-dessous illustrent des comportements d’API ; elles ne signifient pas que ce prestataire
+dessert le corridor ou a été choisi.
+
+    Référence                                           Source et usage
+
+                BEAC, Règlement 04/18/CEMAC/UMAC/COBAC du 21 décembre 2018, services de paiement ;
+      S01
+                agréments, fonds, traçabilité et agents
+
+                COBAC, Règlement R 2019/02, texte original reproduit en PDF ; normes prudentielles des
+      S02
+                établissements de paiement
+
+                DGI Cameroun, circulaire loi de finances 2025, version anglaise ; collecte informatique du droit
+      S03
+                spécifique, notamment paragraphe 190
+
+      S04       Présidence du Cameroun, loi 2024/017 du 23 décembre 2024 ; données personnelles
+
+      S05       FIDO Alliance, Passkeys ; authentificateurs cryptographiques et appareils
+
+      S06       NIST SP 800 63B révision 4 ; authentification, protection et récupération
+
+      S07       OWASP Transaction Authorization Cheat Sheet ; autorisation liée au montant et au bénéficiaire
+
+      S08       PostgreSQL, Transaction Isolation ; contrôle des opérations concurrentes
+
+      S09       PostgreSQL, Explicit Locking ; verrouillage et accès concurrents
+
+      S10       Stripe, Idempotent requests ; exemple d’un contrat de déduplication externe
+
+      S11       Stripe, Webhooks ; exemple de gestion d’événements externes
+
+      S12       PCI Security Standards Council, FAQ 1210 ; protection des données sensibles de carte
+
+      S13       SIX, agence de maintenance ISO 4217 ; codes et unités monétaires
+
+      S14       OWASP ASVS 5.0.0 ; contrôles vérifiables des applications et services
+
+      S15       OWASP MASVS ; contrôles de sécurité des applications mobiles
+
+      S16       W3C, WCAG 2.2 ; accessibilité
+
+      S17       FinCEN, alerte de décembre 2024 ; distinction entre enregistrement MSB et licence
+
+                BEAC, rapport services de paiement CEMAC 2024 ; référence à l’instruction technique
+      S18
+                001/GR/2024 et au risque informatique
+
+Liens des sources
+    S01 Consulter la source
+    S02 Consulter la source
+    S03 Consulter la source
+    S04 Consulter la source
+
+
+AURELIUS PAY Version 1.0                    Page 44 sur 45
+   S05 Consulter la source
+   S06 Consulter la source
+   S07 Consulter la source
+   S08 Consulter la source
+   S09 Consulter la source
+   S10 Consulter la source
+   S11 Consulter la source
+   S12 Consulter la source
+   S13 Consulter la source
+   S14 Consulter la source
+   S15 Consulter la source
+   S16 Consulter la source
+   S17 Consulter la source
+   S18 Consulter la source
+
+
+
+
+AURELIUS PAY Version 1.0      Page 45 sur 45
+
