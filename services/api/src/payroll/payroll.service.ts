@@ -998,9 +998,15 @@ export class PayrollService {
     return lines;
   }
 
+  /**
+   * NO KEY UPDATE: uploads, validations and approvals of one batch still run one at a time, but a
+   * line being paid can still insert its event (a foreign key to the batch takes KEY SHARE). With
+   * FOR UPDATE, an upload (batch, then version) and a payment (version, then the event's key
+   * check on the batch) deadlocked.
+   */
   private async batch(db: Queryable, batchId: string, lock = false): Promise<BatchRow> {
     const { rows } = await db.query<BatchRow>(
-      `SELECT * FROM app.payroll_batches WHERE id = $1${lock ? ' FOR UPDATE' : ''}`,
+      `SELECT * FROM app.payroll_batches WHERE id = $1${lock ? ' FOR NO KEY UPDATE' : ''}`,
       [batchId],
     );
     if (!rows[0]) throw new ApiError('NOT_FOUND', 'Not found');
