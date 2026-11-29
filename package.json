@@ -14,7 +14,9 @@
     "build": "pnpm -r --if-present build",
     "dev:api": "pnpm --filter @aurelius/api dev",
     "db:up": "docker compose up -d",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @aurelius/api migrate",
+    "test:financial": "pnpm --filter @aurelius/tests-financial test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
