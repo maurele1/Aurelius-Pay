@@ -5,6 +5,7 @@ import {
   SimulatedBillerConfirmationConnector,
 } from './biller-confirmation.js';
 import { runCashTimeouts } from './cash-timeouts.js';
+import { runGroupSchedules } from './group-schedules.js';
 import { stdoutLog } from './log.js';
 import { SimulatedNotificationConnector } from './notification.connector.js';
 import { processOutboxBatch } from './outbox-worker.js';
@@ -45,6 +46,10 @@ async function main(): Promise<void> {
       const cash = await runCashTimeouts(pool);
       if (cash.expired > 0) stdoutLog.info('expired cash withdrawals', { count: cash.expired });
       if (cash.disputed > 0) stdoutLog.info('uncertain cash deliveries', { count: cash.disputed });
+      const groups = await runGroupSchedules(pool);
+      if (groups.called + groups.reminded + groups.late > 0) {
+        stdoutLog.info('tontine calls and reminders', groups);
+      }
       nextExpiry = Date.now() + 60_000;
     }
     const n = await processOutboxBatch(pool, connector, stdoutLog);
