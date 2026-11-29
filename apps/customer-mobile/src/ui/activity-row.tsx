@@ -12,6 +12,7 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
   const incoming = item.direction === 'IN';
   const refund = item.kind === 'REFUND';
   const cash = item.kind === 'CASH_DEPOSIT';
+  const withdrawal = item.kind === 'CASH_WITHDRAWAL';
   const name = item.counterparty.display_name;
   const amount = `${incoming ? '+' : '−'}${formatMinor(item.amount_minor, item.currency, i18n.language)}`;
   const content = (
@@ -31,9 +32,11 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
               ? 'history.refundFrom'
               : cash
                 ? 'history.cashDepositAt'
-                : incoming
-                  ? 'history.receivedFrom'
-                  : 'history.sentTo',
+                : withdrawal
+                  ? 'history.cashWithdrawalAt'
+                  : incoming
+                    ? 'history.receivedFrom'
+                    : 'history.sentTo',
             { name },
           )}
         </Text>
