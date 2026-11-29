@@ -7,8 +7,10 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 /**
  * pvt = single-use PIN verification token of one payment order (never a session credential).
  * lnk = device-link token: may register one passkey for the Business portal, nothing else.
+ * rcs = recovery case secret: kept by the customer to collect, once, the token of an approved
+ *       identity review (never a credential by itself).
  */
-export type TokenKind = 'reg' | 'acc' | 'ref' | 'rec' | 'pvt' | 'lnk';
+export type TokenKind = 'reg' | 'acc' | 'ref' | 'rec' | 'pvt' | 'lnk' | 'rcs';
 
 export function newToken(kind: TokenKind): { token: string; hash: string } {
   const token = `ap${kind}_${randomBytes(32).toString('base64url')}`;
@@ -20,7 +22,7 @@ export function hashToken(token: string): string {
 }
 
 export function tokenKind(token: string): TokenKind | undefined {
-  const m = /^ap(reg|acc|ref|rec|pvt|lnk)_[A-Za-z0-9_-]{43}$/.exec(token);
+  const m = /^ap(reg|acc|ref|rec|pvt|lnk|rcs)_[A-Za-z0-9_-]{43}$/.exec(token);
   return m ? (m[1] as TokenKind) : undefined;
 }
 
