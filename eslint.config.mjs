@@ -13,6 +13,8 @@ export default tseslint.config(
       'docs/spec/**',
       'packages/contracts/generated/**',
       'apps/*/.expo/**',
+      'apps/*/.next/**',
+      'apps/*/next-env.d.ts',
     ],
   },
   js.configs.recommended,
@@ -46,8 +48,17 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser, ...globals.jest } },
   },
   {
+    files: ['apps/business-web/**/*.{ts,tsx}'],
+    languageOptions: { globals: { ...globals.browser } },
+  },
+  {
     // UI text goes through i18n keys (CLAUDE.md): no literal text in screens and components.
-    files: ['apps/customer-mobile/app/**/*.tsx', 'apps/customer-mobile/src/ui/**/*.tsx'],
+    files: [
+      'apps/customer-mobile/app/**/*.tsx',
+      'apps/customer-mobile/src/ui/**/*.tsx',
+      'apps/business-web/app/**/*.tsx',
+      'apps/business-web/src/ui/**/*.tsx',
+    ],
     plugins: { i18next },
     rules: { 'i18next/no-literal-string': ['error', { mode: 'jsx-text-only' }] },
   },
@@ -56,8 +67,10 @@ export default tseslint.config(
       'apps/customer-mobile/src/test/**/*.{ts,tsx}',
       'apps/customer-mobile/**/*.test.{ts,tsx}',
       'apps/customer-mobile/jest.setup.tsx',
+      'apps/business-web/src/test/**/*.{ts,tsx}',
     ],
     rules: {
+      '@typescript-eslint/unbound-method': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
       '@typescript-eslint/no-unsafe-argument': 'off',
