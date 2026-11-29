@@ -59,7 +59,9 @@ describe('database guards (application role)', () => {
       /APPROVAL_REQUIRED/,
     );
     await refused(
-      `UPDATE app.tax_rules SET effective_to = now() + interval '1 day' WHERE tax_code = 'FICTIONAL_TAX_ON_FEE'`,
+      // A version still open (other suites may already have ended an earlier one).
+      `UPDATE app.tax_rules SET effective_to = now() + interval '1 day'
+        WHERE id = (SELECT id FROM app.tax_rules WHERE effective_to IS NULL ORDER BY version LIMIT 1)`,
       [],
       /APPROVAL_REQUIRED/,
     );
