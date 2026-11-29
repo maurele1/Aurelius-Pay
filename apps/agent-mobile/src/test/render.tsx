@@ -1,0 +1,75 @@
+import { SessionStore } from '@aurelius/ui/src/api/session-store';
+import type { PasskeyProvider } from '@aurelius/security/src/passkey';
+import { Slot } from 'expo-router';
+import { renderRouter } from 'expo-router/testing-library';
+import { randomBytes } from 'node:crypto';
+import type { ComponentType } from 'react';
+import { AgentApi } from '../api/client';
+import { AppProviders } from '../app-providers';
+import { initI18n } from '../i18n';
+import type { Services } from '../services';
+import { FakeBackend } from './fake-backend';
+
+export function memoryStorage() {
+  const m = new Map<string, string>();
+  return {
+    get: async (k: string) => m.get(k) ?? null,
+    set: async (k: string, v: string) => void m.set(k, v),
+    remove: async (k: string) => void m.delete(k),
+  };
+}
+
+/** A passkey that answers instantly with placeholder structures (the fake backend accepts them). */
+export function fakePasskey(): PasskeyProvider & { gets: number; creates: number } {
+  const credential = {
+    id: 'cred',
+    rawId: 'cred',
+    type: 'public-key' as const,
+    clientExtensionResults: {},
+    authenticatorAttachment: 'platform' as const,
+  };
+  return {
+    simulated: true,
+    gets: 0,
+    creates: 0,
+    async create() {
+      this.creates += 1;
+      return { ...credential, response: { clientDataJSON: 'x', attestationObject: 'y' } };
+    },
+    async get() {
+      this.gets += 1;
+      return {
+        ...credential,
+        response: { clientDataJSON: 'x', authenticatorData: 'y', signature: 'z' },
+      };
+    },
+  };
+}
+
+export async function setup(
+  routes: Record<string, ComponentType>,
+  initialUrl: string,
+  opts: { backend?: FakeBackend; signedIn?: boolean; language?: 'fr' | 'en' } = {},
+) {
+  const backend = opts.backend ?? new FakeBackend();
+  const session = new SessionStore(memoryStorage());
+  if (opts.signedIn !== false)
+    await session.save({ access_token: 'access', refresh_token: 'refresh' });
+  const passkey = fakePasskey();
+  const services: Services = {
+    api: new AgentApi('http://api.test', session, backend.fetch),
+    passkey,
+    random: (n) => new Uint8Array(randomBytes(n)),
+    appEnv: 'test',
+  };
+  const i18n = initI18n(opts.language ?? 'fr');
+  function Layout() {
+    return (
+      <AppProviders services={services} i18n={i18n}>
+        <Slot />
+      </AppProviders>
+    );
+  }
+  const result = await renderRouter({ _layout: Layout, ...routes }, { initialUrl });
+  return { ...result, backend, services, passkey, i18n };
+}
