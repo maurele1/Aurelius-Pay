@@ -131,14 +131,24 @@ export class AccessGuard implements CanActivate {
   }
 }
 
+const PLAIN: Record<SessionAudience, AccessKind> = {
+  CUSTOMER: 'session',
+  BUSINESS: 'business-session',
+  AGENT: 'agent-session',
+};
+const RECENT: Record<SessionAudience, AccessKind> = {
+  CUSTOMER: 'recent-session',
+  BUSINESS: 'recent-business-session',
+  AGENT: 'recent-agent-session',
+};
+
 function recentKind(audience: SessionAudience): AccessKind {
-  return audience === 'BUSINESS' ? 'recent-business-session' : 'recent-session';
+  return RECENT[audience];
 }
 
 /** The route must name this session's audience; "recent" also needs a recent passkey check. */
 function sessionAllowed(p: SessionPrincipal, kinds: AccessKind[]): boolean {
-  const plain: AccessKind = p.audience === 'BUSINESS' ? 'business-session' : 'session';
-  if (kinds.includes(plain)) return true;
+  if (kinds.includes(PLAIN[p.audience])) return true;
   return (
     kinds.includes(recentKind(p.audience)) &&
     Date.now() - p.authenticatedAt.getTime() <= ACCESS_POLICY.recentAuthSeconds * 1000

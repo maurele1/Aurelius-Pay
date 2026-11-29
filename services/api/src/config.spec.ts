@@ -16,9 +16,11 @@ describe('loadConfig', () => {
       pinPepperVersion: 1,
       webauthn: {
         rpId: 'localhost',
-        origins: ['http://localhost:8081', 'http://localhost:3001'],
+        origins: ['http://localhost:8081', 'http://localhost:3001', 'aurelius-sim://agent-mobile'],
         businessOrigins: ['http://localhost:3001'],
+        agentOrigins: ['aurelius-sim://agent-mobile'],
       },
+      simulatedBankKey: null,
     });
   });
 
@@ -96,6 +98,49 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ ...env, WEBAUTHN_BUSINESS_ORIGINS: 'aurelius-sim://business-web' }),
     ).toThrow(/real WebAuthn/);
+  });
+
+  it('gives the agent app its own origins, simulated outside production only', () => {
+    const local = loadConfig({ ...base, APP_ENV: 'test' }).webauthn;
+    expect(local.agentOrigins).toEqual(['aurelius-sim://agent-mobile']);
+    expect(local.origins).toContain('aurelius-sim://agent-mobile');
+    const env = {
+      ...base,
+      DATABASE_URL: 'postgres://db/x',
+      WEBAUTHN_RP_ID: 'aurelius.example',
+      WEBAUTHN_ORIGINS: 'https://app.aurelius.example',
+      WEBAUTHN_AGENT_ORIGINS: 'aurelius-sim://agent-mobile',
+    };
+    expect(() => loadConfig({ ...env, APP_ENV: 'production' })).toThrow(/Simulated passkey/);
+    // One origin, one audience.
+    expect(() =>
+      loadConfig({
+        ...env,
+        APP_ENV: 'staging',
+        WEBAUTHN_AGENT_ORIGINS: 'https://app.aurelius.example',
+      }),
+    ).toThrow(/one app only/);
+  });
+
+  it('accepts the simulated bank key outside production only', () => {
+    const key = Buffer.alloc(32, 3).toString('base64');
+    expect(loadConfig({ ...base, APP_ENV: 'test' }).simulatedBankKey).toBeNull();
+    expect(
+      loadConfig({ ...base, APP_ENV: 'test', SIMULATED_BANK_KEY: key }).simulatedBankKey,
+    ).toEqual(Buffer.alloc(32, 3));
+    expect(() => loadConfig({ ...base, APP_ENV: 'test', SIMULATED_BANK_KEY: PEPPER })).toThrow(
+      /must differ/,
+    );
+    expect(() =>
+      loadConfig({
+        ...base,
+        APP_ENV: 'production',
+        DATABASE_URL: 'postgres://db/x',
+        WEBAUTHN_RP_ID: 'aurelius.example',
+        WEBAUTHN_ORIGINS: 'https://app.aurelius.example',
+        SIMULATED_BANK_KEY: key,
+      }),
+    ).toThrow(/SIMULATED_BANK_KEY is refused/);
   });
 
   it('requires WebAuthn settings in production', () => {
