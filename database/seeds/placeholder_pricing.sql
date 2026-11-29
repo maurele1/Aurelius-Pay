@@ -106,3 +106,32 @@ VALUES ('FICTIONAL_DEPOSIT_COMMISSION', 1, 'CASH_DEPOSIT', 'CM', 'XAF',
   'PLACEHOLDER (simulation): fictional agent commission of 0.5 % of the deposit, cap 2 500 XAF, paid by the platform. Not a real commission (DEC-08).',
   'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
 ON CONFLICT (rule_code, version) DO NOTHING;
+
+-- Cash withdrawal (Phase 6 decision 3): FICTIONAL 1 % fee paid by the customer, a FICTIONAL 10 % tax
+-- on that fee, and a FICTIONAL agent commission. None of these is a real price, tax or commission.
+INSERT INTO app.fee_rules (rule_code, version, operation_type, country, currency, channel,
+  min_amount_minor, max_amount_minor, fixed_minor, rate_bp, floor_minor, cap_minor, rounding,
+  effective_from, placeholder, justification, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_CASH_WITHDRAWAL_FEE', 1, 'CASH_WITHDRAWAL', 'CM', 'XAF', 'APP',
+  1, NULL, 0, 100, 0, NULL, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'PLACEHOLDER (simulation): fictional 1 % withdrawal fee paid by the customer. Not a real price (DEC-08).',
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
+ON CONFLICT (rule_code, version) DO NOTHING;
+
+INSERT INTO app.tax_rules (tax_code, version, jurisdiction, operation_type, currency, legal_basis,
+  liable_party, collector, base, fixed_minor, rate_bp, threshold_minor, cap_minor, rounding,
+  effective_from, placeholder, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_TAX_ON_CASH_WITHDRAWAL_FEE', 1, 'CM', 'CASH_WITHDRAWAL', 'XAF',
+  'PLACEHOLDER (simulation): fictional 10 % tax on the withdrawal fee. No legal basis; not a real tax (DEC-09).',
+  'PAYER', 'FICTIONAL_COLLECTOR', 'FEE', 0, 1000, 0, NULL, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
+ON CONFLICT (tax_code, version) DO NOTHING;
+
+INSERT INTO app.agent_commission_rules (rule_code, version, operation_type, country, currency,
+  fixed_minor, rate_bp, cap_minor, rounding, effective_from, placeholder, justification,
+  prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_WITHDRAWAL_COMMISSION', 1, 'CASH_WITHDRAWAL', 'CM', 'XAF',
+  0, 50, 2500, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'PLACEHOLDER (simulation): fictional agent commission of 0.5 % of the withdrawal, cap 2 500 XAF, paid by the platform. Not a real commission (DEC-08).',
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
+ON CONFLICT (rule_code, version) DO NOTHING;
