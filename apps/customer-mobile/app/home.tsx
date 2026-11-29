@@ -63,7 +63,14 @@ function HomeContent({ account }: { account: Account }) {
         router.push('/send');
       },
     },
-    { key: 'pay', label: t('home.pay'), go: () => router.push('/coming-soon') },
+    {
+      key: 'pay',
+      label: t('home.pay'),
+      go: () => {
+        flow.reset();
+        router.push('/pay');
+      },
+    },
     { key: 'receive', label: t('home.receive'), go: () => router.push('/receive') },
     { key: 'deposit', label: t('home.deposit'), go: () => router.push('/coming-soon') },
     { key: 'withdraw', label: t('home.withdraw'), go: () => router.push('/coming-soon') },

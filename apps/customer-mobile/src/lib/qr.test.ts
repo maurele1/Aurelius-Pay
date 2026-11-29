@@ -1,5 +1,5 @@
 import { checkDigits } from '../../../../services/api/src/accounts/account-number';
-import { parseReceiveQr, receiveQrPayload } from './qr';
+import { parsePayUri, parseReceiveQr, receiveQrPayload } from './qr';
 
 const body = 'APCM12345678901234';
 const number = `${body}${checkDigits(body)}`;
@@ -23,5 +23,38 @@ describe('receive QR', () => {
     ]) {
       expect(parseReceiveQr(bad)).toBeNull();
     }
+  });
+});
+
+describe('pay codes', () => {
+  const loc = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const token = `pl1_${'A'.repeat(22)}.${'b'.repeat(43)}`;
+
+  it('reads an account, a merchant location and a payment link', () => {
+    expect(parsePayUri(receiveQrPayload(number))).toEqual({
+      kind: 'account',
+      accountNumber: number,
+    });
+    expect(parsePayUri(`aurelius:pay?v=1&loc=${loc}`)).toEqual({
+      kind: 'location',
+      locationId: loc,
+    });
+    expect(parsePayUri(`aurelius:pay?v=1&link=${token}`)).toEqual({ kind: 'link', token });
+    // A pasted link token alone is accepted too.
+    expect(parsePayUri(` ${token} `)).toEqual({ kind: 'link', token });
+  });
+
+  it('refuses amounts, extra fields and malformed values', () => {
+    for (const bad of [
+      `aurelius:pay?v=1&loc=${loc}&amount=100`,
+      'aurelius:pay?v=1&loc=not-a-uuid',
+      `aurelius:pay?v=1&link=${token}x`,
+      `aurelius:pay?v=1&acct=${number}&loc=${loc}`,
+      `https://pay.example/?link=${token}`,
+      'aurelius:pay?v=1&other=1',
+    ]) {
+      expect(parsePayUri(bad)).toBeNull();
+    }
+    expect(parseReceiveQr(`aurelius:pay?v=1&loc=${loc}`)).toBeNull();
   });
 });

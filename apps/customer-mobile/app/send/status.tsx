@@ -88,7 +88,7 @@ export default function Status() {
           variant="secondary"
         />
       ) : null}
-      {view === 'COMPLETED' ? (
+      {view === 'COMPLETED' && order?.operation_type === 'INTERNAL_TRANSFER' ? (
         <Button
           label={favorite ? t('send.favoriteAdded') : t('send.addFavorite')}
           onPress={() => void addFavorite()}

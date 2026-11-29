@@ -48,6 +48,8 @@ export function order(status: Order['status']): Order {
     tax_total_minor: '10',
     total_debit_minor: '10110',
     recipient_credit_minor: '10000',
+    invoice_id: null,
+    merchant_location_id: null,
     quote_id: quote.quote_id,
     quote_hash: quote.quote_hash,
     quote_expires_at: quote.expires_at,

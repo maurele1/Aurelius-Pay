@@ -18,6 +18,9 @@ export default function Amount() {
   const account = useAccount();
   const errorText = useErrorText();
   const lookup = flow.get().lookup;
+  // Paying a bill or a request: the amount is what remains, editable only if partial is allowed.
+  const invoice = flow.get().invoice;
+  const fixed = invoice !== undefined && !invoice.allow_partial;
   const [text, setText] = useState(flow.get().amountMinor ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,9 +69,13 @@ export default function Amount() {
 
   return (
     <Screen title={t('send.amount')}>
-      <Heading>{t('send.recipient')}</Heading>
+      <Heading>{invoice ? t('pay.issuer') : t('send.recipient')}</Heading>
       <Body>{`${lookup.display_name} · ${lookup.account_number_masked}`}</Body>
-      <Body muted>{t('send.checkName')}</Body>
+      {invoice ? (
+        <Body muted>{`${t('pay.referenceLabel')} : ${invoice.reference}`}</Body>
+      ) : (
+        <Body muted>{t('send.checkName')}</Body>
+      )}
       <StateView resource={account}>
         {(a) => (
           <>
@@ -78,8 +85,14 @@ export default function Amount() {
               value={text}
               onChangeText={setText}
               keyboardType="number-pad"
+              editable={!fixed}
               testID="amount"
             />
+            {invoice ? (
+              <Body muted>
+                {invoice.allow_partial ? t('pay.partialAllowed') : t('pay.partialNotAllowed')}
+              </Body>
+            ) : null}
             {error ? <Notice tone="error">{error}</Notice> : null}
             <Button
               label={t('send.getQuote')}
