@@ -207,3 +207,120 @@ export async function deposit(
   const quoteId = q.body.cash_deposit_quote_id as string;
   return postDeposit(http, operator, await depositProofs(http, operator, quoteId));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Withdrawals (customer app, then agent app)
+// ---------------------------------------------------------------------------------------------
+
+export function withdrawalQuote(
+  http: Http,
+  customer: SignedUpUser,
+  pointId: string,
+  amount: string,
+) {
+  return http()
+    .post('/v1/cash-withdrawal-quotes')
+    .set(bearer(customer.accessToken))
+    .set(idem())
+    .send({ account_id: customer.accountId, agent_point_id: pointId, amount_minor: amount });
+}
+
+export function verifyWithdrawalPin(
+  http: Http,
+  customer: SignedUpUser,
+  quoteId: string,
+  pin = GOOD_PIN,
+) {
+  return http()
+    .post(`/v1/cash-withdrawal-quotes/${quoteId}/pin-verifications`)
+    .set(bearer(customer.accessToken))
+    .send({ pin });
+}
+
+/** The customer's PIN, then the customer app's passkey: the body of POST /cash-operations. */
+export async function withdrawalProofs(http: Http, customer: SignedUpUser, quoteId: string) {
+  const res = await verifyWithdrawalPin(http, customer, quoteId);
+  expect(res.status).toBe(201);
+  return {
+    kind: 'WITHDRAWAL',
+    cash_withdrawal_quote_id: quoteId,
+    quote_hash: res.body.quote_hash as string,
+    challenge_id: res.body.challenge_id as string,
+    pin_verification_token: res.body.pin_verification_token as string,
+    device_assertion: customer.authenticator.assert(res.body.options),
+  };
+}
+
+export function postWithdrawal(http: Http, customer: SignedUpUser, body: object, key = idem()) {
+  return http().post('/v1/cash-operations').set(bearer(customer.accessToken)).set(key).send(body);
+}
+
+/** Quote, PIN, passkey: the total is reserved and the code shown. */
+export async function reserveWithdrawal(
+  http: Http,
+  customer: SignedUpUser,
+  pointId: string,
+  amount: string,
+) {
+  const q = await withdrawalQuote(http, customer, pointId, amount);
+  expect(q.status).toBe(201);
+  const res = await postWithdrawal(
+    http,
+    customer,
+    await withdrawalProofs(http, customer, q.body.cash_withdrawal_quote_id as string),
+  );
+  expect(res.status).toBe(201);
+  return {
+    operationId: res.body.cash_operation_id as string,
+    code: res.body.withdrawal_code as string,
+    body: res.body,
+  };
+}
+
+export function acceptWithdrawal(
+  http: Http,
+  operator: AgentUser,
+  operationId: string,
+  tillId: string,
+  code: string,
+) {
+  return http()
+    .post(`/v1/cash-operations/${operationId}/accept`)
+    .set(bearer(operator.agentToken))
+    .send({ till_id: tillId, withdrawal_code: code });
+}
+
+export function startDelivery(http: Http, operator: AgentUser, operationId: string) {
+  return http()
+    .post(`/v1/cash-operations/${operationId}/delivery-start`)
+    .set(bearer(operator.agentToken))
+    .send();
+}
+
+export function confirmDelivery(http: Http, operator: AgentUser, operationId: string) {
+  return http()
+    .post(`/v1/cash-operations/${operationId}/delivery-confirm`)
+    .set(bearer(operator.agentToken))
+    .send({ cash_handed_over: true });
+}
+
+/** A whole withdrawal: reserved by the customer, accepted, delivered and declared at the till. */
+export async function withdraw(
+  http: Http,
+  customer: SignedUpUser,
+  operator: AgentUser,
+  pointId: string,
+  tillId: string,
+  amount: string,
+) {
+  const r = await reserveWithdrawal(http, customer, pointId, amount);
+  expect((await acceptWithdrawal(http, operator, r.operationId, tillId, r.code)).status).toBe(200);
+  expect((await startDelivery(http, operator, r.operationId)).status).toBe(200);
+  const done = await confirmDelivery(http, operator, r.operationId);
+  expect(done.status).toBe(200);
+  return done;
+}
+
+export function openDispute(http: Http, token: string, body: object) {
+  return http().post('/v1/disputes').set(bearer(token)).set(idem()).send(body);
+}
