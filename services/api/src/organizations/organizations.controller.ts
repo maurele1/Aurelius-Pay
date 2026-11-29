@@ -43,9 +43,11 @@ const locationSchema = z.strictObject({
   address: text(3, 200),
   city: text(2, 80),
   services: z
-    .array(z.enum(['SALES', 'INVOICES']))
+    .array(z.enum(['SALES', 'INVOICES', 'CASH']))
     .min(1)
-    .max(2),
+    .max(3),
+  /** For a CASH location (agent point): shown to customers looking for an agent. */
+  opening_hours: text(3, 120).optional(),
 });
 const tillSchema = z.strictObject({ label: text(1, 40) });
 const membershipSchema = z.strictObject({
@@ -100,13 +102,13 @@ export class OrganizationsController {
   }
 
   @Get()
-  @Access('business-session')
+  @Access('business-session', 'agent-session')
   list(@CurrentPrincipal() principal: Principal) {
     return this.orgs.listMine(requireSession(principal).userId);
   }
 
   @Get(':id')
-  @Access('business-session')
+  @Access('business-session', 'agent-session')
   get(@Param('id', UuidParam) id: string, @CurrentPrincipal() principal: Principal) {
     return this.orgs.get(requireSession(principal).userId, id);
   }
@@ -118,7 +120,7 @@ export class OrganizationsController {
   }
 
   @Get(':id/locations')
-  @Access('business-session')
+  @Access('business-session', 'agent-session')
   listLocations(@Param('id', UuidParam) id: string, @CurrentPrincipal() principal: Principal) {
     return this.locations.list(requireSession(principal).userId, id);
   }

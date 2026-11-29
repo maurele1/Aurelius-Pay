@@ -33,7 +33,8 @@ function codeHash(normalized: string): string {
 /**
  * Device links (ADR-0005): the customer app, after a fresh passkey check, shows a one-time code.
  * Typed on a computer, the code gives a short token whose only use is to register that computer's
- * own passkey for the Business portal. The phone's passkey and PIN never leave the phone.
+ * own passkey for the Business portal, or an agent's phone its own passkey for the agent app
+ * (ADR-0008). The customer passkey and PIN never leave the customer's phone.
  */
 @Injectable()
 export class DeviceLinksService {
@@ -42,7 +43,11 @@ export class DeviceLinksService {
     private readonly audit: AuditService,
   ) {}
 
-  async create(principal: SessionPrincipal, correlationId: string | null) {
+  async create(
+    principal: SessionPrincipal,
+    audience: 'BUSINESS' | 'AGENT',
+    correlationId: string | null,
+  ) {
     const code = newLinkCode();
     return inTransaction(this.pool, async (db) => {
       // One pending link at a time: a new code cancels the previous unused ones.
@@ -53,11 +58,12 @@ export class DeviceLinksService {
       );
       const { rows } = await db.query<{ id: string; expires_at: Date }>(
         `INSERT INTO app.device_links (user_id, created_by_session, audience, code_hash, expires_at)
-         VALUES ($1, $2, 'BUSINESS', $3, now() + make_interval(secs => $4))
+         VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))
          RETURNING id, expires_at`,
         [
           principal.userId,
           principal.sessionId,
+          audience,
           codeHash(normalizeLinkCode(code)!),
           ACCESS_POLICY.deviceLinkCodeTtlSeconds,
         ],
@@ -70,13 +76,14 @@ export class DeviceLinksService {
           objectType: 'device_link',
           objectId: link.id,
           correlationId,
+          details: { audience },
         },
         db,
       );
       return {
         device_link_id: link.id,
         code,
-        audience: 'BUSINESS',
+        audience,
         expires_at: link.expires_at.toISOString(),
       };
     });

@@ -173,9 +173,16 @@ describe('payments: money invariants', () => {
       expect(res.status).toBe(201);
     }
     const t = await ledgerTotals();
+    const v = (f: string) => t[f] ?? 0n;
+    // Every holder and platform account, whichever other tests of this database ran first:
+    // assets + expenses = liabilities + revenue.
     const liabilities =
-      (t['CUSTOMER_LIABILITY'] ?? 0n) + (t['FEE_REVENUE'] ?? 0n) + (t['TAX_PAYABLE'] ?? 0n);
-    expect(liabilities).toBe(t['PROTECTED_BANK_ASSET']);
+      v('CUSTOMER_LIABILITY') +
+      v('BUSINESS_LIABILITY') +
+      v('AGENT_LIABILITY') +
+      v('FEE_REVENUE') +
+      v('TAX_PAYABLE');
+    expect(liabilities).toBe(v('PROTECTED_BANK_ASSET') + v('AGENT_COMMISSION_EXPENSE'));
     // Taxes are liabilities per tax and collector, separate from revenue.
     const tax = await ctx.owner.query(
       `SELECT code FROM ledger.ledger_accounts WHERE family = 'TAX_PAYABLE'`,

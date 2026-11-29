@@ -166,7 +166,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Customer app, after a recent passkey check: a one-time code (5 min) that lets a computer create its own passkey for the Business portal. A new code cancels the previous unused one. */
+        /** Customer app, after a recent passkey check: a one-time code (5 min) that lets a computer create its own passkey for the Business portal (audience BUSINESS, the default), or an agent's phone its own passkey for the agent app (audience AGENT). The passkey must come from that app's origin. A new code cancels the previous unused one. */
         post: operations["createDeviceLink"];
         delete?: never;
         options?: never;
@@ -923,6 +923,261 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{id}/agent-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The agent profile; the float is shown to owners and managers only. */
+        get: operations["getAgentProfile"];
+        put?: never;
+        /** Owner, Business portal, recent passkey check: asks for the agent licence (SIMULATED: no regulated partner yet) and opens the agent's electronic float (an AGENT_LIABILITY account). */
+        post: operations["activateAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent points serving now, by city (customer app, agent app or portal). */
+        get: operations["listAgentPoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-points/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One agent point, including when it is not serving (SUSPENDED or CLOSED). */
+        get: operations["getAgentPoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-tills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent app: the operator opens its own till at a point it may serve, with its opening cash count. One open till per operator (409). A point not serving gives 422 AGENT_UNAVAILABLE. */
+        post: operations["openAgentTill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-tills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Its operator, or an owner or manager of the agent. */
+        get: operations["getAgentTill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-tills/{id}/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The operator records the cash it counted; the server records what it expected and the variance. CLOSING closes the till. A count is a declaration and posts nothing to the ledger. */
+        post: operations["countAgentTill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-till-counts/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An owner or manager other than the person who counted accepts a variance above the threshold (403, details.reason SECOND_APPROVER_REQUIRED for the counter). */
+        post: operations["reviewTillCount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/liquidity-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Owner or manager: asks for electronic float, bought by bank transfer quoting the returned transfer reference. Nothing is credited before the bank confirms the settlement (TC-C06). Above the threshold a second owner or manager approves first. */
+        post: operations["createLiquidityRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/liquidity-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getLiquidityRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/liquidity-requests/{id}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A second owner or manager, never the requester (403 SECOND_APPROVER_REQUIRED). */
+        post: operations["approveLiquidityRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/simulated-bank/settlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** SIMULATION only (refused in production, disabled without SIMULATED_BANK_KEY): the simulated bank's notice that a transfer arrived, signed in X-Simulated-Bank-Signature ("v1=" + hex HMAC-SHA256 of the canonical JSON). Every notice is kept; only an exact match of a request awaiting settlement credits the float, once. A resent notice is answered as before. */
+        post: operations["simulatedBankSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cash-deposit-quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent app, at the operator's own open till: the customer's verified short name and masked number, fees and taxes (FICTIONAL 0 for now), cash to receive and the agent commission. The agent float must cover it (422 INSUFFICIENT_FUNDS, details.reason AGENT_FLOAT; TC-C01). No customer PIN is ever asked for a deposit. Rate limited per operator. */
+        post: operations["createCashDepositQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cash-deposit-quotes/{id}/pin-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The operator's own PIN (never the customer's), counted toward the lockout. Returns the passkey challenge to sign with the agent app's passkey. 409 once the deposit was made. */
+        post: operations["verifyCashDepositPin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cash-operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent app: a cash deposit, confirmed with the operator's single-use PIN proof and the agent app's passkey, after the operator counted the cash. One ledger transaction debits the agent float and credits the customer; the commission is posted on its own transaction. A quote makes one deposit only; the same Idempotency-Key replays it after a network loss (TC-C08). Withdrawals arrive with the next part of Phase 6. */
+        post: operations["createCashOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cash-operations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The agent's view (its operator, or an owner or manager), or the customer's own receipt from the customer app (without the operator, the till or the commission). */
+        get: operations["getCashOperation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1156,7 +1411,12 @@ export interface components {
             /** @enum {string} */
             direction: "IN" | "OUT";
             /** @enum {string} */
-            kind: "PAYMENT" | "REFUND";
+            kind: "PAYMENT" | "REFUND" | "CASH_DEPOSIT";
+            /**
+             * Format: uuid
+             * @description CASH_DEPOSIT only; the customer's receipt is GET /v1/cash-operations/{id}.
+             */
+            cash_operation_id?: string;
             state: components["schemas"]["ActivityState"];
             status_reason: string | null;
             /** Format: uuid */
@@ -1243,7 +1503,7 @@ export interface components {
             name: string;
             address: string;
             city: string;
-            services: ("SALES" | "INVOICES")[];
+            services: ("SALES" | "INVOICES" | "CASH")[];
             /** @enum {string} */
             status: "ACTIVE" | "CLOSED";
             /** Format: date-time */
@@ -1485,6 +1745,171 @@ export interface components {
             /** Format: date-time */
             completed_at: string | null;
             simulation: boolean;
+        };
+        AgentProfile: {
+            /** Format: uuid */
+            organization_id: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "SUSPENDED" | "REVOKED";
+            licence_reference: string;
+            /** @description Granted by the SIMULATED connector (no regulated partner) */
+            licence_simulation: boolean;
+            /** @description The electronic float; null for cashiers (operators). */
+            float: null | {
+                currency: string;
+                posted_minor: components["schemas"]["Amount"];
+                available_minor: components["schemas"]["Amount"];
+            };
+            /** Format: date-time */
+            activated_at: string;
+            my_role: components["schemas"]["OrgRole"];
+        };
+        AgentPoint: {
+            /** Format: uuid */
+            agent_point_id: string;
+            /** Format: uuid */
+            organization_id: string;
+            agent_name: string;
+            name: string;
+            address: string;
+            city: string;
+            opening_hours: string | null;
+            /** @enum {string} */
+            status: "ACTIVE" | "SUSPENDED" | "CLOSED";
+            services: "CASH_DEPOSIT"[];
+            /** Format: date-time */
+            updated_at: string;
+            simulation: boolean;
+        };
+        TillCount: {
+            /** Format: uuid */
+            count_id: string;
+            /** Format: uuid */
+            till_id: string;
+            /** @enum {string} */
+            kind: "OPENING" | "INTERIM" | "CLOSING";
+            counted_minor: components["schemas"]["Amount"];
+            expected_minor: components["schemas"]["Amount"];
+            /** @description counted − expected (negative when cash is missing). */
+            variance_minor: components["schemas"]["Amount"];
+            counted_by_me: boolean;
+            requires_review: boolean;
+            reviewed: boolean;
+            review_note: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AgentTill: {
+            /** Format: uuid */
+            till_id: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: uuid */
+            agent_point_id: string;
+            currency: string;
+            /** @enum {string} */
+            status: "OPEN" | "CLOSED";
+            operated_by_me: boolean;
+            /** @description Cash the till should hold by the server's records; never a bank proof. */
+            expected_cash_minor: components["schemas"]["Amount"];
+            deposits: {
+                count: number;
+                cash_in_minor: components["schemas"]["Amount"];
+            };
+            counts: components["schemas"]["TillCount"][];
+            /** Format: date-time */
+            opened_at: string;
+            /** Format: date-time */
+            closed_at: string | null;
+        };
+        LiquidityRequest: {
+            /** Format: uuid */
+            liquidity_request_id: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: uuid */
+            agent_point_id: string | null;
+            /** @enum {string} */
+            kind: "ELECTRONIC";
+            currency: string;
+            amount_minor: components["schemas"]["PositiveAmount"];
+            /** @enum {string} */
+            status: "AWAITING_APPROVAL" | "AWAITING_SETTLEMENT" | "SETTLED" | "CANCELLED";
+            requires_second_approver: boolean;
+            requested_by_me: boolean;
+            approved_by_me: boolean;
+            bank_transfer: {
+                transfer_reference: string;
+                beneficiary: string;
+                simulation: boolean;
+            };
+            /** @description true only after a verified settlement (TC-C06) */
+            credited: boolean;
+            /** Format: date-time */
+            settled_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            simulation: boolean;
+        };
+        CashDepositQuote: {
+            /** Format: uuid */
+            cash_deposit_quote_id: string;
+            /** Format: uuid */
+            till_id: string;
+            /** Format: uuid */
+            agent_point_id: string;
+            recipient: components["schemas"]["Recipient"];
+            currency: string;
+            principal_minor: components["schemas"]["PositiveAmount"];
+            fee_minor: components["schemas"]["Amount"];
+            fee_rule_version: string;
+            taxes: components["schemas"]["TaxLine"][];
+            tax_total_minor: components["schemas"]["Amount"];
+            /** @description Cash the operator receives (principal + fee + taxes). */
+            cash_in_minor: components["schemas"]["Amount"];
+            recipient_credit_minor: components["schemas"]["Amount"];
+            /** @description Agent commission paid by the platform (FICTIONAL, DEC-08). */
+            commission_minor: components["schemas"]["Amount"];
+            /** @constant */
+            customer_pin_required: false;
+            quote_hash: string;
+            /** Format: date-time */
+            expires_at: string;
+            simulation: boolean;
+        };
+        CashOperation: {
+            /** Format: uuid */
+            cash_operation_id: string;
+            /** @enum {string} */
+            kind: "DEPOSIT";
+            /** @enum {string} */
+            status: "CREATED" | "AUTHORIZED" | "FUNDS_RESERVED" | "ACCEPTED" | "DELIVERY_IN_PROGRESS" | "DELIVERY_DECLARED" | "COMPLETED" | "DISPUTED" | "EXPIRED" | "CANCELLED" | "FAILED";
+            receipt_number: string;
+            agent: {
+                /** Format: uuid */
+                agent_point_id: string;
+                agent_name: string;
+                point_name: string;
+            };
+            currency: string;
+            principal_minor: components["schemas"]["PositiveAmount"];
+            fee_minor: components["schemas"]["Amount"];
+            tax_total_minor: components["schemas"]["Amount"];
+            cash_in_minor: components["schemas"]["Amount"];
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            simulation: boolean;
+            /**
+             * Format: uuid
+             * @description Agent view only
+             */
+            till_id?: string;
+            recipient?: components["schemas"]["Recipient"];
+            commission_minor?: components["schemas"]["Amount"];
+            /** @description Agent view only */
+            operated_by_me?: boolean;
         };
     };
     responses: {
@@ -1782,7 +2207,17 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default BUSINESS
+                     * @enum {string}
+                     */
+                    audience?: "BUSINESS" | "AGENT";
+                };
+            };
+        };
         responses: {
             /** @description Code to show once */
             201: {
@@ -1795,7 +2230,7 @@ export interface operations {
                         device_link_id: string;
                         code: string;
                         /** @enum {string} */
-                        audience: "BUSINESS";
+                        audience: "BUSINESS" | "AGENT";
                         /** Format: date-time */
                         expires_at: string;
                     };
@@ -2917,7 +3352,10 @@ export interface operations {
                     name: string;
                     address: string;
                     city: string;
-                    services: ("SALES" | "INVOICES")[];
+                    /** @description CASH (an agent point) needs an active agent licence (422 ACCOUNT_RESTRICTED). */
+                    services: ("SALES" | "INVOICES" | "CASH")[];
+                    /** @description Agent points only; shown to customers looking for an agent. */
+                    opening_hours?: string;
                 };
             };
         };
@@ -3382,6 +3820,530 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getAgentProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfile"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    activateAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent profile */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfile"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listAgentPoints: {
+        parameters: {
+            query?: {
+                city?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent points */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        agent_points: components["schemas"]["AgentPoint"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getAgentPoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent point */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPoint"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    openAgentTill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    agent_point_id: string;
+                    opening_count_minor: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Till */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTill"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getAgentTill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Till */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTill"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    countAgentTill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "INTERIM" | "CLOSING";
+                    counted_minor: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Count */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillCount"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    reviewTillCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Reviewed count */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillCount"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    createLiquidityRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    organization_id: string;
+                    /** Format: uuid */
+                    agent_point_id?: string;
+                    /** @enum {string} */
+                    kind: "ELECTRONIC";
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                };
+            };
+        };
+        responses: {
+            /** @description Liquidity request */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiquidityRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getLiquidityRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Liquidity request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiquidityRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    approveLiquidityRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approved request, awaiting settlement */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiquidityRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    simulatedBankSettlement: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Simulated-Bank-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    settlement_reference: string;
+                    transfer_reference: string;
+                    currency: string;
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                };
+            };
+        };
+        responses: {
+            /** @description What was done with the notice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "CREDITED" | "UNMATCHED" | "MISMATCH";
+                        /** Format: uuid */
+                        liquidity_request_id: string | null;
+                        replayed: boolean;
+                        /** @constant */
+                        simulation: true;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    createCashDepositQuote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    till_id: string;
+                    /** @description AP + country + 16 digits, spaces allowed */
+                    account_number: string;
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                };
+            };
+        };
+        responses: {
+            /** @description Deposit quote */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashDepositQuote"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    verifyCashDepositPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pin: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Proofs for one deposit attempt */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        cash_deposit_quote_id: string;
+                        quote_hash: string;
+                        /** Format: uuid */
+                        challenge_id: string;
+                        pin_verification_token: string;
+                        /** Format: date-time */
+                        expires_at: string;
+                        /** @description PublicKeyCredentialRequestOptions JSON */
+                        options: Record<string, never>;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    createCashOperation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "DEPOSIT";
+                    /** Format: uuid */
+                    cash_deposit_quote_id: string;
+                    quote_hash: string;
+                    /** Format: uuid */
+                    challenge_id: string;
+                    pin_verification_token: string;
+                    /** @description WebAuthn AuthenticationResponseJSON */
+                    device_assertion: Record<string, never>;
+                    /** @constant */
+                    cash_counted: true;
+                };
+            };
+        };
+        responses: {
+            /** @description Completed deposit */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOperation"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getCashOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cash operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOperation"];
+                };
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

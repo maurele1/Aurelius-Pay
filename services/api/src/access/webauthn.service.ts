@@ -14,7 +14,7 @@ import { AuditService } from '../common/audit.service.js';
 import { inTransaction } from '../common/db.js';
 import type { AppConfig } from '../config.js';
 import { APP_CONFIG, PG_POOL } from '../tokens.js';
-import type { Principal } from './access.decorators.js';
+import type { Principal, SessionAudience } from './access.decorators.js';
 import { ACCESS_POLICY } from './access.policy.js';
 import { BackupCodesService } from './backup-codes.service.js';
 import { type SessionTokens, SessionService } from './session.service.js';
@@ -105,9 +105,22 @@ export class WebAuthnService {
         requireUserVerification: true,
       }).catch(() => ({ verified: false as const }));
       if (!verification.verified) throw invalidPasskey();
-      // A device link creates the Business portal's passkey: it must come from the portal.
-      const businessOrigin = this.isBusinessOrigin(verification.registrationInfo.origin);
-      if (grant === 'DEVICE_LINK' && !businessOrigin) throw invalidPasskey();
+      // A device link creates the passkey of the portal or of the agent app: it must come from the
+      // app the link was made for, never from the customer app.
+      let linkAudience: SessionAudience | undefined;
+      if (grant === 'DEVICE_LINK') {
+        const link = await db.query<{ audience: SessionAudience }>(
+          'SELECT audience FROM app.device_links WHERE id = $1',
+          [grantRef],
+        );
+        linkAudience = link.rows[0]?.audience;
+        if (
+          !linkAudience ||
+          this.audienceOf(verification.registrationInfo.origin) !== linkAudience
+        ) {
+          throw invalidPasskey();
+        }
+      }
 
       const cred = verification.registrationInfo.credential;
       const { rows } = await db
@@ -164,7 +177,7 @@ export class WebAuthnService {
           userId,
           credentialId: credentialRowId,
           authenticatedAt: new Date(),
-          audience: 'BUSINESS',
+          audience: linkAudience!,
         });
       } else if (grant === 'REGISTRATION') {
         session = await this.sessions.create(db, {
@@ -246,10 +259,9 @@ export class WebAuthnService {
         'UPDATE app.device_credentials SET sign_count = $2, last_used_at = now() WHERE id = $1',
         [cred.id, verification.authenticationInfo.newCounter],
       );
-      // The verified origin decides the audience: the portal opens a BUSINESS session only.
-      const audience = this.isBusinessOrigin(verification.authenticationInfo.origin)
-        ? 'BUSINESS'
-        : 'CUSTOMER';
+      // The verified origin decides the audience: the portal opens a BUSINESS session only, the
+      // agent app an AGENT session only.
+      const audience = this.audienceOf(verification.authenticationInfo.origin);
       const session = await this.sessions.create(db, {
         userId: cred.user_id,
         credentialId: cred.id,
@@ -271,8 +283,10 @@ export class WebAuthnService {
     });
   }
 
-  private isBusinessOrigin(origin: string): boolean {
-    return this.config.webauthn.businessOrigins.includes(origin);
+  private audienceOf(origin: string): SessionAudience {
+    if (this.config.webauthn.businessOrigins.includes(origin)) return 'BUSINESS';
+    if (this.config.webauthn.agentOrigins.includes(origin)) return 'AGENT';
+    return 'CUSTOMER';
   }
 
   private async storeChallenge(

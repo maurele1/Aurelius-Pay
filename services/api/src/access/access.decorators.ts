@@ -11,7 +11,9 @@ import type { Request } from 'express';
  * - recent-session: same, with a recent passkey check (sensitive actions)
  * - business-session: a user signed in to the Business portal
  * - recent-business-session: same, with a recent passkey check
- * A customer session never opens a Business route, and a Business session never opens a customer one.
+ * - agent-session: an agent operator signed in to the agent app (apps/agent-mobile)
+ * - recent-agent-session: same, with a recent passkey check
+ * A session opens the routes of its own audience only: customer, Business portal or agent app.
  */
 export type AccessKind =
   | 'public'
@@ -21,9 +23,11 @@ export type AccessKind =
   | 'session'
   | 'recent-session'
   | 'business-session'
-  | 'recent-business-session';
+  | 'recent-business-session'
+  | 'agent-session'
+  | 'recent-agent-session';
 
-export type SessionAudience = 'CUSTOMER' | 'BUSINESS';
+export type SessionAudience = 'CUSTOMER' | 'BUSINESS' | 'AGENT';
 
 export const ACCESS_KEY = 'aurelius:access';
 export const Access = (...kinds: AccessKind[]) => SetMetadata(ACCESS_KEY, kinds);

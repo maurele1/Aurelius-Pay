@@ -34,7 +34,7 @@ export interface ActivityFilter {
 
 interface ActivityRow {
   direction: 'IN' | 'OUT';
-  kind: 'PAYMENT' | 'REFUND';
+  kind: 'PAYMENT' | 'REFUND' | 'CASH_DEPOSIT';
   order_id: string;
   status: OrderStatus;
   status_reason: string | null;
@@ -102,6 +102,18 @@ export class ActivityService {
            JOIN app.organizations org ON org.id = r.organization_id
            JOIN app.payment_accounts org_pa ON org_pa.id = r.payer_account_id
           WHERE r.payee_account_id = $1 AND r.status = 'COMPLETED'
+         UNION ALL
+         -- Cash deposited at an agent: the agent and its point, the amount credited.
+         SELECT 'IN', 'CASH_DEPOSIT', c.id, c.status, NULL, c.currency,
+                c.principal_minor::text, c.principal_minor::text, NULL, NULL,
+                coalesce(org.trade_name, org.legal_name) || ' — ' || l.name, org_pa.account_number,
+                NULL, NULL, NULL, q.placeholder_pricing, c.completed_at
+           FROM app.cash_operations c
+           JOIN app.cash_deposit_quotes q ON q.id = c.deposit_quote_id
+           JOIN app.organizations org ON org.id = c.organization_id
+           JOIN app.payment_accounts org_pa ON org_pa.organization_id = c.organization_id
+           JOIN app.merchant_locations l ON l.id = c.location_id
+          WHERE c.customer_account_id = $1 AND c.kind = 'DEPOSIT' AND c.status = 'COMPLETED'
        ) a
        CROSS JOIN LATERAL (SELECT (extract(epoch FROM a.ts) * 1000000)::bigint::text AS ts_us) t
        WHERE ($2::text IS NULL OR a.direction = $2)
@@ -199,8 +211,9 @@ function itemView(r: ActivityRow) {
     kind: r.kind,
     state: stateOf(r.status),
     status_reason: incoming ? null : r.status_reason,
-    // Only the payer can open the order and its receipt.
+    // Only the payer can open the order and its receipt; a deposit's receipt is the customer's.
     order_id: incoming ? null : r.order_id,
+    ...(r.kind === 'CASH_DEPOSIT' ? { cash_operation_id: r.order_id } : {}),
     currency: r.currency,
     /** OUT: total debited (principal + fee + taxes). IN: amount credited. */
     amount_minor: r.amount_minor,
@@ -208,7 +221,7 @@ function itemView(r: ActivityRow) {
     fee_minor: r.fee_minor,
     tax_total_minor: r.tax_total_minor,
     counterparty:
-      r.kind === 'REFUND'
+      r.kind === 'REFUND' || r.kind === 'CASH_DEPOSIT'
         ? { display_name: r.cp_name, account_number_masked: maskAccountNumber(r.cp_masked!) }
         : incoming
           ? {

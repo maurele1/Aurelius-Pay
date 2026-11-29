@@ -25,6 +25,18 @@ describe('business roles', () => {
     expect(can('CASHIER', 'refunds.approve')).toBe(false);
   });
 
+  it('let every role serve cash, and keep liquidity and the agent licence away from operators', () => {
+    for (const role of ['OWNER', 'MANAGER', 'CASHIER'] as const) {
+      expect(can(role, 'cash.operate')).toBe(true);
+    }
+    expect(can('OWNER', 'agent.manage')).toBe(true);
+    expect(can('MANAGER', 'agent.manage')).toBe(false);
+    for (const p of ['liquidity.request', 'liquidity.approve', 'tills.review'] as const) {
+      expect(can('MANAGER', p)).toBe(true);
+      expect(can('CASHIER', p)).toBe(false);
+    }
+  });
+
   it('let owners manage every role and managers only cashiers', () => {
     expect(canManageRole('OWNER', 'OWNER')).toBe(true);
     expect(canManageRole('MANAGER', 'CASHIER')).toBe(true);

@@ -16,6 +16,11 @@ export interface AppConfig {
   readonly pinPepperVersion: number;
   /** Server-side key that signs payment links (HMAC). From the secret manager. */
   readonly paymentLinkKey: Buffer;
+  /**
+   * SIMULATION: key with which the simulated bank signs its settlement notices (liquidity of
+   * agents, ADR-0008). Absent: settlement notices are refused. Refused when APP_ENV=production.
+   */
+  readonly simulatedBankKey: Buffer | null;
   readonly webauthn: {
     readonly rpId: string;
     readonly rpName: string;
@@ -23,6 +28,8 @@ export interface AppConfig {
     readonly origins: readonly string[];
     /** Origins of the Business portal (apps/business-web): a login there opens a BUSINESS session. */
     readonly businessOrigins: readonly string[];
+    /** Origins of the agent app (apps/agent-mobile): a login there opens an AGENT session. */
+    readonly agentOrigins: readonly string[];
   };
 }
 
@@ -91,13 +98,37 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const businessOrigins = split(
     env['WEBAUTHN_BUSINESS_ORIGINS'] ?? (isLocal ? 'http://localhost:3001' : ''),
   );
-  const origins = [...new Set([...split(rawOrigins), ...businessOrigins])];
+  const agentOrigins = split(
+    env['WEBAUTHN_AGENT_ORIGINS'] ?? (isLocal ? SIMULATED_AGENT_ORIGIN : ''),
+  );
+  const customerOrigins = split(rawOrigins);
+  // An origin opens one audience only: a login can never be read as another app's.
+  const all = [...customerOrigins, ...businessOrigins, ...agentOrigins];
+  if (new Set(all).size !== all.length) {
+    throw new Error('A WebAuthn origin belongs to one app only (customer, business or agent)');
+  }
+  const origins = all;
   if (businessOrigins.some((o) => o.startsWith(SIMULATED_PASSKEY_SCHEME))) {
     throw new Error('The Business portal uses real WebAuthn: no simulated origin there');
   }
   // The customer app's SIMULATED passkey (development only) signs with this origin scheme.
   if (appEnv === 'production' && origins.some((o) => o.startsWith(SIMULATED_PASSKEY_SCHEME))) {
     throw new Error('Simulated passkey origins are refused when APP_ENV=production');
+  }
+
+  const rawBankKey = env['SIMULATED_BANK_KEY'];
+  let simulatedBankKey: Buffer | null = null;
+  if (rawBankKey) {
+    if (appEnv === 'production') {
+      throw new Error('SIMULATED_BANK_KEY is refused when APP_ENV=production (simulated bank)');
+    }
+    simulatedBankKey = Buffer.from(rawBankKey, 'base64');
+    if (simulatedBankKey.length < 32) {
+      throw new Error('SIMULATED_BANK_KEY must decode to at least 32 bytes');
+    }
+    if (simulatedBankKey.equals(pinPepper) || simulatedBankKey.equals(paymentLinkKey)) {
+      throw new Error('SIMULATED_BANK_KEY must differ from the other keys');
+    }
   }
 
   return {
@@ -108,17 +139,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pinPepper,
     pinPepperVersion,
     paymentLinkKey,
+    simulatedBankKey,
     webauthn: {
       rpId,
       rpName: env['WEBAUTHN_RP_NAME'] ?? 'AURELIUS PAY',
       origins,
       businessOrigins,
+      agentOrigins,
     },
   };
 }
 
 /** Origin scheme of the customer app's simulated passkey (apps/customer-mobile). */
 export const SIMULATED_PASSKEY_SCHEME = 'aurelius-sim:';
+
+/** Origin of the agent app's simulated passkey (apps/agent-mobile), outside production only. */
+export const SIMULATED_AGENT_ORIGIN = 'aurelius-sim://agent-mobile';
 
 function isAppEnv(value: string): value is AppEnv {
   return (APP_ENVS as readonly string[]).includes(value);
