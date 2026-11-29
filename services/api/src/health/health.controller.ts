@@ -1,4 +1,5 @@
 import { Controller, Get, Inject } from '@nestjs/common';
+import { Access } from '../access/access.decorators.js';
 import { APP_CONFIG } from '../tokens.js';
 import type { AppConfig, AppEnv } from '../config.js';
 
@@ -15,6 +16,7 @@ export class HealthController {
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
   @Get()
+  @Access('public')
   getHealth(): HealthResponse {
     return {
       status: 'ok',

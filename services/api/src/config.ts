@@ -11,6 +11,14 @@ export interface AppConfig {
   readonly databaseUrl: string;
   /** PostgreSQL role the API acts as. Grants are defined in database/migrations. */
   readonly databaseRole: string;
+  /** Server-side secret mixed into PIN and backup-code verifiers. From the secret manager. */
+  readonly pinPepper: Buffer;
+  readonly pinPepperVersion: number;
+  readonly webauthn: {
+    readonly rpId: string;
+    readonly rpName: string;
+    readonly origins: readonly string[];
+  };
 }
 
 /**
@@ -40,7 +48,38 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('Invalid DATABASE_ROLE');
   }
 
-  return { appEnv, port, databaseUrl, databaseRole };
+  const rawPepper = env['PIN_PEPPER'];
+  if (!rawPepper) {
+    throw new Error('PIN_PEPPER is required (base64, at least 32 random bytes)');
+  }
+  const pinPepper = Buffer.from(rawPepper, 'base64');
+  if (pinPepper.length < 32) {
+    throw new Error('PIN_PEPPER must decode to at least 32 bytes');
+  }
+  const pinPepperVersion = Number(env['PIN_PEPPER_VERSION'] ?? '1');
+  if (!Number.isInteger(pinPepperVersion) || pinPepperVersion < 1 || pinPepperVersion > 32767) {
+    throw new Error('Invalid PIN_PEPPER_VERSION');
+  }
+
+  const rpId = env['WEBAUTHN_RP_ID'] ?? (isLocal ? 'localhost' : undefined);
+  const rawOrigins = env['WEBAUTHN_ORIGINS'] ?? (isLocal ? 'http://localhost:8081' : undefined);
+  if (!rpId || !rawOrigins) {
+    throw new Error(`WEBAUTHN_RP_ID and WEBAUTHN_ORIGINS are required when APP_ENV=${appEnv}`);
+  }
+  const origins = rawOrigins
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  return {
+    appEnv,
+    port,
+    databaseUrl,
+    databaseRole,
+    pinPepper,
+    pinPepperVersion,
+    webauthn: { rpId, rpName: env['WEBAUTHN_RP_NAME'] ?? 'AURELIUS PAY', origins },
+  };
 }
 
 function isAppEnv(value: string): value is AppEnv {

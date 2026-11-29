@@ -26,11 +26,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
   url.pathname = `/${dbName}`;
   const owner = new pg.Client({ connectionString: url.toString() });
   await owner.connect();
+  // Test packages may set up in parallel; migrations create cluster-wide roles, so serialize them
+  // with a lock taken on the shared admin database.
+  await admin.query('SELECT pg_advisory_lock(424242)');
   try {
     await runMigrations(owner);
     // XTS is the ISO 4217 code reserved for testing; used only to test currency mismatches.
     await owner.query("INSERT INTO ledger.currencies (code, minor_unit) VALUES ('XTS', 0)");
   } finally {
+    await admin.query('SELECT pg_advisory_unlock(424242)');
     await owner.end();
   }
   project.provide('databaseUrl', url.toString());
