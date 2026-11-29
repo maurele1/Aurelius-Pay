@@ -18,6 +18,7 @@ const SLUGS: Record<string, CaseType> = {
   kyc: 'KYC',
   kyb: 'KYB',
   dispute: 'DISPUTE',
+  reconciliation: 'RECONCILIATION',
 };
 function caseType(slug: string): CaseType {
   const type = SLUGS[slug];

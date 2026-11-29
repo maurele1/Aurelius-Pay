@@ -6,6 +6,7 @@ import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
 import { CasesController } from './cases.controller.js';
 import { CasesService } from './cases.service.js';
+import { FinanceService } from './finance.service.js';
 import { OperationsController } from './operations.controller.js';
 import { OperationsService } from './operations.service.js';
 import { StaffAccessService } from './staff-access.service.js';
@@ -13,7 +14,7 @@ import { StaffAccessService } from './staff-access.service.js';
 @Module({
   imports: [AccessModule, AccountsModule, LedgerModule, OrganizationsModule, PaymentsModule],
   controllers: [OperationsController, CasesController],
-  providers: [OperationsService, CasesService, StaffAccessService],
+  providers: [OperationsService, CasesService, FinanceService, StaffAccessService],
   exports: [StaffAccessService],
 })
 export class OperationsModule {}

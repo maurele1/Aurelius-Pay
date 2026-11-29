@@ -14,7 +14,7 @@ import { PG_POOL } from '../tokens.js';
 import { StaffAccessService } from './staff-access.service.js';
 import type { StaffRole } from './staff.js';
 
-export const CASE_TYPES = ['RISK_REVIEW', 'RECOVERY', 'KYC', 'KYB', 'DISPUTE'] as const;
+export const CASE_TYPES = ['RISK_REVIEW', 'RECOVERY', 'KYC', 'KYB', 'DISPUTE', 'RECONCILIATION'] as const;
 export type CaseType = (typeof CASE_TYPES)[number];
 
 export const DECISIONS = {
@@ -23,6 +23,8 @@ export const DECISIONS = {
   KYC: ['APPROVE', 'REJECT'],
   KYB: ['APPROVE', 'REJECT'],
   DISPUTE: ['TAKE', 'NOTE', 'REJECT', 'CLOSE_NO_CREDIT'],
+  // Resolved only by a two-person request (ADR-0015): one person takes the item and adds notes.
+  RECONCILIATION: ['TAKE', 'NOTE'],
 } as const satisfies Record<CaseType, readonly string[]>;
 export type Decision = (typeof DECISIONS)[CaseType][number];
 
@@ -33,6 +35,7 @@ const READERS: Record<CaseType, readonly StaffRole[]> = {
   KYC: ['COMPLIANCE', 'AUDITOR'],
   KYB: ['COMPLIANCE', 'AUDITOR'],
   DISPUTE: ['SUPPORT', 'FINANCE', 'AUDITOR'],
+  RECONCILIATION: ['FINANCE', 'AUDITOR'],
 };
 /** Who decides each case alone (same table as app.ops_review_role). */
 const DECIDER: Record<CaseType, StaffRole> = {
@@ -41,7 +44,11 @@ const DECIDER: Record<CaseType, StaffRole> = {
   KYC: 'COMPLIANCE',
   KYB: 'COMPLIANCE',
   DISPUTE: 'SUPPORT',
+  RECONCILIATION: 'FINANCE',
 };
+
+/** Cases someone takes first (OPEN → UNDER_REVIEW), then decides. */
+const TAKEN: readonly CaseType[] = ['DISPUTE', 'RECONCILIATION'];
 
 export type CaseRequestInput =
   | { kind: 'RECOVERY_APPROVAL'; reason: string; recovery_case_id: string }
@@ -134,7 +141,7 @@ export class CasesService {
     const types = CASE_TYPES.filter((t) => READERS[t].some((r) => me.roles.includes(r)));
     let customer: string | null = null;
     let reference: string | null = null;
-    if (/^DS-[0-9A-Z]{10}$/.test(q)) reference = q;
+    if (/^(DS|RC)-[0-9A-Z]{10}$/.test(q)) reference = q;
     else if (isValidAccountNumber(q)) {
       const { rows } = await this.pool.query<{ user_id: string | null; org_owner: string | null }>(
         `SELECT pa.user_id, o.created_by_user_id AS org_owner
@@ -214,7 +221,7 @@ export class CasesService {
           purpose: 'CASE_DECISION',
         });
       }
-      if (!c.open || (type === 'DISPUTE' && decision !== 'TAKE' && c.status !== 'UNDER_REVIEW')) {
+      if (!c.open || (TAKEN.includes(type) && decision !== 'TAKE' && c.status !== 'UNDER_REVIEW')) {
         throw new ApiError('CONFLICT', 'This case is already decided', {
           reason: c.open ? 'CASE_NOT_TAKEN' : 'CASE_DECIDED',
         });
@@ -224,7 +231,7 @@ export class CasesService {
           reason: 'REQUEST_PENDING',
         });
       }
-      if (type === 'DISPUTE' && decision === 'TAKE' && c.status !== 'OPEN') {
+      if (TAKEN.includes(type) && decision === 'TAKE' && c.status !== 'OPEN') {
         throw new ApiError('CONFLICT', 'This case is already taken', { reason: 'CASE_TAKEN' });
       }
       await db.query(
@@ -309,6 +316,17 @@ export class CasesService {
         `UPDATE app.recovery_cases SET status = 'REJECTED', decided_at = now() WHERE id = $1`,
         [c.id],
       );
+      return null;
+    }
+    if (type === 'RECONCILIATION') {
+      // A note is the review itself; taking assigns the item.
+      if (decision === 'TAKE') {
+        await db.query(
+          `UPDATE app.reconciliation_items SET status = 'UNDER_REVIEW', assigned_to = $2, updated_at = now()
+            WHERE id = $1`,
+          [c.id, actor.actorUserId],
+        );
+      }
       return null;
     }
     // DISPUTE
@@ -574,6 +592,24 @@ export class CasesService {
         creditAccountId: null,
       };
     }
+    if (type === 'RECONCILIATION') {
+      const { rows } = await db.query<{ status: string; currency: string }>(
+        `SELECT status, currency FROM app.reconciliation_items WHERE id = $1${forUpdate}`,
+        [id],
+      );
+      const r = rows[0];
+      if (!r) throw new ApiError('NOT_FOUND', 'Not found');
+      return {
+        ...base,
+        row: r,
+        customer: null,
+        status: r.status,
+        open: r.status !== 'RESOLVED',
+        maxCredit: null,
+        currency: r.currency,
+        creditAccountId: null,
+      };
+    }
     const { rows } = await db.query<{
       customer_user_id: string;
       status: string;
@@ -621,29 +657,39 @@ export class CasesService {
       [type, id],
     );
     const own = await db.query<{ own: boolean }>(
-      `SELECT customer_user_id IS NOT DISTINCT FROM $2::uuid AS own FROM app.staff_members
+      // A case with no customer (an unknown account, a ledger item) is nobody's own account.
+      `SELECT $2::uuid IS NOT NULL AND customer_user_id = $2::uuid AS own FROM app.staff_members
         WHERE user_id = $1`,
       [me.userId, c.customer],
     );
     const decider = me.roles.includes(DECIDER[type]) && own.rows[0]?.own !== true;
     const allowed: string[] = [];
     if (decider && c.open) {
-      if (type === 'DISPUTE') {
+      if (type === 'RECONCILIATION') {
+        allowed.push(c.status === 'OPEN' ? 'TAKE' : 'NOTE');
+      } else if (type === 'DISPUTE') {
         if (c.status === 'OPEN') allowed.push('TAKE');
         else allowed.push('NOTE', ...(c.pendingRequest ? [] : ['REJECT', 'CLOSE_NO_CREDIT']));
       } else if (!c.pendingRequest) {
         allowed.push(...DECISIONS[type]);
       }
     }
-    const requestKind = type === 'RECOVERY' ? 'RECOVERY_APPROVAL' : 'DISPUTE_CREDIT';
+    const requestKind =
+      type === 'RECOVERY'
+        ? 'RECOVERY_APPROVAL'
+        : type === 'RECONCILIATION'
+          ? 'ADJUSTMENT'
+          : 'DISPUTE_CREDIT';
     const canRequest =
-      (type === 'RECOVERY' || type === 'DISPUTE') &&
-      me.roles.includes('SUPPORT') &&
-      own.rows[0]?.own !== true &&
-      c.open &&
-      !c.pendingRequest &&
-      !!c.customer &&
-      (type === 'RECOVERY' || c.status === 'UNDER_REVIEW');
+      type === 'RECONCILIATION'
+        ? me.roles.includes('FINANCE') && c.status === 'UNDER_REVIEW' && !c.pendingRequest
+        : (type === 'RECOVERY' || type === 'DISPUTE') &&
+          me.roles.includes('SUPPORT') &&
+          own.rows[0]?.own !== true &&
+          c.open &&
+          !c.pendingRequest &&
+          !!c.customer &&
+          (type === 'RECOVERY' || c.status === 'UNDER_REVIEW');
     return {
       case_type: type,
       case_id: id,
@@ -741,6 +787,64 @@ export class CasesService {
         known_customer: !!r.user_id,
         ...(type === 'RECOVERY' ? { evidence_note: r.evidence_note } : {}),
         person,
+        created_at: r.created_at.toISOString(),
+      };
+    }
+    if (type === 'RECONCILIATION') {
+      const { rows } = await db.query<{
+        reference: string;
+        source: string;
+        kind: string;
+        currency: string;
+        difference_minor: string;
+        description: string;
+        details: Record<string, unknown>;
+        account_code: string | null;
+        account_family: string | null;
+        account_number: string | null;
+        business_date: string | null;
+        opened_by: string | null;
+        assigned: string | null;
+        due_at: Date;
+        resolution: string | null;
+        adjustment_transaction_id: string | null;
+        resolved_at: Date | null;
+        created_at: Date;
+      }>(
+        `SELECT i.reference, i.source, i.kind, i.currency, i.difference_minor::text, i.description,
+                i.details, a.code AS account_code, a.family::text AS account_family,
+                pa.account_number, r.business_date::text, o.display_name AS opened_by,
+                m.display_name AS assigned, i.due_at, i.resolution, i.adjustment_transaction_id,
+                i.resolved_at, i.created_at
+           FROM app.reconciliation_items i
+           LEFT JOIN ledger.ledger_accounts a ON a.id = i.ledger_account_id
+           LEFT JOIN app.payment_accounts pa ON pa.ledger_account_id = i.ledger_account_id
+           LEFT JOIN app.ledger_check_runs r ON r.id = i.check_run_id
+           LEFT JOIN app.staff_members o ON o.user_id = i.opened_by
+           LEFT JOIN app.staff_members m ON m.user_id = i.assigned_to
+          WHERE i.id = $1`,
+        [id],
+      );
+      const r = rows[0]!;
+      return {
+        reference: r.reference,
+        kind: r.kind,
+        source: r.source,
+        currency: r.currency,
+        difference_minor: r.difference_minor,
+        description: r.description,
+        // Only codes and totals: an account number, never a name.
+        account: r.account_code
+          ? { family: r.account_family, code: r.account_code, account_number: r.account_number }
+          : null,
+        check_business_date: r.business_date,
+        findings: r.details,
+        opened_by: r.opened_by,
+        assigned_to: r.assigned,
+        due_at: r.due_at.toISOString(),
+        resolution: r.resolution,
+        adjustment_transaction_id: r.adjustment_transaction_id,
+        resolved_at: iso(r.resolved_at),
         created_at: r.created_at.toISOString(),
       };
     }
@@ -924,6 +1028,16 @@ const QUEUE_SQL: Record<CaseType, string> = {
       FROM app.organizations o
      WHERE o.kyb_status = 'PENDING'
      ORDER BY o.created_at`,
+  RECONCILIATION: `
+    SELECT 'RECONCILIATION' AS case_type, i.id AS case_id, i.reference, i.status, i.kind AS label,
+           i.currency, i.difference_minor::text AS amount_minor, m.display_name AS assigned_to,
+           (SELECT id FROM app.ops_requests x WHERE x.case_id = i.id AND x.status = 'PENDING' LIMIT 1)
+             AS pending_request_id,
+           i.created_at AS created, NULL::uuid AS customer
+      FROM app.reconciliation_items i
+      LEFT JOIN app.staff_members m ON m.user_id = i.assigned_to
+     WHERE i.status IN ('OPEN', 'UNDER_REVIEW')
+     ORDER BY i.due_at, i.created_at`,
   DISPUTE: `
     SELECT 'DISPUTE' AS case_type, d.id AS case_id, d.reference, d.status, d.category AS label,
            coalesce(d.currency, c.currency) AS currency,
