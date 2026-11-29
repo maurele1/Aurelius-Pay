@@ -197,6 +197,15 @@ export const en: Messages = {
     thisDevice: 'This device',
     revoke: 'Remove',
     sessions: '{{count}} active session(s)',
+    businessLink: 'Connect the Business portal',
+  },
+  businessLink: {
+    title: 'Business portal',
+    body: 'On the computer, open the Business portal and type this code. The computer creates its own passkey; your PIN stays on this phone.',
+    create: 'Show a code',
+    code: 'One-time code',
+    expires: 'Valid until {{time}}. Never share it.',
+    again: 'New code',
   },
   errors: {
     OFFLINE: 'No connection. Check your network and try again.',

@@ -33,6 +33,11 @@ export default function AccountScreen() {
         variant="secondary"
       />
       <Button
+        label={t('account.businessLink')}
+        onPress={() => router.push('/account/business-link')}
+        variant="secondary"
+      />
+      <Button
         label={t('account.limits')}
         onPress={() => router.push('/account/limits')}
         variant="secondary"

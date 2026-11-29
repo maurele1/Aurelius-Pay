@@ -1,4 +1,5 @@
 import AccountScreen from '../../app/account/index';
+import BusinessLink from '../../app/account/business-link';
 import ChangePin from '../../app/account/change-pin';
 import Devices from '../../app/account/devices';
 import LimitsScreen from '../../app/account/limits';
@@ -46,5 +47,6 @@ export const allRoutes = {
   'account/index': AccountScreen,
   'account/devices': Devices,
   'account/limits': LimitsScreen,
+  'account/business-link': BusinessLink,
   'account/change-pin': ChangePin,
 };

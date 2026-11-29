@@ -212,6 +212,15 @@ export class Api {
   devices() {
     return this.send<{ devices: Device[] }>('GET', '/devices');
   }
+  /** One-time code for the Business portal; needs a recent passkey check. */
+  createDeviceLink() {
+    return this.send<{
+      device_link_id: string;
+      code: string;
+      audience: 'BUSINESS';
+      expires_at: string;
+    }>('POST', '/auth/device-links');
+  }
   revokeDevice(id: string) {
     return this.send<void>('DELETE', `/devices/${id}`);
   }
