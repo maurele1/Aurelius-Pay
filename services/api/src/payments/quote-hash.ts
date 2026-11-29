@@ -25,6 +25,8 @@ export interface QuoteHashInput {
   originalOrderId?: string | null;
   /** A payroll line names the approved version it belongs to, by its content hash (ADR-0011). */
   payrollContentHash?: string | null;
+  /** A tontine contribution names the due it pays (ADR-0012). */
+  contributionId?: string | null;
 }
 
 /**
@@ -58,6 +60,7 @@ export function quoteHash(q: QuoteHashInput): string {
       ...(q.merchantLocationId ? { merchant_location_id: q.merchantLocationId } : {}),
       ...(q.originalOrderId ? { original_order_id: q.originalOrderId } : {}),
       ...(q.payrollContentHash ? { payroll_content_hash: q.payrollContentHash } : {}),
+      ...(q.contributionId ? { contribution_id: q.contributionId } : {}),
     }),
   );
 }
