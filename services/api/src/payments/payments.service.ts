@@ -95,13 +95,6 @@ export class PaymentsService {
           component: 'LIMITS',
         });
       }
-      if (input.amountMinor > limits.perOperationMinor) {
-        throw new ApiError('LIMIT_EXCEEDED', 'Amount above the limit for one payment', {
-          limit: 'PER_OPERATION',
-          max_minor: limits.perOperationMinor.toString(),
-        });
-      }
-
       const rules = await this.pricing.resolve(
         {
           operationType: 'INTERNAL_TRANSFER',
@@ -112,6 +105,13 @@ export class PaymentsService {
         db,
       );
       const b = price(input.amountMinor, rules.fee, rules.taxes);
+      // Same comparison as at authorization: the whole debit (principal + fee + taxes).
+      if (b.totalDebitMinor > limits.perOperationMinor) {
+        throw new ApiError('LIMIT_EXCEEDED', 'This payment exceeds a limit of your account', {
+          limit: 'PER_OPERATION',
+          max_minor: limits.perOperationMinor.toString(),
+        });
+      }
       const balance = await this.ledger.getBalance(payer.ledger_account_id, db);
 
       const id = randomUUID();
@@ -250,6 +250,7 @@ export class PaymentsService {
   }
 
   async cancel(userId: string, orderId: string, correlationId: string | null): Promise<OrderView> {
+    await this.expireStale(userId);
     return inTransaction(this.pool, async (db) => {
       const { rows } = await db.query<OrderRow>(
         'SELECT * FROM app.payment_orders WHERE id = $1 AND user_id = $2 FOR UPDATE',
@@ -308,8 +309,12 @@ export class PaymentsService {
     return receiptView(view, maskAccountNumber(await payerNumberOf(this.pool, orderId)));
   }
 
-  /** Orders whose quote expired before authorization become EXPIRED (spec ch. 14). */
+  /**
+   * Orders whose quote expired before authorization become EXPIRED (spec ch. 14), and so do orders
+   * whose review was not decided before the hold expired (the hold is released, ADR-0004).
+   */
   private async expireStale(userId: string): Promise<void> {
+    await this.pool.query('SELECT app.expire_review_orders($1)', [userId]);
     await this.pool.query(
       `WITH expired AS (
          UPDATE app.payment_orders o

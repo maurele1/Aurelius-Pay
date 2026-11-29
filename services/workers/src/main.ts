@@ -3,6 +3,7 @@ import pg from 'pg';
 import { stdoutLog } from './log.js';
 import { SimulatedNotificationConnector } from './notification.connector.js';
 import { processOutboxBatch } from './outbox-worker.js';
+import { expireReviewOrders } from './review-expiry.js';
 
 const LOCAL_DATABASE_URL = 'postgres://aurelius:aurelius_dev@localhost:5432/aurelius';
 
@@ -25,7 +26,13 @@ async function main(): Promise<void> {
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
+  let nextExpiry = 0;
   while (!stopping) {
+    if (Date.now() >= nextExpiry) {
+      const expired = await expireReviewOrders(pool);
+      if (expired > 0) stdoutLog.info('expired undecided reviews', { count: expired });
+      nextExpiry = Date.now() + 60_000;
+    }
     const n = await processOutboxBatch(pool, connector, stdoutLog);
     if (n === 0) await sleep(2000);
   }

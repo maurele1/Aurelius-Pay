@@ -158,10 +158,10 @@ export class AuthorizationService {
     // 1. Burn the proof before anything else: one attempt per proof, success or not.
     const burnt = await this.pool.query<ProofRow>(
       `UPDATE app.transaction_proofs SET consumed_at = now()
-        WHERE id = $1 AND consumed_at IS NULL
+        WHERE id = $1 AND user_id = $2 AND session_id = $3 AND consumed_at IS NULL
         RETURNING id, order_id, user_id, session_id, credential_id, quote_hash, pin_token_hash,
                   pin_version, challenge, expires_at > now() AS live`,
-      [input.challengeId],
+      [input.challengeId, session.userId, session.sessionId],
     );
     const proof = burnt.rows[0];
     if (

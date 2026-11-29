@@ -12,6 +12,7 @@ Numbered SQL files (`0001_name.sql`), applied in order, each in its own transact
 | `0001_ledger.sql`                   | Double-entry ledger, balance projection, holds, integrity triggers, grants (ADR-0001)                                                                            |
 | `0002_identity_access_accounts.sql` | Users, passkeys, sessions, PIN verifiers, backup codes, recovery, payment accounts, account numbers, lifecycle, audit (ADR-0002)                                 |
 | `0003_payments.sql`                 | Pricing rules (two-person, immutable), quotes, payment orders and events, single-use proofs, idempotency keys, limit counters, risk decisions, outbox (ADR-0003) |
+| `0004_review_expiry_favorites.sql`  | No overlapping pricing rules (exclusion constraints), expiry of undecided reviews with release of the hold, favorites (ADR-0004)                                 |
 
 `database/seeds/placeholder_pricing.sql` holds the FICTIONAL fee and tax used in development and
 tests (`pnpm db:seed`). It refuses `APP_ENV=production`.

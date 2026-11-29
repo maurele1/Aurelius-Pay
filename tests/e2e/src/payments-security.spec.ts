@@ -42,6 +42,15 @@ describe('payment authorization proofs', () => {
     expect(fresh.status).toBe(201);
   });
 
+  it("another user cannot use or burn someone else's proof", async () => {
+    const { payer, payee, orderId } = await prepared();
+    const body = await proofs(http, payer, orderId);
+    const res = await authorize(http, payee, orderId, body).expect(401);
+    expect(res.body.error.code).toBe('AUTHORIZATION_REQUIRED');
+    // The payer's proof is still intact.
+    expect((await authorize(http, payer, orderId, body)).status).toBe(201);
+  });
+
   it('a proof is bound to its order', async () => {
     const { payer, payee } = await funded();
     const q1 = await quote(http, payer, payee, '1000');
@@ -225,6 +234,24 @@ describe('quotes and orders', () => {
       code: 'LIMIT_EXCEEDED',
       details: { limit: 'PER_OPERATION', max_minor: '500000' },
     });
+  });
+
+  it('the per-payment limit applies to the total with fees and taxes, already at the quote', async () => {
+    const { payer, payee } = await funded();
+    const lookupId = await lookup(http, payer, payee);
+    const ask = (amount: string) =>
+      http().post('/v1/payment-quotes').set(bearer(payer.accessToken)).set(idem()).send({
+        payer_account_id: payer.accountId,
+        beneficiary_lookup_id: lookupId,
+        amount_minor: amount,
+        currency: 'XAF',
+      });
+    // 500 000 + fictional fee 5 000 + tax 500 = 505 500 > 500 000: refused before any PIN.
+    const refused = await ask('500000').expect(422);
+    expect(refused.body.error.details).toMatchObject({ limit: 'PER_OPERATION' });
+    // 494 500 + 4 945 + 494 = 499 939: accepted.
+    const ok = await ask('494500').expect(201);
+    expect(ok.body.total_debit_minor).toBe('499939');
   });
 
   it('one order per quote', async () => {
