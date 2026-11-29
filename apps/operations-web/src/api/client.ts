@@ -11,6 +11,22 @@ export type OpsRequest = Schemas['OpsRequest'] & {
 };
 export type OpsRequestStatus = OpsRequest['status'];
 type SessionTokens = Schemas['SessionTokens'];
+export type CaseType = Schemas['CaseType'];
+export type QueueItem = Schemas['QueueItem'];
+export type OpsCase = Schemas['OpsCase'];
+export type CaseDecision =
+  'CAPTURE' | 'RELEASE' | 'APPROVE' | 'REJECT' | 'TAKE' | 'NOTE' | 'CLOSE_NO_CREDIT';
+
+/** The URL slug of each queue (the API's path parameter). */
+export const CASE_SLUGS: Record<CaseType, string> = {
+  RISK_REVIEW: 'risk-review',
+  RECOVERY: 'recovery',
+  KYC: 'kyc',
+  KYB: 'kyb',
+  DISPUTE: 'dispute',
+};
+export const caseTypeOf = (slug: string): CaseType | null =>
+  (Object.keys(CASE_SLUGS) as CaseType[]).find((t) => CASE_SLUGS[t] === slug) ?? null;
 
 export type NewOpsRequest =
   | {
@@ -22,7 +38,9 @@ export type NewOpsRequest =
       customer_account_number?: string;
     }
   | { kind: 'ROLE_GRANT' | 'ROLE_REVOKE'; reason: string; staff_user_id: string; role: StaffRole }
-  | { kind: 'STAFF_SUSPEND'; reason: string; staff_user_id: string };
+  | { kind: 'STAFF_SUSPEND'; reason: string; staff_user_id: string }
+  | { kind: 'RECOVERY_APPROVAL'; reason: string; recovery_case_id: string }
+  | { kind: 'DISPUTE_CREDIT'; reason: string; dispute_id: string; amount_minor: string };
 
 /** WebAuthn JSON as produced and consumed by @simplewebauthn/browser. */
 export type PasskeyOptions = Record<string, unknown>;
@@ -193,5 +211,25 @@ export class Api {
   }
   cancel(id: string) {
     return this.send<OpsRequest>('POST', `/ops/requests/${id}/cancel`);
+  }
+
+  // ---- work queues (ADR-0014) ----
+  queue(type: CaseType) {
+    return this.send<{ case_type: CaseType; items: QueueItem[] }>(
+      'GET',
+      `/ops/queues/${CASE_SLUGS[type]}`,
+    );
+  }
+  /** By case reference (DS-…) or account number only, never by name. */
+  search(q: string) {
+    return this.send<{ items: QueueItem[] }>('GET', `/ops/search?q=${encodeURIComponent(q)}`);
+  }
+  openCase(type: CaseType, id: string) {
+    return this.send<OpsCase>('GET', `/ops/cases/${CASE_SLUGS[type]}/${id}`);
+  }
+  decideCase(type: CaseType, id: string, decision: CaseDecision, note: string) {
+    return this.send<OpsCase>('POST', `/ops/cases/${CASE_SLUGS[type]}/${id}/decisions`, {
+      body: { decision, note },
+    });
   }
 }

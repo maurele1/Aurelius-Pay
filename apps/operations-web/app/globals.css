@@ -136,3 +136,27 @@ fieldset {
   border-radius: 6px;
   margin: 8px 0;
 }
+.cases {
+  list-style: none;
+  padding: 0;
+}
+.details {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.details > div {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) 2fr;
+  gap: 8px;
+}
+.details dt {
+  color: var(--muted);
+}
+.details dd {
+  margin: 0;
+}
+.details .details {
+  border-left: 2px solid var(--line);
+  padding-left: 8px;
+}

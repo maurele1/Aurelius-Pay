@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import { useI18n } from '../../src/i18n';
 import { useServices } from '../../src/services';
+import { CASE_SLUGS } from '../../src/api/client';
 import { Page, useSignedIn } from '../../src/ui/components';
+import { queuesFor } from '../../src/ui/cases';
 import { StateView } from '../../src/ui/state';
 import { useResource } from '../../src/ui/use-resource';
 
@@ -39,8 +41,20 @@ export default function HomePage() {
                 <Link href="/requests">{t('home.auditor')}</Link>
               </p>
             ) : null}
-            {me.roles.some((r) => r !== 'ACCESS_ADMIN' && r !== 'AUDITOR') ? (
-              <p className="notice info">{t('home.noTools')}</p>
+            {queuesFor(me.roles).length > 0 ? (
+              <section className="card">
+                <h3>{t('home.queues')}</h3>
+                <ul data-testid="my-queues">
+                  {queuesFor(me.roles).map((q) => (
+                    <li key={q}>
+                      <Link href={`/queues/${CASE_SLUGS[q]}`}>{t(`queues.types.${q}`)}</Link>
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  <Link href="/search">{t('home.search')}</Link>
+                </p>
+              </section>
             ) : null}
           </>
         )}
