@@ -1,4 +1,5 @@
 import { usePreventScreenCapture } from 'expo-screen-capture';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isAppError } from '@aurelius/ui/src/api/errors';
@@ -14,6 +15,9 @@ import { useErrorText } from '@aurelius/ui/src/state';
 export default function BusinessLink() {
   usePreventScreenCapture();
   const { t, i18n } = useTranslation();
+  // The same one-time code links the Business portal (a computer) or the agent app (a phone).
+  const agent = useLocalSearchParams<{ audience?: string }>().audience === 'AGENT';
+  const copy = agent ? 'agentLink' : 'businessLink';
   const { api, passkey } = useServices();
   const errorText = useErrorText();
   const [link, setLink] = useState<{ code: string; expires_at: string } | null>(null);
@@ -25,7 +29,7 @@ export default function BusinessLink() {
     setBusy(true);
     setMessage(null);
     try {
-      setLink(await api.createDeviceLink());
+      setLink(await api.createDeviceLink(agent ? 'AGENT' : 'BUSINESS'));
     } catch (e) {
       if (isAppError(e) && e.code === 'ADDITIONAL_VERIFICATION_REQUIRED') setNeedPasskey(true);
       setMessage(errorText(e));
@@ -53,8 +57,8 @@ export default function BusinessLink() {
     new Date(iso).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <Screen title={t('businessLink.title')}>
-      <Body>{t('businessLink.body')}</Body>
+    <Screen title={t(`${copy}.title`)}>
+      <Body>{t(`${copy}.body`)}</Body>
       {message ? <Notice tone="error">{message}</Notice> : null}
       {link ? (
         <>

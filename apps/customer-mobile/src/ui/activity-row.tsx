@@ -62,6 +62,18 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
       </Text>
     </View>
   );
+  if (withdrawal && item.cash_operation_id) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() =>
+          router.push({ pathname: '/withdraw/[id]', params: { id: item.cash_operation_id! } })
+        }
+      >
+        {content}
+      </Pressable>
+    );
+  }
   if (incoming || !item.order_id) return content;
   return (
     <Pressable

@@ -18,6 +18,25 @@ export type Lookup = Schemas['BeneficiaryLookup'];
 export type Biller = Schemas['Biller'];
 export type InvoiceLookup = Schemas['InvoiceLookup'];
 export type PublicInvoice = Schemas['PublicInvoice'];
+export type AgentPoint = Schemas['AgentPoint'];
+export type WithdrawalQuote = Schemas['CashWithdrawalQuote'];
+export type Withdrawal = Schemas['CashWithdrawal'];
+export type Dispute = Schemas['Dispute'];
+
+/** The proofs of one withdrawal: the customer's PIN token and this phone's passkey signature. */
+export interface WithdrawalRequest {
+  cash_withdrawal_quote_id: string;
+  quote_hash: string;
+  challenge_id: string;
+  pin_verification_token: string;
+  device_assertion: AuthenticationJSON;
+}
+
+/** The reserved withdrawal; the code comes once, in this answer only (never on a replay). */
+export type ReservedWithdrawal = Withdrawal & {
+  withdrawal_code: string | null;
+  qr_payload: string | null;
+};
 
 export interface TransactionProof {
   order_id: string;
@@ -195,6 +214,52 @@ export class Api extends ApiClient {
     return this.send<Order>('POST', `/payment-orders/${orderId}/authorizations`, {
       idempotencyKey,
       body: proof,
+    });
+  }
+
+  // ---- cash at an agent (spec ch. 11) ----
+  agentPoints(city?: string) {
+    return this.send<{ agent_points: AgentPoint[] }>('GET', '/agent-points', { query: { city } });
+  }
+  withdrawalQuote(
+    input: { accountId: string; pointId: string; amountMinor: string },
+    idempotencyKey: string,
+  ) {
+    return this.send<WithdrawalQuote>('POST', '/cash-withdrawal-quotes', {
+      idempotencyKey,
+      body: {
+        account_id: input.accountId,
+        agent_point_id: input.pointId,
+        amount_minor: input.amountMinor,
+      },
+    });
+  }
+  /** The customer's own PIN, for this withdrawal only. */
+  verifyWithdrawalPin(quoteId: string, pin: string) {
+    return this.send<
+      Omit<WithdrawalRequest, 'device_assertion'> & {
+        expires_at: string;
+        options: RequestOptionsJSON;
+      }
+    >('POST', `/cash-withdrawal-quotes/${quoteId}/pin-verifications`, { body: { pin } });
+  }
+  reserveWithdrawal(proof: WithdrawalRequest, idempotencyKey: string) {
+    return this.send<ReservedWithdrawal>('POST', '/cash-operations', {
+      idempotencyKey,
+      body: { kind: 'WITHDRAWAL', ...proof },
+    });
+  }
+  withdrawal(id: string) {
+    return this.send<Withdrawal>('GET', `/cash-operations/${id}`);
+  }
+  cancelWithdrawal(id: string) {
+    return this.send<Withdrawal>('POST', `/cash-operations/${id}/cancel`);
+  }
+  /** Cash not received: a case for operations; the funds stay reserved, no refund is promised. */
+  reportCashNotReceived(operationId: string, description: string, idempotencyKey: string) {
+    return this.send<Dispute>('POST', '/disputes', {
+      idempotencyKey,
+      body: { category: 'CASH_NOT_RECEIVED', cash_operation_id: operationId, description },
     });
   }
 }

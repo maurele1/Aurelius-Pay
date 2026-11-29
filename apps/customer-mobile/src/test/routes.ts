@@ -4,6 +4,7 @@ import ChangePin from '../../app/account/change-pin';
 import Devices from '../../app/account/devices';
 import LimitsScreen from '../../app/account/limits';
 import ComingSoon from '../../app/coming-soon';
+import Deposit from '../../app/deposit';
 import History from '../../app/history/index';
 import Home from '../../app/home';
 import Start from '../../app/index';
@@ -26,6 +27,11 @@ import Done from '../../app/signup/done';
 import Identity from '../../app/signup/identity';
 import CreatePin from '../../app/signup/pin';
 import Welcome from '../../app/welcome';
+import WithdrawalScreen from '../../app/withdraw/[id]';
+import WithdrawAmount from '../../app/withdraw/amount';
+import WithdrawPoint from '../../app/withdraw/index';
+import WithdrawPin from '../../app/withdraw/pin';
+import WithdrawReview from '../../app/withdraw/review';
 
 /** Every screen of app/, for tests that walk through several of them. */
 export const allRoutes = {
@@ -36,6 +42,12 @@ export const allRoutes = {
   home: Home,
   receive: Receive,
   'coming-soon': ComingSoon,
+  deposit: Deposit,
+  'withdraw/index': WithdrawPoint,
+  'withdraw/amount': WithdrawAmount,
+  'withdraw/review': WithdrawReview,
+  'withdraw/pin': WithdrawPin,
+  'withdraw/[id]': WithdrawalScreen,
   'signup/identity': Identity,
   'signup/pin': CreatePin,
   'signup/backup-codes': BackupCodes,

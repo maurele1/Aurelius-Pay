@@ -15,6 +15,7 @@ export const fr = {
     comingSoon: 'Bientôt disponible',
     comingSoonBody: 'Ce service arrive dans une prochaine version.',
     copy: 'Copier',
+    refresh: 'Actualiser',
   },
   language: {
     title: 'Choisis ta langue',
@@ -254,6 +255,67 @@ export const fr = {
     revoke: 'Retirer',
     sessions: '{{count}} session(s) active(s)',
     businessLink: 'Connecter le portail Business',
+    agentLink: 'Lier un téléphone agent',
+  },
+  agentLink: {
+    title: 'Téléphone agent',
+    body: "Sur le téléphone de ton point agent, ouvre l'application AURELIUS PAY Agent et saisis ce code. Ce téléphone créera sa propre passkey, qui sert seulement à la caisse.",
+  },
+  agents: {
+    title: 'Points agents',
+    city: 'Ville',
+    search: 'Rechercher',
+    none: 'Aucun point agent ouvert pour le moment.',
+  },
+  deposit: {
+    title: 'Déposer des espèces',
+    body: "Va dans un point agent, donne ton numéro AURELIUS et les espèces. L'agent vérifie ton nom avec toi, puis ton compte est crédité.",
+    number: 'Ton numéro AURELIUS',
+    neverPin: "Ne donne jamais ton code PIN à un agent : un dépôt n'en a pas besoin.",
+  },
+  withdraw: {
+    title: 'Retirer des espèces',
+    body: 'Choisis le point agent où tu retires. Tu confirmes ici avec ton code PIN, puis tu donnes un code à l’agent.',
+    amountTitle: 'Montant à retirer',
+    amount: 'Espèces à recevoir (FCFA)',
+    quote: 'Voir le devis',
+    reviewTitle: 'Vérifie le retrait',
+    cashOut: 'Espèces à recevoir',
+    total: 'Réservé sur ton compte',
+    debited: 'Débité de ton compte',
+    reserveNotice:
+      'Le total est réservé dès ta confirmation et débité seulement quand l’agent t’a remis les espèces.',
+    confirm: 'Confirmer avec mon code PIN',
+    pinBody: 'Pour confirmer ce retrait. Ne donne jamais ton code PIN à l’agent.',
+    unknown:
+      'Pas de réponse du serveur : ton retrait est peut-être réservé. Vérifie avant de recommencer : la même demande est renvoyée, jamais une seconde.',
+    unknownState: "Pas de réponse du serveur. L'état affiché vient d'être relu.",
+    statusTitle: 'Mon retrait',
+    receipt: 'Référence',
+    codeBody: "Donne ce code à l'agent, ou montre-lui ce QR code :",
+    codeUntil: 'Valable jusqu’à {{time}}',
+    codeOnce:
+      'Ce code ne sera plus affiché. Ne le donne qu’à l’agent, au moment de recevoir les espèces.',
+    codeLost:
+      'Le code ne peut plus être affiché. Annule ce retrait et recommence pour obtenir un nouveau code.',
+    acceptedBody: "L'agent a validé ton code. Il prépare tes espèces.",
+    disputed:
+      'Dossier {{reference}} ouvert : l’équipe des opérations décide. Ton argent reste réservé.',
+    codeAttempts: 'Trop de codes incorrects : le retrait est annulé et ton argent libéré.',
+    cancel: 'Annuler le retrait',
+    notReceived: "Je n'ai pas reçu les espèces",
+    reportNote: "Ce qui s'est passé",
+    reportSend: 'Envoyer',
+    status: {
+      FUNDS_RESERVED: 'En attente à l’agent',
+      ACCEPTED: 'Code validé par l’agent',
+      DELIVERY_IN_PROGRESS: 'Remise en cours',
+      DELIVERY_DECLARED: 'Remise déclarée',
+      COMPLETED: 'Retrait terminé',
+      DISPUTED: 'Retrait contesté',
+      EXPIRED: 'Retrait expiré',
+      CANCELLED: 'Retrait annulé',
+    },
   },
   businessLink: {
     title: 'Portail Business',
@@ -280,10 +342,15 @@ export const fr = {
     IDENTITY_REQUIRED: "Ton identité doit d'abord être vérifiée.",
     VALIDATION_FAILED: 'Certaines informations ne sont pas valides.',
     CONFLICT: 'Cette opération a déjà été traitée ou ne peut plus être faite.',
+    AGENT_UNAVAILABLE: 'Ce point agent ne peut pas servir ce retrait. Choisis un autre point.',
+    CASH_DELIVERY_UNCERTAIN:
+      'Ce retrait est contesté : l’équipe des opérations décide. Ton argent reste réservé.',
     reasons: {
       LINK_EXPIRED: 'Ce lien de paiement a expiré. Demande un nouveau lien au commerçant.',
       INVOICE_NOT_PAYABLE:
         'Cette facture ne peut plus être payée : elle est déjà réglée ou expirée.',
+      NO_OPEN_TILL: "Ce point agent n'a pas de caisse ouverte. Choisis un autre point.",
+      POINT_NOT_SERVING: 'Ce point agent ne fait pas de retrait pour le moment.',
     },
     amountNotDue: 'Ce montant ne correspond pas à ce qui reste à payer.',
     default: 'Une erreur est survenue. Réessaie dans un instant.',

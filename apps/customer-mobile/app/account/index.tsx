@@ -38,6 +38,14 @@ export default function AccountScreen() {
         variant="secondary"
       />
       <Button
+        label={t('account.agentLink')}
+        onPress={() =>
+          router.push({ pathname: '/account/business-link', params: { audience: 'AGENT' } })
+        }
+        variant="secondary"
+        testID="agent-link"
+      />
+      <Button
         label={t('account.limits')}
         onPress={() => router.push('/account/limits')}
         variant="secondary"
