@@ -1,5 +1,5 @@
 import { fireEvent, screen } from 'expo-router/testing-library';
-import { FakeBackend } from './fake-backend';
+import { ACCOUNT_ID, FakeBackend, incoming } from './fake-backend';
 import { setup } from './render';
 import { allRoutes } from './routes';
 
@@ -160,6 +160,31 @@ describe('home', () => {
     await fireEvent.press(screen.getByTestId('filter-OUT'));
     await screen.findByText('De Paul B.');
     expect(backend.calls.some((c) => c.path.endsWith('/activity'))).toBe(true);
+  });
+
+  it('shows a refund received and says the original fee and taxes are not refunded', async () => {
+    const backend = new FakeBackend().on(`GET /accounts/${ACCOUNT_ID}/activity`, () => ({
+      status: 200,
+      body: {
+        items: [
+          {
+            ...incoming,
+            activity_id: 'in:99999999-9999-4999-8999-999999999999',
+            kind: 'REFUND',
+            amount_minor: '4000',
+            principal_minor: '4000',
+            counterparty: {
+              display_name: 'Boutique Akwa',
+              account_number_masked: 'APCM •••• 1234',
+            },
+          },
+        ],
+        next_cursor: null,
+      },
+    }));
+    await setup(allRoutes, '/history', { backend });
+    expect(await screen.findByText('Remboursement de Boutique Akwa')).toBeTruthy();
+    expect(screen.getByText(/frais et taxes du paiement d’origine ne le sont pas/)).toBeTruthy();
   });
 
   it('logout clears the session', async () => {

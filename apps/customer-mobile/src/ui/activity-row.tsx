@@ -10,6 +10,7 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const incoming = item.direction === 'IN';
+  const refund = item.kind === 'REFUND';
   const name = item.counterparty.display_name;
   const amount = `${incoming ? '+' : '−'}${formatMinor(item.amount_minor, item.currency, i18n.language)}`;
   const content = (
@@ -24,7 +25,9 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={{ color: colors.text, fontWeight: '600' }}>
-          {t(incoming ? 'history.receivedFrom' : 'history.sentTo', { name })}
+          {t(refund ? 'history.refundFrom' : incoming ? 'history.receivedFrom' : 'history.sentTo', {
+            name,
+          })}
         </Text>
         <Text style={{ color: incoming ? colors.success : colors.text, fontWeight: '600' }}>
           {amount}
@@ -33,6 +36,8 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
       <Text style={{ color: item.state === 'FAILED' ? colors.danger : colors.muted }}>
         {t(`status.${item.state}`)}
       </Text>
+      {/* A refund returns what was paid; the original fee and taxes are not refunded (TC-E05). */}
+      {refund ? <Text style={{ color: colors.muted }}>{t('history.refundNotice')}</Text> : null}
       {!incoming && item.fee_minor && item.tax_total_minor ? (
         <Text style={{ color: colors.muted }}>
           {t('history.feesAndTaxes', {
