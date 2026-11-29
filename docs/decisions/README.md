@@ -97,6 +97,10 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Queue roles: risk review FRAUD; recovery SUPPORT then COMPLIANCE; KYC and KYB COMPLIANCE; disputes SUPPORT, credits approved by FINANCE; AUDITOR reads all (ADR-0014) | `services/api/src/operations/cases.service.ts`, `database/migrations/0013_ops_queues.sql` | Product, security team | 2026-11-29 |
 | Recovery by identity review: one-time case secret, recovery token collected once by the customer, never shown to staff (ADR-0014) | `services/api/src/access/recovery.service.ts` | Security team | 2026-11-29 |
 | Dispute credit from `LOSSES_AND_RETURNS`, at most the disputed amount (else the agent operation's principal), one credit per dispute (ADR-0014) | `database/migrations/0013_ops_queues.sql`, `cases.service.ts` | Finance | 2026-11-29 |
+| Fee rule change approved by another FINANCE member, tax rule change prepared by FINANCE and approved by COMPLIANCE; rules made outside production are placeholders (ADR-0015) | `services/api/src/operations/operations.service.ts`, `finance.service.ts` | Finance, compliance | 2026-11-29 |
+| Daily ledger check at 00:30 Africa/Douala, reconciliation items due 2 days after opening (Phase 8 decision 6) | `services/api/src/operations/operations.policy.ts`, `services/workers/src/ledger-check.ts` | Finance | 2026-11-29 |
+| Adjustment clearing accounts `SUSPENSE:ADJUSTMENT` and `LOSSES_AND_RETURNS:ADJUSTMENT` may go negative; customer wallets never (Phase 8 decision 7) | `services/api/src/operations/finance.service.ts` | Finance | 2026-11-29 |
+| Audit trail: 100 rows per page, CSV export at most 10 000 rows (ADR-0015) | `services/api/src/operations/operations.policy.ts` | Audit, security team | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
 | Terms version `2026-11-draft` (no real terms yet) | `accounts.policy.ts` | Legal | 2026-11-29 |
@@ -129,3 +133,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0012 — Rotating tontines (DIRECT mode)](ADR-0012-tontines.md)
 - [ADR-0013 — Operations staff, access and the operations portal](ADR-0013-operations-access.md)
 - [ADR-0014 — Operations work queues](ADR-0014-ops-queues.md)
+- [ADR-0015 — Fee and tax rules, daily ledger check, reconciliation and audit](ADR-0015-ops-finance.md)
