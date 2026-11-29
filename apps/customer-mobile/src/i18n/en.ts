@@ -220,6 +220,7 @@ export const en: Messages = {
     allStates: 'All statuses',
     sentTo: 'To {{name}}',
     refundFrom: 'Refund from {{name}}',
+    salaryFrom: 'Salary from {{name}} · {{period}}',
     cashDepositAt: 'Cash deposit at {{name}}',
     cashWithdrawalAt: 'Cash withdrawal at {{name}}',
     refundNotice: 'The amount paid is refunded. The fee and taxes of the original payment are not.',

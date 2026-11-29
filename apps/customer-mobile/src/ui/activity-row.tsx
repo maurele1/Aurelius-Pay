@@ -13,6 +13,7 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
   const refund = item.kind === 'REFUND';
   const cash = item.kind === 'CASH_DEPOSIT';
   const withdrawal = item.kind === 'CASH_WITHDRAWAL';
+  const salary = item.kind === 'SALARY';
   const name = item.counterparty.display_name;
   const amount = `${incoming ? '+' : '−'}${formatMinor(item.amount_minor, item.currency, i18n.language)}`;
   const content = (
@@ -28,16 +29,18 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={{ color: colors.text, fontWeight: '600' }}>
           {t(
-            refund
-              ? 'history.refundFrom'
-              : cash
-                ? 'history.cashDepositAt'
-                : withdrawal
-                  ? 'history.cashWithdrawalAt'
-                  : incoming
-                    ? 'history.receivedFrom'
-                    : 'history.sentTo',
-            { name },
+            salary
+              ? 'history.salaryFrom'
+              : refund
+                ? 'history.refundFrom'
+                : cash
+                  ? 'history.cashDepositAt'
+                  : withdrawal
+                    ? 'history.cashWithdrawalAt'
+                    : incoming
+                      ? 'history.receivedFrom'
+                      : 'history.sentTo',
+            { name, period: item.salary_period ?? '' },
           )}
         </Text>
         <Text style={{ color: incoming ? colors.success : colors.text, fontWeight: '600' }}>
