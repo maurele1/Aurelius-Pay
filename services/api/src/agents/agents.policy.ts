@@ -36,3 +36,20 @@ export const AGENT_LIMITS_POLICY: Readonly<
     operatorDailyMinor: 2_000_000n,
   },
 };
+
+/**
+ * PLACEHOLDER withdrawal values (Phase 6 decision 5, spec ch. 27 "durée des codes de retrait").
+ * Logged in docs/decisions/README.md; not regulatory values.
+ */
+export const WITHDRAWALS_POLICY = {
+  /** A withdrawal quote must be confirmed within this delay. */
+  quoteTtlSeconds: 5 * 60,
+  /** Withdrawal quotes per customer and hour. */
+  quotesPerHour: 20,
+  /** The withdrawal code: digits, validity before acceptance, attempts per withdrawal. */
+  codeDigits: 8,
+  codeTtlSeconds: 10 * 60,
+  codeAttempts: 5,
+  /** Wrong codes an operator may enter per hour, all withdrawals together. */
+  operatorCodeFailuresPerHour: 20,
+} as const;

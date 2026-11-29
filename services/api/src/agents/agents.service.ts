@@ -255,7 +255,7 @@ function pointView(r: AgentPointRow) {
       : r.status === 'CLOSED' || r.location_status !== 'ACTIVE'
         ? 'CLOSED'
         : 'SUSPENDED',
-    services: serving ? ['CASH_DEPOSIT'] : [],
+    services: serving ? ['CASH_DEPOSIT', 'CASH_WITHDRAWAL'] : [],
     updated_at: r.updated_at.toISOString(),
     simulation: r.licence_simulation,
   };
