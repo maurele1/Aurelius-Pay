@@ -11,6 +11,8 @@ export type Balance = Schemas['Balance'];
 export type BusinessInvoice = Schemas['BusinessInvoice'];
 export type PaymentRequest = Schemas['PaymentRequest'];
 export type Collection = Schemas['Collection'];
+export type RefundQuote = Schemas['RefundQuote'];
+export type RefundOrder = Schemas['RefundOrder'];
 type SessionTokens = Schemas['SessionTokens'];
 
 /** WebAuthn JSON as produced and consumed by @simplewebauthn/browser. */
@@ -72,14 +74,14 @@ export class Api {
     }
     if (res.status === 204) return undefined as T;
     const body = (await res.json().catch(() => ({}))) as {
-      error?: { code?: string; message?: string };
+      error?: { code?: string; message?: string; details?: Record<string, unknown> };
     };
     if (res.ok) return body as T;
     const code = body.error?.code ?? 'INTERNAL_ERROR';
     if (code === 'AUTHENTICATION_REQUIRED' && auth === 'session' && !retried) {
       if (await this.refresh()) return this.send<T>(method, path, opts, true);
     }
-    throw new AppError(code, res.status, body.error?.message ?? code);
+    throw new AppError(code, res.status, body.error?.message ?? code, body.error?.details ?? {});
   }
 
   private refresh(): Promise<boolean> {
@@ -230,6 +232,49 @@ export class Api {
     idempotencyKey: string,
   ) {
     return this.send<PaymentRequest>('POST', '/invoices', { body: input, idempotencyKey });
+  }
+  // ---- refunds (spec ch. 8, 18) ----
+  refundQuote(orderId: string, input: { amount_minor: string; reason: string }, key: string) {
+    return this.send<RefundQuote>('POST', `/payment-orders/${orderId}/refund-quotes`, {
+      body: input,
+      idempotencyKey: key,
+    });
+  }
+  refundOrder(refundQuoteId: string, key: string) {
+    return this.send<RefundOrder>('POST', '/refund-orders', {
+      body: { refund_quote_id: refundQuoteId },
+      idempotencyKey: key,
+    });
+  }
+  refunds(id: string, q: { status?: RefundOrder['status']; original_order_id?: string } = {}) {
+    return this.send<{ refunds: RefundOrder[] }>(
+      'GET',
+      `/organizations/${id}/refund-orders${query(q)}`,
+    );
+  }
+  /** The approver's PIN: sent once over TLS for this refund, never kept by the portal. */
+  verifyRefundPin(refundId: string, pin: string) {
+    return this.send<{
+      quote_hash: string;
+      challenge_id: string;
+      pin_verification_token: string;
+      options: PasskeyOptions;
+    }>('POST', `/refund-orders/${refundId}/pin-verifications`, { body: { pin } });
+  }
+  authorizeRefund(
+    refundId: string,
+    body: {
+      quote_hash: string;
+      challenge_id: string;
+      pin_verification_token: string;
+      device_assertion: PasskeyResponse;
+    },
+    key: string,
+  ) {
+    return this.send<RefundOrder>('POST', `/refund-orders/${refundId}/authorizations`, {
+      body,
+      idempotencyKey: key,
+    });
   }
   revoke(id: string, membershipId: string, reason: string) {
     return this.send<void>('DELETE', `/organizations/${id}/memberships/${membershipId}`, {

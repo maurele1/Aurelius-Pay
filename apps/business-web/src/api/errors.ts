@@ -4,6 +4,8 @@ export class AppError extends Error {
     readonly code: string,
     readonly status: number,
     message: string,
+    /** The envelope's details (reasons, fields, amounts); never shown as server text. */
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
   }
