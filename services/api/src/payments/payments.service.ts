@@ -1,0 +1,364 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import type pg from 'pg';
+import { ApiError } from '../common/api-error.js';
+import { AuditService, type Queryable } from '../common/audit.service.js';
+import { inTransaction, isUniqueViolation } from '../common/db.js';
+import { LedgerService } from '../ledger/ledger.service.js';
+import { PG_POOL } from '../tokens.js';
+import { maskAccountNumber } from './beneficiaries.service.js';
+import { LIMITS_POLICY, PAYMENTS_POLICY } from './payments.policy.js';
+import { price } from './pricing.js';
+import { PricingService } from './pricing.service.js';
+import { quoteHash } from './quote-hash.js';
+import {
+  listOrderViews,
+  loadOrderView,
+  type OrderRow,
+  type OrderView,
+  payerNumberOf,
+  type QuoteRow,
+  receiptView,
+  taxesView,
+  transition,
+} from './views.js';
+
+export interface PayerAccountRow {
+  id: string;
+  user_id: string;
+  status: string;
+  country: string;
+  currency: string;
+  legal_entity: string;
+  ledger_account_id: string | null;
+}
+
+/**
+ * Quotes and payment orders (spec ch. 7, 14). The server computes every amount; the client only
+ * names accounts, a beneficiary lookup and the principal.
+ */
+@Injectable()
+export class PaymentsService {
+  constructor(
+    @Inject(PG_POOL) private readonly pool: pg.Pool,
+    private readonly pricing: PricingService,
+    private readonly ledger: LedgerService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async createQuote(
+    userId: string,
+    input: {
+      payerAccountId: string;
+      beneficiaryLookupId: string;
+      amountMinor: bigint;
+      currency: string;
+    },
+  ) {
+    return inTransaction(this.pool, async (db) => {
+      const payer = await this.ownedAccount(db, userId, input.payerAccountId);
+      if (payer.status !== 'ACTIVE' || !payer.ledger_account_id) {
+        throw new ApiError('ACCOUNT_RESTRICTED', 'This account cannot send payments');
+      }
+      if (payer.currency !== input.currency) {
+        throw new ApiError('VALIDATION_FAILED', 'Currency does not match the account', {
+          fields: ['currency'],
+        });
+      }
+
+      const lookup = await db.query<{
+        payee_account_id: string;
+        display_name: string;
+        masked_number: string;
+      }>(
+        `SELECT payee_account_id, display_name, masked_number FROM app.beneficiary_lookups
+          WHERE id = $1 AND requester_user_id = $2 AND expires_at > now() AND payee_account_id IS NOT NULL`,
+        [input.beneficiaryLookupId, userId],
+      );
+      const target = lookup.rows[0];
+      if (!target) throw beneficiaryUnavailable();
+      const payee = await db.query<{ status: string; currency: string }>(
+        'SELECT status, currency FROM app.payment_accounts WHERE id = $1',
+        [target.payee_account_id],
+      );
+      if (
+        target.payee_account_id === payer.id ||
+        payee.rows[0]?.status !== 'ACTIVE' ||
+        payee.rows[0].currency !== payer.currency
+      ) {
+        throw beneficiaryUnavailable();
+      }
+
+      const limits = LIMITS_POLICY[payer.currency];
+      if (!limits) {
+        throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
+          component: 'LIMITS',
+        });
+      }
+      if (input.amountMinor > limits.perOperationMinor) {
+        throw new ApiError('LIMIT_EXCEEDED', 'Amount above the limit for one payment', {
+          limit: 'PER_OPERATION',
+          max_minor: limits.perOperationMinor.toString(),
+        });
+      }
+
+      const rules = await this.pricing.resolve(
+        {
+          operationType: 'INTERNAL_TRANSFER',
+          country: payer.country,
+          currency: payer.currency,
+          principalMinor: input.amountMinor,
+        },
+        db,
+      );
+      const b = price(input.amountMinor, rules.fee, rules.taxes);
+      const balance = await this.ledger.getBalance(payer.ledger_account_id, db);
+
+      const id = randomUUID();
+      const expiresAt = new Date(Date.now() + PAYMENTS_POLICY.quoteTtlSeconds * 1000);
+      const placeholder = rules.fee.placeholder || rules.taxes.some((t) => t.placeholder);
+      const hash = quoteHash({
+        quoteId: id,
+        operationType: 'INTERNAL_TRANSFER',
+        payerAccountId: payer.id,
+        payeeAccountId: target.payee_account_id,
+        currency: payer.currency,
+        principalMinor: b.principalMinor,
+        feeMinor: b.feeMinor,
+        feeRuleId: rules.fee.id,
+        taxes: b.taxes,
+        totalDebitMinor: b.totalDebitMinor,
+        recipientCreditMinor: b.recipientCreditMinor,
+        expiresAt,
+      });
+      const storedTaxes = b.taxes.map((t) => ({
+        tax_rule_id: t.taxRuleId,
+        tax_code: t.taxCode,
+        version: t.version,
+        collector: t.collector,
+        base: t.base,
+        amount_minor: t.amountMinor.toString(),
+      }));
+      await db.query(
+        `INSERT INTO app.payment_quotes (id, user_id, operation_type, payer_account_id, payee_account_id,
+           beneficiary_lookup_id, currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor,
+           recipient_credit_minor, fee_rule_id, taxes, placeholder_pricing, quote_hash, expires_at)
+         VALUES ($1, $2, 'INTERNAL_TRANSFER', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+        [
+          id,
+          userId,
+          payer.id,
+          target.payee_account_id,
+          input.beneficiaryLookupId,
+          payer.currency,
+          b.principalMinor.toString(),
+          b.feeMinor.toString(),
+          b.taxTotalMinor.toString(),
+          b.totalDebitMinor.toString(),
+          b.recipientCreditMinor.toString(),
+          rules.fee.id,
+          JSON.stringify(storedTaxes),
+          placeholder,
+          hash,
+          expiresAt,
+        ],
+      );
+      return {
+        quote_id: id,
+        operation_type: 'INTERNAL_TRANSFER',
+        currency: payer.currency,
+        payer_account_id: payer.id,
+        recipient: {
+          display_name: target.display_name,
+          account_number_masked: target.masked_number,
+        },
+        principal_minor: b.principalMinor.toString(),
+        fee_minor: b.feeMinor.toString(),
+        fee_rule_version: `${rules.fee.ruleCode}@${rules.fee.version}`,
+        taxes: taxesView(storedTaxes),
+        tax_total_minor: b.taxTotalMinor.toString(),
+        total_debit_minor: b.totalDebitMinor.toString(),
+        recipient_credit_minor: b.recipientCreditMinor.toString(),
+        estimated_available_after_minor: (balance.availableMinor - b.totalDebitMinor).toString(),
+        quote_hash: hash,
+        expires_at: expiresAt.toISOString(),
+        simulation: placeholder,
+      };
+    });
+  }
+
+  async createOrder(
+    userId: string,
+    quoteId: string,
+    correlationId: string | null,
+  ): Promise<OrderView> {
+    return inTransaction(this.pool, async (db) => {
+      const { rows } = await db.query<QuoteRow & { expired: boolean }>(
+        'SELECT *, expires_at <= now() AS expired FROM app.payment_quotes WHERE id = $1 AND user_id = $2',
+        [quoteId, userId],
+      );
+      const q = rows[0];
+      if (!q) throw new ApiError('NOT_FOUND', 'Not found');
+      if (q.expired)
+        throw new ApiError('QUOTE_EXPIRED', 'This quote has expired; request a new one');
+
+      const orderId = randomUUID();
+      await db.query('SAVEPOINT create_order');
+      try {
+        await db.query(
+          `INSERT INTO app.payment_orders (id, user_id, quote_id, operation_type, payer_account_id, payee_account_id,
+             currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'AWAITING_AUTHORIZATION')`,
+          [
+            orderId,
+            userId,
+            q.id,
+            q.operation_type,
+            q.payer_account_id,
+            q.payee_account_id,
+            q.currency,
+            q.principal_minor,
+            q.fee_minor,
+            q.tax_total_minor,
+            q.total_debit_minor,
+          ],
+        );
+      } catch (err) {
+        await db.query('ROLLBACK TO SAVEPOINT create_order');
+        if (isUniqueViolation(err, 'payment_orders_quote_id_key')) {
+          throw new ApiError('CONFLICT', 'An order already exists for this quote');
+        }
+        throw err;
+      }
+      await db.query(
+        `INSERT INTO app.payment_order_events (order_id, from_status, to_status, event, actor_user_id, correlation_id)
+         VALUES ($1, NULL, 'AWAITING_AUTHORIZATION', 'ORDER_CREATED', $2, $3)`,
+        [orderId, userId, correlationId],
+      );
+      await this.audit.record(
+        {
+          actorUserId: userId,
+          action: 'PAYMENT_ORDER_CREATED',
+          objectType: 'payment_order',
+          objectId: orderId,
+          correlationId,
+        },
+        db,
+      );
+      return (await loadOrderView(db, orderId, userId))!;
+    });
+  }
+
+  async cancel(userId: string, orderId: string, correlationId: string | null): Promise<OrderView> {
+    return inTransaction(this.pool, async (db) => {
+      const { rows } = await db.query<OrderRow>(
+        'SELECT * FROM app.payment_orders WHERE id = $1 AND user_id = $2 FOR UPDATE',
+        [orderId, userId],
+      );
+      const order = rows[0];
+      if (!order) throw new ApiError('NOT_FOUND', 'Not found');
+      if (order.status !== 'CANCELLED') {
+        if (order.status === 'AWAITING_REVIEW' && order.hold_id) {
+          await this.ledger.releaseHold(order.hold_id, db);
+        } else if (order.status !== 'AWAITING_AUTHORIZATION' && order.status !== 'AUTHORIZED') {
+          throw new ApiError('CONFLICT', 'This order can no longer be cancelled', {
+            status: order.status,
+          });
+        }
+        await transition(db, order, 'CANCELLED', 'CANCELLED_BY_PAYER', {
+          actorUserId: userId,
+          correlationId,
+          reason: 'CANCELLED_BY_PAYER',
+        });
+        await this.audit.record(
+          {
+            actorUserId: userId,
+            action: 'PAYMENT_ORDER_CANCELLED',
+            objectType: 'payment_order',
+            objectId: orderId,
+            correlationId,
+          },
+          db,
+        );
+      }
+      return (await loadOrderView(db, orderId, userId))!;
+    });
+  }
+
+  async get(userId: string, orderId: string): Promise<OrderView> {
+    await this.expireStale(userId);
+    const view = await loadOrderView(this.pool, orderId, userId);
+    if (!view) throw new ApiError('NOT_FOUND', 'Not found');
+    return view;
+  }
+
+  async list(userId: string, cursor: string | undefined, limit: number) {
+    await this.expireStale(userId);
+    const after = cursor ? decodeCursor(cursor) : undefined;
+    const rows = await listOrderViews(this.pool, userId, after, limit + 1);
+    const page = rows.slice(0, limit);
+    return {
+      orders: page.map(({ cursor: _c, ...v }) => v),
+      next_cursor: rows.length > limit ? page[page.length - 1]!.cursor : null,
+    };
+  }
+
+  async receipt(userId: string, orderId: string) {
+    const view = await this.get(userId, orderId);
+    return receiptView(view, maskAccountNumber(await payerNumberOf(this.pool, orderId)));
+  }
+
+  /** Orders whose quote expired before authorization become EXPIRED (spec ch. 14). */
+  private async expireStale(userId: string): Promise<void> {
+    await this.pool.query(
+      `WITH expired AS (
+         UPDATE app.payment_orders o
+            SET status = 'EXPIRED', status_reason = 'QUOTE_EXPIRED', updated_at = now()
+           FROM app.payment_quotes q
+          WHERE q.id = o.quote_id AND o.user_id = $1 AND o.status = 'AWAITING_AUTHORIZATION'
+            AND q.expires_at <= now()
+         RETURNING o.id)
+       INSERT INTO app.payment_order_events (order_id, from_status, to_status, event)
+       SELECT id, 'AWAITING_AUTHORIZATION', 'EXPIRED', 'QUOTE_EXPIRED' FROM expired`,
+      [userId],
+    );
+  }
+
+  private async ownedAccount(
+    db: Queryable,
+    userId: string,
+    accountId: string,
+  ): Promise<PayerAccountRow> {
+    const { rows } = await db.query<PayerAccountRow>(
+      `SELECT id, user_id, status, country, currency, legal_entity, ledger_account_id
+         FROM app.payment_accounts WHERE id = $1 AND user_id = $2`,
+      [accountId, userId],
+    );
+    if (!rows[0]) throw new ApiError('NOT_FOUND', 'Not found');
+    return rows[0];
+  }
+}
+
+function beneficiaryUnavailable(): ApiError {
+  return new ApiError('BENEFICIARY_UNAVAILABLE', 'This account cannot receive payments');
+}
+
+function decodeCursor(cursor: string): { createdUs: string; id: string } {
+  try {
+    const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as {
+      c?: unknown;
+      i?: unknown;
+    };
+    if (
+      typeof v.c === 'string' &&
+      /^\d{1,19}$/.test(v.c) &&
+      typeof v.i === 'string' &&
+      /^[0-9a-f-]{36}$/.test(v.i)
+    ) {
+      return { createdUs: v.c, id: v.i };
+    }
+  } catch {
+    // fall through
+  }
+  throw new ApiError('VALIDATION_FAILED', 'Invalid cursor', { fields: ['cursor'] });
+}

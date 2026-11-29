@@ -1,0 +1,26 @@
+-- FICTIONAL pricing for development and tests only (approved by Marc on 2026-11-29, see
+-- docs/decisions/README.md). These are NOT real fees or taxes: DEC-08 (fees) and DEC-09 (taxes)
+-- are still open. Every row is placeholder = true; the API ignores such rules and refuses to start
+-- when APP_ENV=production, and the seed command refuses to run there.
+--
+-- Idempotent: safe to run several times.
+
+INSERT INTO app.fee_rules (rule_code, version, operation_type, country, currency, channel,
+  min_amount_minor, max_amount_minor, fixed_minor, rate_bp, floor_minor, cap_minor, rounding,
+  effective_from, placeholder, justification, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_P2P_FEE', 1, 'INTERNAL_TRANSFER', 'CM', 'XAF', 'APP',
+  1, NULL, 0, 100, 50, 5000, 'DOWN',
+  '2026-01-01T00:00:00Z', true,
+  'PLACEHOLDER (simulation): fictional 1 % fee, floor 50, cap 5 000 XAF. Not a real price (DEC-08).',
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
+ON CONFLICT (rule_code, version) DO NOTHING;
+
+INSERT INTO app.tax_rules (tax_code, version, jurisdiction, operation_type, currency, legal_basis,
+  liable_party, collector, base, fixed_minor, rate_bp, threshold_minor, cap_minor, rounding,
+  effective_from, placeholder, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_TAX_ON_FEE', 1, 'CM', 'INTERNAL_TRANSFER', 'XAF',
+  'PLACEHOLDER (simulation): fictional 10 % tax on the fee. No legal basis; not a real tax (DEC-09).',
+  'PAYER', 'FICTIONAL_COLLECTOR', 'FEE', 0, 1000, 0, NULL, 'DOWN',
+  '2026-01-01T00:00:00Z', true,
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
+ON CONFLICT (tax_code, version) DO NOTHING;

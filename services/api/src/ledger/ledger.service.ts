@@ -45,6 +45,33 @@ export class LedgerService {
     return rows[0]!.id;
   }
 
+  /**
+   * Returns the platform account (fee revenue, tax payable…) with this code, opening it on first
+   * use. Must run inside the caller's transaction: a concurrent first use is resolved by the unique
+   * constraint and a savepoint.
+   */
+  async systemAccount(input: OpenAccountInput, db: Queryable): Promise<string> {
+    const find = () =>
+      db.query<{ id: string }>(
+        `SELECT id FROM ledger.ledger_accounts
+          WHERE legal_entity = $1 AND currency = $2 AND code = $3 AND family = $4`,
+        [input.legalEntity, input.currency, input.code, input.family],
+      );
+    const existing = await find();
+    if (existing.rows[0]) return existing.rows[0].id;
+    await db.query('SAVEPOINT ledger_system_account');
+    try {
+      const id = await this.openAccount(input, db);
+      await db.query('RELEASE SAVEPOINT ledger_system_account');
+      return id;
+    } catch (err) {
+      await db.query('ROLLBACK TO SAVEPOINT ledger_system_account');
+      const raced = await find();
+      if (raced.rows[0]) return raced.rows[0].id;
+      throw err;
+    }
+  }
+
   async post(input: PostInput, db: Queryable = this.pool): Promise<PostResult> {
     assertBusinessDate(input.businessDate);
     const { rows } = await run(() =>

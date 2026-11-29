@@ -1,6 +1,7 @@
 /**
  * Stable public error codes. The business codes come from spec ch. 18; the generic ones
- * (VALIDATION_FAILED … INTERNAL_ERROR) were approved with the Phase 2 plan, see docs/decisions.
+ * (VALIDATION_FAILED … INTERNAL_ERROR) were approved with the Phase 2 plan and PRICING_NOT_CONFIGURED
+ * with the Phase 3 plan, see docs/decisions.
  */
 export const ERROR_STATUS = {
   // Spec ch. 18
@@ -21,6 +22,8 @@ export const ERROR_STATUS = {
   PROVIDER_UNKNOWN: 202,
   AGENT_UNAVAILABLE: 422,
   CASH_DELIVERY_UNCERTAIN: 409,
+  // Approved with the Phase 3 plan: a fee or tax rule is missing (never silently zero).
+  PRICING_NOT_CONFIGURED: 422,
   // Generic
   VALIDATION_FAILED: 400,
   AUTHENTICATION_REQUIRED: 401,

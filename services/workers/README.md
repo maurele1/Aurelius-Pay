@@ -1,3 +1,16 @@
 # services/workers
 
-Outbox-driven async jobs: partner integrations and notifications. Empty until the outbox exists (Phase 3).
+Outbox-driven async jobs (spec ch. 19). The API writes `app.outbox_events` in the same database
+transaction as the business change; workers deliver them afterwards, so a failed notification
+never undoes a payment (spec ch. 7).
+
+- `src/outbox-worker.ts`: claims pending events with `FOR UPDATE SKIP LOCKED` (several workers
+  can run), marks them delivered, or schedules a retry with exponential backoff.
+- `src/notification.connector.ts`: **SIMULATION** connector. It records notifications and sends
+  nothing; it refuses to start when `APP_ENV=production`. Real providers arrive with DEC-11.
+
+```bash
+pnpm --filter @aurelius/workers dev   # needs DATABASE_URL (defaults to the local docker compose DB)
+```
+
+Payloads carry identifiers only (order id, user id): never names, amounts, PINs or tokens.

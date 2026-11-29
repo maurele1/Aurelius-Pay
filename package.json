@@ -16,6 +16,7 @@
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @aurelius/api migrate",
+    "db:seed": "pnpm --filter @aurelius/api seed:placeholder",
     "test:financial": "pnpm --filter @aurelius/tests-financial test",
     "test:e2e": "pnpm --filter @aurelius/tests-e2e test"
   },

@@ -72,3 +72,23 @@ export async function runMigrations(
   }
   return result;
 }
+
+/** database/seeds at the repository root. */
+export const DEFAULT_SEEDS_DIR = fileURLToPath(
+  new URL('../../../../database/seeds', import.meta.url),
+);
+
+/**
+ * Loads the FICTIONAL pricing used in development and tests (see database/seeds). Refused when
+ * APP_ENV=production: real fees and taxes only arrive through the approved configuration process.
+ */
+export async function seedPlaceholderPricing(
+  client: pg.ClientBase,
+  appEnv: string,
+  dir: string = DEFAULT_SEEDS_DIR,
+): Promise<void> {
+  if (appEnv === 'production') {
+    throw new Error('Placeholder pricing is fictional and must never be loaded in production');
+  }
+  await client.query(await readFile(join(dir, 'placeholder_pricing.sql'), 'utf8'));
+}
