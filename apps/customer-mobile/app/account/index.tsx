@@ -1,0 +1,54 @@
+import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { formatAccountNumber } from '../../src/lib/account-number';
+import { useServices } from '../../src/services';
+import { useAccount } from '../../src/state/account';
+import { Body, Button, Heading, Screen } from '../../src/ui/components';
+import { StateView } from '../../src/ui/state';
+
+/** Account (spec ch. 3): number, devices, security, limits, sign out. */
+export default function AccountScreen() {
+  const { t } = useTranslation();
+  const { api } = useServices();
+  const router = useRouter();
+  const account = useAccount();
+  return (
+    <Screen title={t('account.title')}>
+      <StateView resource={account} emptyText={t('identity.pending')}>
+        {(a) => (
+          <>
+            <Heading>{t('account.number')}</Heading>
+            <Body>{a!.account_number ? formatAccountNumber(a!.account_number) : '—'}</Body>
+          </>
+        )}
+      </StateView>
+      <Button
+        label={t('account.devices')}
+        onPress={() => router.push('/account/devices')}
+        variant="secondary"
+      />
+      <Button
+        label={t('account.changePin')}
+        onPress={() => router.push('/account/change-pin')}
+        variant="secondary"
+      />
+      <Button
+        label={t('account.limits')}
+        onPress={() => router.push('/account/limits')}
+        variant="secondary"
+      />
+      <Button
+        label={t('account.logout')}
+        variant="danger"
+        onPress={() => {
+          // The session is cleared on the phone even if the server cannot be reached.
+          void api
+            .logout()
+            .catch(() => undefined)
+            .finally(() => router.replace('/welcome'));
+        }}
+        testID="logout"
+      />
+    </Screen>
+  );
+}

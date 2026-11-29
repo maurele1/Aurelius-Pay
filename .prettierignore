@@ -7,3 +7,6 @@ docs/spec
 CLAUDE.md
 docs/BUILD_PLAN.md
 docs/decisions/README.md
+
+# Generated from openapi.yaml
+packages/contracts/generated

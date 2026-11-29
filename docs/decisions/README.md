@@ -49,6 +49,7 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Quote valid 5 min; PIN verification token and payment challenge 2 min; beneficiary lookup 10 min, 30 lookups per user per hour; review hold 72 h, after which an undecided review expires and the funds are released (ADR-0004); Idempotency-Key retaken after 60 s if a call crashed | `payments.policy.ts` | Spec ch. 27 (durations) | 2026-11-29 |
 | At most 50 favorites per customer (product choice, not a regulatory value) | `payments.policy.ts` | Product | 2026-11-29 |
 | Business day and limit periods in `Africa/Douala` | `payments.policy.ts` | Finance | 2026-11-29 |
+| Customer app passkey: SIMULATED in-app passkey (origin `aurelius-sim://customer-mobile`) until associated domains exist; refused by the app and the API in production | `apps/customer-mobile/src/auth/simulated-passkey.ts`, `services/api/src/config.ts` | DEC-06 | 2026-11-29 |
 | Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |

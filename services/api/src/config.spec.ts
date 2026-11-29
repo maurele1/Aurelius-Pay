@@ -49,6 +49,19 @@ describe('loadConfig', () => {
     );
   });
 
+  it("refuses the customer app's simulated passkey origin in production only", () => {
+    const env = {
+      ...base,
+      DATABASE_URL: 'postgres://db/x',
+      WEBAUTHN_RP_ID: 'aurelius.example',
+      WEBAUTHN_ORIGINS: 'https://app.aurelius.example, aurelius-sim://customer-mobile',
+    };
+    expect(() => loadConfig({ ...env, APP_ENV: 'production' })).toThrow(/Simulated passkey/);
+    expect(loadConfig({ ...env, APP_ENV: 'staging' }).webauthn.origins).toContain(
+      'aurelius-sim://customer-mobile',
+    );
+  });
+
   it('requires WebAuthn settings in production', () => {
     expect(() =>
       loadConfig({ ...base, APP_ENV: 'production', DATABASE_URL: 'postgres://db/x' }),

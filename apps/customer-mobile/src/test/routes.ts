@@ -1,0 +1,50 @@
+import AccountScreen from '../../app/account/index';
+import ChangePin from '../../app/account/change-pin';
+import Devices from '../../app/account/devices';
+import LimitsScreen from '../../app/account/limits';
+import ComingSoon from '../../app/coming-soon';
+import History from '../../app/history/index';
+import Home from '../../app/home';
+import Start from '../../app/index';
+import Login from '../../app/login';
+import Receive from '../../app/receive';
+import ReceiptScreen from '../../app/receipt/[orderId]';
+import Recovery from '../../app/recovery';
+import Amount from '../../app/send/amount';
+import Recipient from '../../app/send/index';
+import PaymentPin from '../../app/send/pin';
+import Review from '../../app/send/review';
+import Scan from '../../app/send/scan';
+import Status from '../../app/send/status';
+import BackupCodes from '../../app/signup/backup-codes';
+import Done from '../../app/signup/done';
+import Identity from '../../app/signup/identity';
+import CreatePin from '../../app/signup/pin';
+import Welcome from '../../app/welcome';
+
+/** Every screen of app/, for tests that walk through several of them. */
+export const allRoutes = {
+  index: Start,
+  welcome: Welcome,
+  login: Login,
+  recovery: Recovery,
+  home: Home,
+  receive: Receive,
+  'coming-soon': ComingSoon,
+  'signup/identity': Identity,
+  'signup/pin': CreatePin,
+  'signup/backup-codes': BackupCodes,
+  'signup/done': Done,
+  'send/index': Recipient,
+  'send/scan': Scan,
+  'send/amount': Amount,
+  'send/review': Review,
+  'send/pin': PaymentPin,
+  'send/status': Status,
+  'history/index': History,
+  'receipt/[orderId]': ReceiptScreen,
+  'account/index': AccountScreen,
+  'account/devices': Devices,
+  'account/limits': LimitsScreen,
+  'account/change-pin': ChangePin,
+};
