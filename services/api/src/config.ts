@@ -70,6 +70,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
+  // The customer app's SIMULATED passkey (development only) signs with this origin scheme.
+  if (appEnv === 'production' && origins.some((o) => o.startsWith(SIMULATED_PASSKEY_SCHEME))) {
+    throw new Error('Simulated passkey origins are refused when APP_ENV=production');
+  }
 
   return {
     appEnv,
@@ -81,6 +85,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webauthn: { rpId, rpName: env['WEBAUTHN_RP_NAME'] ?? 'AURELIUS PAY', origins },
   };
 }
+
+/** Origin scheme of the customer app's simulated passkey (apps/customer-mobile). */
+export const SIMULATED_PASSKEY_SCHEME = 'aurelius-sim:';
 
 function isAppEnv(value: string): value is AppEnv {
   return (APP_ENVS as readonly string[]).includes(value);
