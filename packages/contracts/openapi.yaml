@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.5.0
+  version: 0.6.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -494,19 +494,27 @@ paths:
     post:
       operationId: lookupBeneficiary
       summary: >
-        Verified short name and masked number of an AURELIUS account. The same error is returned
-        whether the number is unknown, closed, restricted or in another currency. Rate limited.
+        Verified short name and masked number of an AURELIUS account (by number, rate limited) or
+        of a merchant location (its static QR). The same error is returned whether the payee is
+        unknown, closed, restricted or in another currency. A QR only names the payee: the customer
+        still enters the amount, gets a quote and confirms with the PIN.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [account_number]
-              properties:
-                account_number:
-                  { type: string, maxLength: 40, examples: ['APCM 1234 5678 9012 3456'] }
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [account_number]
+                  properties:
+                    account_number:
+                      { type: string, maxLength: 40, examples: ['APCM 1234 5678 9012 3456'] }
+                - type: object
+                  additionalProperties: false
+                  required: [merchant_location_id]
+                  properties:
+                    merchant_location_id: { type: string, format: uuid }
       responses:
         '201':
           description: Beneficiary found; use the lookup id in a quote before it expires
@@ -520,7 +528,12 @@ paths:
   /v1/payment-quotes:
     post:
       operationId: createPaymentQuote
-      summary: Server-computed quote (fee, each tax, total debited), valid for a short time.
+      summary: >
+        Server-computed quote (fee, each tax, total debited), valid for a short time. The lookup
+        decides the operation: a person (INTERNAL_TRANSFER), a merchant location or payment request
+        (MERCHANT_PAYMENT), a biller's invoice (BILL_PAYMENT). For an invoice the amount is at most
+        what remains due, and exactly that unless partial payments are allowed (400 with
+        remaining_minor); an invoice that cannot be paid any more gives 409 INVOICE_NOT_PAYABLE.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -832,6 +845,131 @@ paths:
         '204': { description: Removed }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /v1/billers:
+    get:
+      operationId: listBillers
+      summary: Directory of active billers. Every biller is SIMULATED at this stage (fictional names).
+      responses:
+        '200':
+          description: Billers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [billers]
+                properties:
+                  billers: { type: array, items: { $ref: '#/components/schemas/Biller' } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/invoice-lookups:
+    post:
+      operationId: lookupInvoice
+      summary: >
+        Finds an invoice by biller and reference (the biller says what is due now; rate limited)
+        or opens a signed payment link. Shows the issuer, the reference, the label and the amounts,
+        never private details. Nothing is debited; pay with the returned lookup id in a quote.
+        A forged or unknown link gives 404, an expired one 409 LINK_EXPIRED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [biller_id, reference]
+                  properties:
+                    biller_id: { type: string, format: uuid }
+                    reference: { type: string, minLength: 1, maxLength: 80 }
+                - type: object
+                  additionalProperties: false
+                  required: [payment_link]
+                  properties:
+                    payment_link: { type: string, maxLength: 200, examples: ['pl1_…'] }
+      responses:
+        '201':
+          description: Invoice found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoiceLookup' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/invoices:
+    post:
+      operationId: createPaymentRequest
+      summary: >
+        Business portal: a payment request of an exact amount at a location (a sale), with its
+        signed, expiring link. Any role of the organization; a cashier at its own location only.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [organization_id, location_id, amount_minor, currency, label]
+              properties:
+                organization_id: { type: string, format: uuid }
+                location_id: { type: string, format: uuid }
+                till_id: { type: string, format: uuid }
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                label: { type: string, minLength: 1, maxLength: 120 }
+                reference:
+                  { type: string, minLength: 3, maxLength: 64, description: 'Unique per issuer' }
+                allow_partial: { type: boolean, default: false }
+                expires_in_seconds: { type: integer, minimum: 60, maximum: 604800, default: 900 }
+      responses:
+        '201':
+          description: Payment request and its link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/invoices/{id}:
+    get:
+      operationId: getInvoice
+      summary: >
+        For a customer who looked the invoice up or paid it: public view and their own payments.
+        Never private details; paying gives no right to read them.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Invoice
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/PublicInvoice' }
+                  - type: object
+                    required: [my_payments]
+                    properties:
+                      my_payments:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            [order_id, status, amount_minor, completed_at, biller_confirmation]
+                          properties:
+                            order_id: { type: string, format: uuid }
+                            status: { $ref: '#/components/schemas/OrderStatus' }
+                            amount_minor: { $ref: '#/components/schemas/Amount' }
+                            completed_at: { type: [string, 'null'], format: date-time }
+                            biller_confirmation: { $ref: '#/components/schemas/BillerConfirmation' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /v1/organizations:
     post:
       operationId: createOrganization
@@ -1092,6 +1230,65 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/organizations/{id}/invoices:
+    get:
+      operationId: listOrganizationInvoices
+      summary: >
+        The till's expected payments: payment requests and bills with what is paid and what
+        remains. A cashier sees its own location only (another location answers 404).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: location_id, in: query, schema: { type: string, format: uuid } }
+        - name: status
+          in: query
+          schema: { type: string, enum: [OPEN, PARTIALLY_PAID, PAID, CANCELLED] }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 50 },
+          }
+      responses:
+        '200':
+          description: Invoices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invoices]
+                properties:
+                  invoices: { type: array, items: { $ref: '#/components/schemas/BusinessInvoice' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/organizations/{id}/collections:
+    get:
+      operationId: listCollections
+      summary: >
+        Confirmed payments received by the organization, newest first. The payment reference is the
+        server's order id: a cashier checks it here, never on a screenshot. Cashiers: own location.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: location_id, in: query, schema: { type: string, format: uuid } }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 50 },
+          }
+      responses:
+        '200':
+          description: Collections
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [collections]
+                properties:
+                  collections: { type: array, items: { $ref: '#/components/schemas/Collection' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearer:
@@ -1330,6 +1527,7 @@ components:
         account_number_masked: { type: string }
         currency: { type: string }
         expires_at: { type: string, format: date-time }
+        merchant: { type: boolean, description: 'True for a merchant location (static QR)' }
     PaymentQuote:
       type: object
       required:
@@ -1353,7 +1551,9 @@ components:
         ]
       properties:
         quote_id: { type: string, format: uuid }
-        operation_type: { type: string, enum: [INTERNAL_TRANSFER] }
+        operation_type: { $ref: '#/components/schemas/OperationType' }
+        invoice_id: { type: [string, 'null'], format: uuid }
+        merchant_location_id: { type: [string, 'null'], format: uuid }
         currency: { type: string }
         payer_account_id: { type: string, format: uuid }
         recipient: { $ref: '#/components/schemas/Recipient' }
@@ -1398,6 +1598,8 @@ components:
           tax_total_minor,
           total_debit_minor,
           recipient_credit_minor,
+          invoice_id,
+          merchant_location_id,
           quote_id,
           quote_hash,
           quote_expires_at,
@@ -1410,7 +1612,9 @@ components:
         order_id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/OrderStatus' }
         status_reason: { type: [string, 'null'] }
-        operation_type: { type: string }
+        operation_type: { $ref: '#/components/schemas/OperationType' }
+        invoice_id: { type: [string, 'null'], format: uuid }
+        merchant_location_id: { type: [string, 'null'], format: uuid }
         currency: { type: string }
         payer_account_id: { type: string, format: uuid }
         recipient: { $ref: '#/components/schemas/Recipient' }
@@ -1445,6 +1649,8 @@ components:
           tax_total_minor,
           total_debit_minor,
           recipient_credit_minor,
+          operation_type,
+          invoice_id,
           channel,
           support_reference,
           simulation,
@@ -1469,6 +1675,8 @@ components:
         tax_total_minor: { $ref: '#/components/schemas/Amount' }
         total_debit_minor: { $ref: '#/components/schemas/Amount' }
         recipient_credit_minor: { $ref: '#/components/schemas/Amount' }
+        operation_type: { $ref: '#/components/schemas/OperationType' }
+        invoice_id: { type: [string, 'null'], format: uuid }
         channel: { type: string, enum: [APP] }
         support_reference: { type: string }
         simulation: { type: boolean }
@@ -1611,7 +1819,7 @@ components:
         my_role: { $ref: '#/components/schemas/OrgRole' }
     MerchantLocation:
       type: object
-      required: [location_id, name, address, city, services, status, created_at, closed_at]
+      required: [location_id, name, address, city, services, status, created_at, closed_at, qr_uri]
       properties:
         location_id: { type: string, format: uuid }
         name: { type: string }
@@ -1621,6 +1829,11 @@ components:
         status: { type: string, enum: [ACTIVE, CLOSED] }
         created_at: { type: string, format: date-time }
         closed_at: { type: [string, 'null'], format: date-time }
+        qr_uri:
+          type: [string, 'null']
+          description: >
+            Static QR of an active selling location ("aurelius:pay?v=1&loc=<id>"). It names the
+            payee only and never authorizes a debit.
     MerchantTill:
       type: object
       required: [till_id, location_id, label, status, created_at, closed_at]
@@ -1642,3 +1855,180 @@ components:
         granted_at: { type: string, format: date-time }
         revoked_at: { type: [string, 'null'], format: date-time }
         is_me: { type: boolean }
+    OperationType:
+      type: string
+      enum: [INTERNAL_TRANSFER, MERCHANT_PAYMENT, BILL_PAYMENT]
+    BillerConfirmation:
+      type: string
+      enum: [NOT_REQUIRED, PENDING, CONFIRMED]
+      description: >
+        The biller's own confirmation, separate from the money (settled once the order is
+        COMPLETED). A silent biller stays PENDING; it never means the payment failed.
+    Biller:
+      type: object
+      required: [biller_id, code, display_name, category, confirms_payments, simulation]
+      properties:
+        biller_id: { type: string, format: uuid }
+        code: { type: string }
+        display_name: { type: string }
+        category: { type: string, enum: [ELECTRICITY, WATER, SCHOOL, HEALTH, RENT] }
+        confirms_payments: { type: boolean }
+        simulation: { type: boolean }
+    PublicInvoice:
+      type: object
+      description: What any payer sees. Private details never appear here.
+      required:
+        [
+          invoice_id,
+          kind,
+          category,
+          reference,
+          label,
+          issuer,
+          currency,
+          amount_minor,
+          paid_minor,
+          remaining_minor,
+          allow_partial,
+          due_date,
+          expires_at,
+          status,
+          payable,
+          simulation,
+        ]
+      properties:
+        invoice_id: { type: string, format: uuid }
+        kind: { type: string, enum: [BILL, SALE] }
+        category: { type: string, enum: [ELECTRICITY, WATER, SCHOOL, HEALTH, RENT, SALE] }
+        reference: { type: string }
+        label: { type: string }
+        issuer:
+          type: object
+          required: [display_name, account_number_masked, verification]
+          properties:
+            display_name: { type: string }
+            account_number_masked: { type: [string, 'null'] }
+            verification:
+              type: string
+              enum: [BILLER_CONFIRMED, ISSUED_BY_VERIFIED_ORGANIZATION]
+        currency: { type: string }
+        amount_minor: { $ref: '#/components/schemas/Amount' }
+        paid_minor: { $ref: '#/components/schemas/Amount' }
+        remaining_minor: { $ref: '#/components/schemas/Amount' }
+        allow_partial: { type: boolean }
+        due_date: { type: [string, 'null'], format: date }
+        expires_at: { type: [string, 'null'], format: date-time }
+        status: { type: string, enum: [OPEN, PARTIALLY_PAID, PAID, CANCELLED] }
+        payable: { type: boolean }
+        simulation: { type: boolean }
+    InvoiceLookup:
+      type: object
+      required:
+        [beneficiary_lookup_id, display_name, account_number_masked, currency, expires_at, invoice]
+      properties:
+        beneficiary_lookup_id: { type: string, format: uuid }
+        display_name: { type: string }
+        account_number_masked: { type: [string, 'null'] }
+        currency: { type: string }
+        expires_at: { type: string, format: date-time }
+        invoice: { $ref: '#/components/schemas/PublicInvoice' }
+    BusinessInvoice:
+      type: object
+      required:
+        [
+          invoice_id,
+          kind,
+          category,
+          reference,
+          label,
+          location_id,
+          till_id,
+          currency,
+          amount_minor,
+          paid_minor,
+          remaining_minor,
+          allow_partial,
+          status,
+          payable,
+          expires_at,
+          created_at,
+          private_details,
+          payments,
+        ]
+      properties:
+        invoice_id: { type: string, format: uuid }
+        kind: { type: string, enum: [BILL, SALE] }
+        category: { type: string }
+        reference: { type: string }
+        label: { type: string }
+        location_id: { type: [string, 'null'], format: uuid }
+        till_id: { type: [string, 'null'], format: uuid }
+        currency: { type: string }
+        amount_minor: { $ref: '#/components/schemas/Amount' }
+        paid_minor: { $ref: '#/components/schemas/Amount' }
+        remaining_minor: { $ref: '#/components/schemas/Amount' }
+        allow_partial: { type: boolean }
+        status: { type: string, enum: [OPEN, PARTIALLY_PAID, PAID, CANCELLED] }
+        payable: { type: boolean }
+        expires_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        private_details:
+          type: [object, 'null']
+          additionalProperties: { type: string }
+          description: Owners and managers of the issuer only; null for any other role.
+        payments:
+          type: array
+          items:
+            type: object
+            required: [payment_reference, amount_minor, recorded_at, biller_confirmation]
+            properties:
+              payment_reference: { type: string, format: uuid }
+              amount_minor: { $ref: '#/components/schemas/Amount' }
+              recorded_at: { type: string, format: date-time }
+              biller_confirmation: { $ref: '#/components/schemas/BillerConfirmation' }
+    PaymentRequest:
+      allOf:
+        - { $ref: '#/components/schemas/BusinessInvoice' }
+        - type: object
+          required: [payment_link]
+          properties:
+            payment_link:
+              type: object
+              required: [token, uri, expires_at]
+              properties:
+                token:
+                  type: string
+                  description: Opaque id and HMAC signature only; no amount, name or reference.
+                uri: { type: string, examples: ['aurelius:pay?v=1&link=pl1_…'] }
+                expires_at: { type: string, format: date-time }
+    Collection:
+      type: object
+      required:
+        [
+          payment_reference,
+          operation_type,
+          currency,
+          amount_minor,
+          completed_at,
+          location_id,
+          invoice_id,
+          invoice_reference,
+          payer,
+          biller_confirmation,
+        ]
+      properties:
+        payment_reference: { type: string, format: uuid }
+        operation_type: { $ref: '#/components/schemas/OperationType' }
+        currency: { type: string }
+        amount_minor: { $ref: '#/components/schemas/Amount' }
+        completed_at: { type: string, format: date-time }
+        location_id: { type: [string, 'null'], format: uuid }
+        invoice_id: { type: [string, 'null'], format: uuid }
+        invoice_reference: { type: [string, 'null'] }
+        payer:
+          type: object
+          required: [display_name, account_number_masked]
+          properties:
+            display_name: { type: [string, 'null'] }
+            account_number_masked: { type: string }
+        biller_confirmation: { $ref: '#/components/schemas/BillerConfirmation' }

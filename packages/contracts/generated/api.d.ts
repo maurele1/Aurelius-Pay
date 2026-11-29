@@ -400,7 +400,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verified short name and masked number of an AURELIUS account. The same error is returned whether the number is unknown, closed, restricted or in another currency. Rate limited. */
+        /** Verified short name and masked number of an AURELIUS account (by number, rate limited) or of a merchant location (its static QR). The same error is returned whether the payee is unknown, closed, restricted or in another currency. A QR only names the payee: the customer still enters the amount, gets a quote and confirms with the PIN. */
         post: operations["lookupBeneficiary"];
         delete?: never;
         options?: never;
@@ -417,7 +417,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Server-computed quote (fee, each tax, total debited), valid for a short time. */
+        /** Server-computed quote (fee, each tax, total debited), valid for a short time. The lookup decides the operation: a person (INTERNAL_TRANSFER), a merchant location or payment request (MERCHANT_PAYMENT), a biller's invoice (BILL_PAYMENT). For an invoice the amount is at most what remains due, and exactly that unless partial payments are allowed (400 with remaining_minor); an invoice that cannot be paid any more gives 409 INVOICE_NOT_PAYABLE. */
         post: operations["createPaymentQuote"];
         delete?: never;
         options?: never;
@@ -597,6 +597,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/billers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Directory of active billers. Every biller is SIMULATED at this stage (fictional names). */
+        get: operations["listBillers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoice-lookups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finds an invoice by biller and reference (the biller says what is due now; rate limited) or opens a signed payment link. Shows the issuer, the reference, the label and the amounts, never private details. Nothing is debited; pay with the returned lookup id in a quote. A forged or unknown link gives 404, an expired one 409 LINK_EXPIRED. */
+        post: operations["lookupInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Business portal: a payment request of an exact amount at a location (a sale), with its signed, expiring link. Any role of the organization; a cashier at its own location only. */
+        post: operations["createPaymentRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** For a customer who looked the invoice up or paid it: public view and their own payments. Never private details; paying gives no right to read them. */
+        get: operations["getInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations": {
         parameters: {
             query?: never;
@@ -714,6 +782,40 @@ export interface paths {
         post?: never;
         /** Recent passkey check. Access ends at once; the membership and its audit trail stay. The last owner cannot be revoked (409). */
         delete: operations["revokeMembership"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{id}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The till's expected payments: payment requests and bills with what is paid and what remains. A cashier sees its own location only (another location answers 404). */
+        get: operations["listOrganizationInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{id}/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Confirmed payments received by the organization, newest first. The payment reference is the server's order id: a cashier checks it here, never on a screenshot. Cashiers: own location. */
+        get: operations["listCollections"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -850,12 +952,17 @@ export interface components {
             currency: string;
             /** Format: date-time */
             expires_at: string;
+            /** @description True for a merchant location (static QR) */
+            merchant?: boolean;
         };
         PaymentQuote: {
             /** Format: uuid */
             quote_id: string;
-            /** @enum {string} */
-            operation_type: "INTERNAL_TRANSFER";
+            operation_type: components["schemas"]["OperationType"];
+            /** Format: uuid */
+            invoice_id?: string | null;
+            /** Format: uuid */
+            merchant_location_id?: string | null;
             currency: string;
             /** Format: uuid */
             payer_account_id: string;
@@ -881,7 +988,11 @@ export interface components {
             order_id: string;
             status: components["schemas"]["OrderStatus"];
             status_reason: string | null;
-            operation_type: string;
+            operation_type: components["schemas"]["OperationType"];
+            /** Format: uuid */
+            invoice_id: string | null;
+            /** Format: uuid */
+            merchant_location_id: string | null;
             currency: string;
             /** Format: uuid */
             payer_account_id: string;
@@ -925,6 +1036,9 @@ export interface components {
             tax_total_minor: components["schemas"]["Amount"];
             total_debit_minor: components["schemas"]["Amount"];
             recipient_credit_minor: components["schemas"]["Amount"];
+            operation_type: components["schemas"]["OperationType"];
+            /** Format: uuid */
+            invoice_id: string | null;
             /** @enum {string} */
             channel: "APP";
             support_reference: string;
@@ -1034,6 +1148,8 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             closed_at: string | null;
+            /** @description Static QR of an active selling location ("aurelius:pay?v=1&loc=<id>"). It names the payee only and never authorizes a debit. */
+            qr_uri: string | null;
         };
         MerchantTill: {
             /** Format: uuid */
@@ -1060,6 +1176,129 @@ export interface components {
             /** Format: date-time */
             revoked_at: string | null;
             is_me: boolean;
+        };
+        /** @enum {string} */
+        OperationType: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT";
+        /**
+         * @description The biller's own confirmation, separate from the money (settled once the order is COMPLETED). A silent biller stays PENDING; it never means the payment failed.
+         * @enum {string}
+         */
+        BillerConfirmation: "NOT_REQUIRED" | "PENDING" | "CONFIRMED";
+        Biller: {
+            /** Format: uuid */
+            biller_id: string;
+            code: string;
+            display_name: string;
+            /** @enum {string} */
+            category: "ELECTRICITY" | "WATER" | "SCHOOL" | "HEALTH" | "RENT";
+            confirms_payments: boolean;
+            simulation: boolean;
+        };
+        /** @description What any payer sees. Private details never appear here. */
+        PublicInvoice: {
+            /** Format: uuid */
+            invoice_id: string;
+            /** @enum {string} */
+            kind: "BILL" | "SALE";
+            /** @enum {string} */
+            category: "ELECTRICITY" | "WATER" | "SCHOOL" | "HEALTH" | "RENT" | "SALE";
+            reference: string;
+            label: string;
+            issuer: {
+                display_name: string;
+                account_number_masked: string | null;
+                /** @enum {string} */
+                verification: "BILLER_CONFIRMED" | "ISSUED_BY_VERIFIED_ORGANIZATION";
+            };
+            currency: string;
+            amount_minor: components["schemas"]["Amount"];
+            paid_minor: components["schemas"]["Amount"];
+            remaining_minor: components["schemas"]["Amount"];
+            allow_partial: boolean;
+            /** Format: date */
+            due_date: string | null;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** @enum {string} */
+            status: "OPEN" | "PARTIALLY_PAID" | "PAID" | "CANCELLED";
+            payable: boolean;
+            simulation: boolean;
+        };
+        InvoiceLookup: {
+            /** Format: uuid */
+            beneficiary_lookup_id: string;
+            display_name: string;
+            account_number_masked: string | null;
+            currency: string;
+            /** Format: date-time */
+            expires_at: string;
+            invoice: components["schemas"]["PublicInvoice"];
+        };
+        BusinessInvoice: {
+            /** Format: uuid */
+            invoice_id: string;
+            /** @enum {string} */
+            kind: "BILL" | "SALE";
+            category: string;
+            reference: string;
+            label: string;
+            /** Format: uuid */
+            location_id: string | null;
+            /** Format: uuid */
+            till_id: string | null;
+            currency: string;
+            amount_minor: components["schemas"]["Amount"];
+            paid_minor: components["schemas"]["Amount"];
+            remaining_minor: components["schemas"]["Amount"];
+            allow_partial: boolean;
+            /** @enum {string} */
+            status: "OPEN" | "PARTIALLY_PAID" | "PAID" | "CANCELLED";
+            payable: boolean;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Owners and managers of the issuer only; null for any other role. */
+            private_details: {
+                [key: string]: string;
+            } | null;
+            payments: {
+                /** Format: uuid */
+                payment_reference: string;
+                amount_minor: components["schemas"]["Amount"];
+                /** Format: date-time */
+                recorded_at: string;
+                biller_confirmation: components["schemas"]["BillerConfirmation"];
+            }[];
+        };
+        PaymentRequest: components["schemas"]["BusinessInvoice"] & {
+            payment_link: {
+                /** @description Opaque id and HMAC signature only; no amount, name or reference. */
+                token: string;
+                /** @example aurelius:pay?v=1&link=pl1_… */
+                uri: string;
+                /** Format: date-time */
+                expires_at: string;
+            };
+        };
+        Collection: {
+            /** Format: uuid */
+            payment_reference: string;
+            operation_type: components["schemas"]["OperationType"];
+            currency: string;
+            amount_minor: components["schemas"]["Amount"];
+            /** Format: date-time */
+            completed_at: string;
+            /** Format: uuid */
+            location_id: string | null;
+            /** Format: uuid */
+            invoice_id: string | null;
+            invoice_reference: string | null;
+            payer: {
+                display_name: string | null;
+                account_number_masked: string;
+            };
+            biller_confirmation: components["schemas"]["BillerConfirmation"];
         };
     };
     responses: {
@@ -1745,6 +1984,9 @@ export interface operations {
                 "application/json": {
                     /** @example APCM 1234 5678 9012 3456 */
                     account_number: string;
+                } | {
+                    /** Format: uuid */
+                    merchant_location_id: string;
                 };
             };
         };
@@ -2187,6 +2429,152 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    listBillers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Billers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        billers: components["schemas"]["Biller"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    lookupInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    biller_id: string;
+                    reference: string;
+                } | {
+                    /** @example pl1_… */
+                    payment_link: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Invoice found */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceLookup"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    createPaymentRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    organization_id: string;
+                    /** Format: uuid */
+                    location_id: string;
+                    /** Format: uuid */
+                    till_id?: string;
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                    currency: string;
+                    label: string;
+                    /** @description Unique per issuer */
+                    reference?: string;
+                    /** @default false */
+                    allow_partial?: boolean;
+                    /** @default 900 */
+                    expires_in_seconds?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Payment request and its link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invoice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicInvoice"] & {
+                        my_payments: {
+                            /** Format: uuid */
+                            order_id: string;
+                            status: components["schemas"]["OrderStatus"];
+                            amount_minor: components["schemas"]["Amount"];
+                            /** Format: date-time */
+                            completed_at: string | null;
+                            biller_confirmation: components["schemas"]["BillerConfirmation"];
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     listOrganizations: {
         parameters: {
             query?: never;
@@ -2529,6 +2917,69 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listOrganizationInvoices: {
+        parameters: {
+            query?: {
+                location_id?: string;
+                status?: "OPEN" | "PARTIALLY_PAID" | "PAID" | "CANCELLED";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invoices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        invoices: components["schemas"]["BusinessInvoice"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listCollections: {
+        parameters: {
+            query?: {
+                location_id?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collections */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        collections: components["schemas"]["Collection"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
 }
