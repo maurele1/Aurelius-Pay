@@ -13,7 +13,11 @@ describe('loadConfig', () => {
       databaseUrl: LOCAL_DATABASE_URL,
       databaseRole: 'aurelius_app',
       pinPepperVersion: 1,
-      webauthn: { rpId: 'localhost', origins: ['http://localhost:8081'] },
+      webauthn: {
+        rpId: 'localhost',
+        origins: ['http://localhost:8081', 'http://localhost:3001'],
+        businessOrigins: ['http://localhost:3001'],
+      },
     });
   });
 
@@ -60,6 +64,27 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...env, APP_ENV: 'staging' }).webauthn.origins).toContain(
       'aurelius-sim://customer-mobile',
     );
+  });
+
+  it('adds the Business portal origins to the accepted ones, never a simulated one', () => {
+    const env = {
+      ...base,
+      APP_ENV: 'staging',
+      DATABASE_URL: 'postgres://db/x',
+      WEBAUTHN_RP_ID: 'aurelius.example',
+      WEBAUTHN_ORIGINS: 'https://app.aurelius.example',
+    };
+    expect(
+      loadConfig({ ...env, WEBAUTHN_BUSINESS_ORIGINS: 'https://business.aurelius.example' })
+        .webauthn,
+    ).toMatchObject({
+      origins: ['https://app.aurelius.example', 'https://business.aurelius.example'],
+      businessOrigins: ['https://business.aurelius.example'],
+    });
+    expect(loadConfig(env).webauthn.businessOrigins).toEqual([]);
+    expect(() =>
+      loadConfig({ ...env, WEBAUTHN_BUSINESS_ORIGINS: 'aurelius-sim://business-web' }),
+    ).toThrow(/real WebAuthn/);
   });
 
   it('requires WebAuthn settings in production', () => {

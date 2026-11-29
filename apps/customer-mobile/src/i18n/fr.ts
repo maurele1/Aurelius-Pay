@@ -200,6 +200,15 @@ export const fr = {
     thisDevice: 'Cet appareil',
     revoke: 'Retirer',
     sessions: '{{count}} session(s) active(s)',
+    businessLink: 'Connecter le portail Business',
+  },
+  businessLink: {
+    title: 'Portail Business',
+    body: "Sur l'ordinateur, ouvre le portail Business et saisis ce code. L'ordinateur créera sa propre passkey ; ton PIN reste sur ce téléphone.",
+    create: 'Afficher un code',
+    code: 'Code à usage unique',
+    expires: 'Valable jusqu’à {{time}}. Ne le donne à personne.',
+    again: 'Nouveau code',
   },
   errors: {
     OFFLINE: 'Pas de connexion. Vérifie ton réseau puis réessaie.',

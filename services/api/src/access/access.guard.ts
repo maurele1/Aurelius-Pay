@@ -9,6 +9,8 @@ import {
   type AccessKind,
   type Principal,
   type RequestWithPrincipal,
+  type SessionAudience,
+  type SessionPrincipal,
 } from './access.decorators.js';
 import { ACCESS_POLICY } from './access.policy.js';
 
@@ -48,13 +50,10 @@ export class AccessGuard implements CanActivate {
     const allowed =
       (principal.kind === 'registration' && kinds.includes('registration')) ||
       (principal.kind === 'recovery' && kinds.includes('recovery')) ||
-      (principal.kind === 'session' &&
-        (kinds.includes('session') ||
-          (kinds.includes('recent-session') &&
-            Date.now() - principal.authenticatedAt.getTime() <=
-              ACCESS_POLICY.recentAuthSeconds * 1000)));
+      (principal.kind === 'device-link' && kinds.includes('device-link')) ||
+      (principal.kind === 'session' && sessionAllowed(principal, kinds));
     if (!allowed) {
-      if (principal.kind === 'session' && kinds.includes('recent-session')) {
+      if (principal.kind === 'session' && kinds.includes(recentKind(principal.audience))) {
         throw new ApiError(
           'ADDITIONAL_VERIFICATION_REQUIRED',
           'Sign in again with your passkey to continue',
@@ -75,8 +74,10 @@ export class AccessGuard implements CanActivate {
         credential_id: string;
         authenticated_at: Date;
         via_recovery: boolean;
+        audience: SessionAudience;
       }>(
-        `SELECT s.id, s.user_id, s.family_id, s.credential_id, s.authenticated_at, s.via_recovery
+        `SELECT s.id, s.user_id, s.family_id, s.credential_id, s.authenticated_at, s.via_recovery,
+                s.audience
            FROM app.sessions s
            JOIN app.users u ON u.id = s.user_id
            JOIN app.device_credentials d ON d.id = s.credential_id
@@ -95,6 +96,7 @@ export class AccessGuard implements CanActivate {
             credentialId: r.credential_id,
             authenticatedAt: r.authenticated_at,
             viaRecovery: r.via_recovery,
+            audience: r.audience,
           }
         : undefined;
     }
@@ -115,6 +117,30 @@ export class AccessGuard implements CanActivate {
       const r = rows[0];
       return r ? { kind: 'recovery', userId: r.user_id, recoveryCaseId: r.id } : undefined;
     }
+    if (kind === 'lnk') {
+      const { rows } = await this.pool.query<{ id: string; user_id: string }>(
+        `SELECT l.id, l.user_id FROM app.device_links l JOIN app.users u ON u.id = l.user_id
+          WHERE l.token_hash = $1 AND l.token_expires_at > now() AND l.completed_at IS NULL
+            AND l.cancelled_at IS NULL AND u.status = 'ACTIVE'`,
+        [hash],
+      );
+      const r = rows[0];
+      return r ? { kind: 'device-link', userId: r.user_id, deviceLinkId: r.id } : undefined;
+    }
     return undefined; // refresh tokens are only accepted by POST /auth/refresh, in its body
   }
+}
+
+function recentKind(audience: SessionAudience): AccessKind {
+  return audience === 'BUSINESS' ? 'recent-business-session' : 'recent-session';
+}
+
+/** The route must name this session's audience; "recent" also needs a recent passkey check. */
+function sessionAllowed(p: SessionPrincipal, kinds: AccessKind[]): boolean {
+  const plain: AccessKind = p.audience === 'BUSINESS' ? 'business-session' : 'session';
+  if (kinds.includes(plain)) return true;
+  return (
+    kinds.includes(recentKind(p.audience)) &&
+    Date.now() - p.authenticatedAt.getTime() <= ACCESS_POLICY.recentAuthSeconds * 1000
+  );
 }

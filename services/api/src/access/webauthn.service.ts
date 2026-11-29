@@ -19,7 +19,7 @@ import { ACCESS_POLICY } from './access.policy.js';
 import { BackupCodesService } from './backup-codes.service.js';
 import { type SessionTokens, SessionService } from './session.service.js';
 
-type Grant = 'REGISTRATION' | 'SESSION' | 'RECOVERY';
+type Grant = 'REGISTRATION' | 'SESSION' | 'RECOVERY' | 'DEVICE_LINK';
 
 interface ChallengeRow {
   id: string;
@@ -105,6 +105,9 @@ export class WebAuthnService {
         requireUserVerification: true,
       }).catch(() => ({ verified: false as const }));
       if (!verification.verified) throw invalidPasskey();
+      // A device link creates the Business portal's passkey: it must come from the portal.
+      const businessOrigin = this.isBusinessOrigin(verification.registrationInfo.origin);
+      if (grant === 'DEVICE_LINK' && !businessOrigin) throw invalidPasskey();
 
       const cred = verification.registrationInfo.credential;
       const { rows } = await db
@@ -150,6 +153,19 @@ export class WebAuthnService {
           authenticatedAt: new Date(),
           viaRecovery: true,
         });
+      } else if (grant === 'DEVICE_LINK') {
+        const link = await db.query(
+          `UPDATE app.device_links SET completed_at = now(), credential_id = $2
+            WHERE id = $1 AND completed_at IS NULL AND cancelled_at IS NULL AND token_expires_at > now()`,
+          [grantRef, credentialRowId],
+        );
+        if (link.rowCount !== 1) throw invalidPasskey();
+        session = await this.sessions.create(db, {
+          userId,
+          credentialId: credentialRowId,
+          authenticatedAt: new Date(),
+          audience: 'BUSINESS',
+        });
       } else if (grant === 'REGISTRATION') {
         session = await this.sessions.create(db, {
           userId,
@@ -161,7 +177,12 @@ export class WebAuthnService {
       await this.audit.record(
         {
           actorUserId: userId,
-          action: grant === 'RECOVERY' ? 'RECOVERY_COMPLETED' : 'PASSKEY_REGISTERED',
+          action:
+            grant === 'RECOVERY'
+              ? 'RECOVERY_COMPLETED'
+              : grant === 'DEVICE_LINK'
+                ? 'DEVICE_LINK_COMPLETED'
+                : 'PASSKEY_REGISTERED',
           objectType: 'device_credential',
           objectId: credentialRowId,
           correlationId,
@@ -225,10 +246,15 @@ export class WebAuthnService {
         'UPDATE app.device_credentials SET sign_count = $2, last_used_at = now() WHERE id = $1',
         [cred.id, verification.authenticationInfo.newCounter],
       );
+      // The verified origin decides the audience: the portal opens a BUSINESS session only.
+      const audience = this.isBusinessOrigin(verification.authenticationInfo.origin)
+        ? 'BUSINESS'
+        : 'CUSTOMER';
       const session = await this.sessions.create(db, {
         userId: cred.user_id,
         credentialId: cred.id,
         authenticatedAt: new Date(),
+        audience,
       });
       await this.audit.record(
         {
@@ -237,11 +263,16 @@ export class WebAuthnService {
           objectType: 'session',
           objectId: session.session_id,
           correlationId,
+          details: { audience },
         },
         db,
       );
       return session;
     });
+  }
+
+  private isBusinessOrigin(origin: string): boolean {
+    return this.config.webauthn.businessOrigins.includes(origin);
   }
 
   private async storeChallenge(
@@ -293,6 +324,8 @@ function grantOf(principal: Principal): { userId: string; grant: Grant; grantRef
       };
     case 'recovery':
       return { userId: principal.userId, grant: 'RECOVERY', grantRef: principal.recoveryCaseId };
+    case 'device-link':
+      return { userId: principal.userId, grant: 'DEVICE_LINK', grantRef: principal.deviceLinkId };
     case 'session':
       return { userId: principal.userId, grant: 'SESSION', grantRef: principal.sessionId };
     default:

@@ -50,6 +50,9 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | At most 50 favorites per customer (product choice, not a regulatory value) | `payments.policy.ts` | Product | 2026-11-29 |
 | Business day and limit periods in `Africa/Douala` | `payments.policy.ts` | Finance | 2026-11-29 |
 | Customer app passkey: SIMULATED in-app passkey (origin `aurelius-sim://customer-mobile`) until associated domains exist; refused by the app and the API in production | `apps/customer-mobile/src/auth/simulated-passkey.ts`, `services/api/src/config.ts` | DEC-06 | 2026-11-29 |
+| Business verification (KYB): SIMULATED connector approving complete submissions (refuses production) | `services/api/src/organizations/kyb.connector.ts` | DEC-07 | 2026-11-29 |
+| Device-link code for the Business portal: 10 base32 characters, valid 5 min, then a 5-min registration token | `services/api/src/access/access.policy.ts` | DEC-06, security team | 2026-11-29 |
+| Business roles OWNER / MANAGER / CASHIER and their permissions (product choice, ADR-0005) | `services/api/src/organizations/roles.ts` | Product | 2026-11-29 |
 | Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
@@ -72,3 +75,5 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0001 — Ledger design and concurrency control](ADR-0001-ledger.md)
 - [ADR-0002 — Identity, passkeys, PIN and recovery](ADR-0002-identity-access.md)
 - [ADR-0003 — Quotes, pricing rules, payment authorization](ADR-0003-payments.md)
+- [ADR-0004 — Phase 3 review fixes and the API of the customer app](ADR-0004-customer-app-api.md)
+- [ADR-0005 — Businesses, roles and the Business portal](ADR-0005-businesses.md)

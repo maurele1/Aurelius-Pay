@@ -45,9 +45,9 @@ export function Body({ children, muted }: { children: ReactNode; muted?: boolean
   return <Text style={[styles.body, muted ? styles.muted : null]}>{children}</Text>;
 }
 
-export function Heading({ children }: { children: ReactNode }) {
+export function Heading({ children, testID }: { children: ReactNode; testID?: string }) {
   return (
-    <Text style={styles.heading} accessibilityRole="header">
+    <Text style={styles.heading} accessibilityRole="header" testID={testID}>
       {children}
     </Text>
   );

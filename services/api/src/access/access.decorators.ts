@@ -6,10 +6,24 @@ import type { Request } from 'express';
  * - public: anyone
  * - registration: holder of a signup token (only to register the first passkey)
  * - recovery: holder of an approved recovery case token (only to register a replacement passkey)
- * - session: a signed-in user
- * - recent-session: a signed-in user whose passkey check is recent (sensitive actions)
+ * - device-link: holder of a redeemed device-link token (only to register the portal's passkey)
+ * - session: a user signed in to the customer app
+ * - recent-session: same, with a recent passkey check (sensitive actions)
+ * - business-session: a user signed in to the Business portal
+ * - recent-business-session: same, with a recent passkey check
+ * A customer session never opens a Business route, and a Business session never opens a customer one.
  */
-export type AccessKind = 'public' | 'registration' | 'recovery' | 'session' | 'recent-session';
+export type AccessKind =
+  | 'public'
+  | 'registration'
+  | 'recovery'
+  | 'device-link'
+  | 'session'
+  | 'recent-session'
+  | 'business-session'
+  | 'recent-business-session';
+
+export type SessionAudience = 'CUSTOMER' | 'BUSINESS';
 
 export const ACCESS_KEY = 'aurelius:access';
 export const Access = (...kinds: AccessKind[]) => SetMetadata(ACCESS_KEY, kinds);
@@ -23,8 +37,10 @@ export type Principal =
       credentialId: string;
       authenticatedAt: Date;
       viaRecovery: boolean;
+      audience: SessionAudience;
     }
   | { kind: 'registration'; userId: string; registrationId: string }
+  | { kind: 'device-link'; userId: string; deviceLinkId: string }
   | { kind: 'recovery'; userId: string; recoveryCaseId: string }
   | { kind: 'public' };
 

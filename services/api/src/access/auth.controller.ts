@@ -35,16 +35,19 @@ export class AuthController {
     @Inject(PG_POOL) private readonly pool: pg.Pool,
   ) {}
 
-  /** First passkey (signup token), replacement passkey (recovery token), or extra one (recent session). */
+  /**
+   * First passkey (signup token), replacement passkey (recovery token), the Business portal's own
+   * passkey (device-link token), or an extra one (recent session).
+   */
   @Post('passkeys/registration-options')
-  @Access('registration', 'recovery', 'recent-session')
+  @Access('registration', 'recovery', 'device-link', 'recent-session', 'recent-business-session')
   @HttpCode(200)
   registrationOptions(@CurrentPrincipal() principal: Principal) {
     return this.webauthn.registrationOptions(principal);
   }
 
   @Post('passkeys/register')
-  @Access('registration', 'recovery', 'recent-session')
+  @Access('registration', 'recovery', 'device-link', 'recent-session', 'recent-business-session')
   @HttpCode(201)
   register(
     @Body() body: unknown,
@@ -92,7 +95,7 @@ export class AuthController {
   }
 
   @Post('logout')
-  @Access('session')
+  @Access('session', 'business-session')
   @HttpCode(204)
   async logout(
     @CurrentPrincipal() principal: Principal,

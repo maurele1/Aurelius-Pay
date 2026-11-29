@@ -17,7 +17,10 @@ export interface AppConfig {
   readonly webauthn: {
     readonly rpId: string;
     readonly rpName: string;
+    /** Every accepted origin: the customer app's and the Business portal's. */
     readonly origins: readonly string[];
+    /** Origins of the Business portal (apps/business-web): a login there opens a BUSINESS session. */
+    readonly businessOrigins: readonly string[];
   };
 }
 
@@ -66,10 +69,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!rpId || !rawOrigins) {
     throw new Error(`WEBAUTHN_RP_ID and WEBAUTHN_ORIGINS are required when APP_ENV=${appEnv}`);
   }
-  const origins = rawOrigins
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
+  const split = (raw: string) =>
+    raw
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
+  const businessOrigins = split(
+    env['WEBAUTHN_BUSINESS_ORIGINS'] ?? (isLocal ? 'http://localhost:3001' : ''),
+  );
+  const origins = [...new Set([...split(rawOrigins), ...businessOrigins])];
+  if (businessOrigins.some((o) => o.startsWith(SIMULATED_PASSKEY_SCHEME))) {
+    throw new Error('The Business portal uses real WebAuthn: no simulated origin there');
+  }
   // The customer app's SIMULATED passkey (development only) signs with this origin scheme.
   if (appEnv === 'production' && origins.some((o) => o.startsWith(SIMULATED_PASSKEY_SCHEME))) {
     throw new Error('Simulated passkey origins are refused when APP_ENV=production');
@@ -82,7 +93,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseRole,
     pinPepper,
     pinPepperVersion,
-    webauthn: { rpId, rpName: env['WEBAUTHN_RP_NAME'] ?? 'AURELIUS PAY', origins },
+    webauthn: {
+      rpId,
+      rpName: env['WEBAUTHN_RP_NAME'] ?? 'AURELIUS PAY',
+      origins,
+      businessOrigins,
+    },
   };
 }
 
