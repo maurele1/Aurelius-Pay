@@ -1,0 +1,36 @@
+import Constants from 'expo-constants';
+import { getRandomBytes } from 'expo-crypto';
+import * as SecureStore from 'expo-secure-store';
+import { Api } from './api/client';
+import { SessionStore } from './api/session-store';
+import { NativePasskey } from './auth/native-passkey';
+import type { PasskeyProvider } from './auth/passkey';
+import { SimulatedPasskey } from './auth/simulated-passkey';
+import type { Services, Settings } from './services';
+
+const secure = {
+  get: (k: string) => SecureStore.getItemAsync(k),
+  set: (k: string, v: string) => SecureStore.setItemAsync(k, v),
+  remove: (k: string) => SecureStore.deleteItemAsync(k),
+};
+
+/** The real services of the app; tests build fakes instead (src/test). */
+export function createServices(): Services {
+  const extra = (Constants.expoConfig?.extra ?? {}) as { appEnv?: string; apiUrl?: string };
+  const appEnv = extra.appEnv ?? 'development';
+  const random = (n: number) => getRandomBytes(n);
+  const passkey: PasskeyProvider =
+    appEnv === 'production' ? new NativePasskey() : new SimulatedPasskey(appEnv, secure, random);
+  const settings: Settings = {
+    get: (k) => SecureStore.getItemAsync(`aurelius.setting.${k}`),
+    set: (k, v) => SecureStore.setItemAsync(`aurelius.setting.${k}`, v),
+  };
+  return {
+    api: new Api(extra.apiUrl ?? 'http://localhost:3000', new SessionStore(secure)),
+    passkey,
+    settings,
+    random,
+    appEnv,
+    termsVersion: '2026-11-draft',
+  };
+}
