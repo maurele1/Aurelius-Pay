@@ -93,6 +93,10 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Staff enrollment code valid 24 h, once; a two-person request expires after 7 days; at least two active access administrators always remain (Phase 8 plan) | `access.policy.ts`, `services/api/src/operations/operations.policy.ts` | Security team, operations | 2026-11-29 |
 | Staff roles SUPPORT / COMPLIANCE / FRAUD / FINANCE / AUDITOR / ACCESS_ADMIN; AUDITOR alone, ACCESS_ADMIN never with FINANCE or FRAUD (ADR-0013) | `services/api/src/operations/staff.ts`, `database/migrations/0012_operations.sql` | Product, security team | 2026-11-29 |
 | Staff charter version `staff-charter-draft` (no real internal charter yet) | `services/api/src/operations/staff.ts` | Legal, HR | 2026-11-29 |
+| Simulated KYC/KYB verifiers answer PENDING (sent to the queue) for a document or registration number ending in `REVIEW` (ADR-0014) | `services/api/src/identity/kyc.connector.ts`, `services/api/src/organizations/kyb.connector.ts` | DEC-05 (KYC/KYB partner) | 2026-11-29 |
+| Queue roles: risk review FRAUD; recovery SUPPORT then COMPLIANCE; KYC and KYB COMPLIANCE; disputes SUPPORT, credits approved by FINANCE; AUDITOR reads all (ADR-0014) | `services/api/src/operations/cases.service.ts`, `database/migrations/0013_ops_queues.sql` | Product, security team | 2026-11-29 |
+| Recovery by identity review: one-time case secret, recovery token collected once by the customer, never shown to staff (ADR-0014) | `services/api/src/access/recovery.service.ts` | Security team | 2026-11-29 |
+| Dispute credit from `LOSSES_AND_RETURNS`, at most the disputed amount (else the agent operation's principal), one credit per dispute (ADR-0014) | `database/migrations/0013_ops_queues.sql`, `cases.service.ts` | Finance | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
 | Terms version `2026-11-draft` (no real terms yet) | `accounts.policy.ts` | Legal | 2026-11-29 |
@@ -124,3 +128,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0011 — Employer funding and payroll](ADR-0011-payroll.md)
 - [ADR-0012 — Rotating tontines (DIRECT mode)](ADR-0012-tontines.md)
 - [ADR-0013 — Operations staff, access and the operations portal](ADR-0013-operations-access.md)
+- [ADR-0014 — Operations work queues](ADR-0014-ops-queues.md)
