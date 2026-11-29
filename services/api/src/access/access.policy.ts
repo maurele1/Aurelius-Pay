@@ -19,6 +19,9 @@ export const ACCESS_POLICY = {
   /** ch. 6: argon2id parameters, to be evaluated by the security team. */
   argon2: { memoryCost: 64 * 1024, timeCost: 3, parallelism: 1 },
   backupCodeCount: 10,
+  /** DEC-06: a device-link code (Business portal) is valid this long, then its token this long. */
+  deviceLinkCodeTtlSeconds: 5 * 60,
+  deviceLinkTokenTtlSeconds: 5 * 60,
   /** Failed recovery attempts per account number per hour before RATE_LIMITED. */
   recoveryAttemptsPerHour: 10,
 } as const;

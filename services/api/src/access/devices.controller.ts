@@ -15,13 +15,13 @@ export class DevicesController {
   constructor(private readonly devices: DevicesService) {}
 
   @Get()
-  @Access('session')
+  @Access('session', 'business-session')
   list(@CurrentPrincipal() principal: Principal) {
     return this.devices.list(requireSession(principal));
   }
 
   @Delete(':id')
-  @Access('session')
+  @Access('session', 'business-session')
   @HttpCode(204)
   async revoke(
     @Param('id') id: string,

@@ -4,6 +4,8 @@ import { AccountsModule } from '../accounts/accounts.module.js';
 import { AccessGuard } from './access.guard.js';
 import { AuthController } from './auth.controller.js';
 import { BackupCodesService } from './backup-codes.service.js';
+import { DeviceLinksController } from './device-links.controller.js';
+import { DeviceLinksService } from './device-links.service.js';
 import { DevicesController } from './devices.controller.js';
 import { DevicesService } from './devices.service.js';
 import { PinService } from './pin.service.js';
@@ -15,7 +17,13 @@ import { WebAuthnService } from './webauthn.service.js';
 
 @Module({
   imports: [AccountsModule],
-  controllers: [AuthController, DevicesController, SecurityController, RecoveryController],
+  controllers: [
+    AuthController,
+    DeviceLinksController,
+    DevicesController,
+    SecurityController,
+    RecoveryController,
+  ],
   providers: [
     { provide: APP_GUARD, useClass: AccessGuard },
     SessionService,
@@ -24,6 +32,7 @@ import { WebAuthnService } from './webauthn.service.js';
     BackupCodesService,
     RecoveryService,
     DevicesService,
+    DeviceLinksService,
   ],
   exports: [PinService, SessionService],
 })

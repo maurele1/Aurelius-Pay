@@ -6,6 +6,7 @@ import { AuditService, type Queryable } from '../common/audit.service.js';
 import { inTransaction } from '../common/db.js';
 import { hashToken, newToken, tokenKind } from '../common/tokens.js';
 import { PG_POOL } from '../tokens.js';
+import type { SessionAudience } from './access.decorators.js';
 import { ACCESS_POLICY } from './access.policy.js';
 
 export interface SessionTokens {
@@ -35,6 +36,7 @@ export class SessionService {
       authenticatedAt: Date;
       viaRecovery?: boolean;
       familyId?: string;
+      audience?: SessionAudience;
     },
   ): Promise<SessionTokens> {
     const access = newToken('acc');
@@ -44,8 +46,8 @@ export class SessionService {
     const refreshExpires = new Date(now + ACCESS_POLICY.refreshTokenTtlSeconds * 1000);
     const { rows } = await db.query<{ id: string }>(
       `INSERT INTO app.sessions (user_id, credential_id, family_id, access_hash, access_expires_at,
-                                 refresh_hash, refresh_expires_at, authenticated_at, via_recovery)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+                                 refresh_hash, refresh_expires_at, authenticated_at, via_recovery, audience)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
       [
         input.userId,
         input.credentialId,
@@ -56,6 +58,7 @@ export class SessionService {
         refreshExpires,
         input.authenticatedAt,
         input.viaRecovery ?? false,
+        input.audience ?? 'CUSTOMER',
       ],
     );
     return {
@@ -79,6 +82,7 @@ export class SessionService {
         family_id: string;
         authenticated_at: Date;
         via_recovery: boolean;
+        audience: SessionAudience;
         rotated_at: Date | null;
         revoked_at: Date | null;
         refresh_expires_at: Date;
@@ -115,6 +119,7 @@ export class SessionService {
         authenticatedAt: s.authenticated_at,
         viaRecovery: s.via_recovery,
         familyId: s.family_id,
+        audience: s.audience,
       });
     });
     if (!result || result === 'reuse') {
