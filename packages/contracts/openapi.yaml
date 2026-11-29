@@ -1,0 +1,47 @@
+openapi: 3.1.0
+info:
+  title: AURELIUS PAY API
+  version: 0.0.0
+  description: >
+    Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api.
+    Amounts are integer strings in minor units with a currency code. Every response carries
+    an X-Correlation-Id header.
+paths:
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Liveness check
+      responses:
+        '200':
+          description: The API process is up.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+components:
+  headers:
+    CorrelationId:
+      description: Opaque id support can use to find this request. Never contains secrets.
+      schema:
+        type: string
+  schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, service, environment, time]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        service:
+          type: string
+          enum: [aurelius-pay-api]
+        environment:
+          type: string
+          enum: [development, test, staging, production]
+        time:
+          type: string
+          format: date-time

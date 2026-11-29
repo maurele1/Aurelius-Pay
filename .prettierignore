@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+dist
+coverage
+docs/spec
+
+# Kit documents kept exactly as written
+CLAUDE.md
+docs/BUILD_PLAN.md
+docs/decisions/README.md
