@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "migrate": "nest build && node dist/database/migrate-cli.js",
-    "seed:placeholder": "nest build && node dist/database/seed-cli.js"
+    "seed:placeholder": "nest build && node dist/database/seed-cli.js",
+    "ops:bootstrap": "nest build && node dist/operations/bootstrap-cli.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",

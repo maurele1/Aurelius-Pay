@@ -183,7 +183,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Business portal: exchanges the code (any case, dash optional) for a short token whose only use is passkey registration. Single use; an expired, used or unknown code gives the same 401. */
+        /** Business portal: exchanges the code (any case, dash optional) for a short token whose only use is passkey registration. Single use; an expired, used or unknown code gives the same 401. The operations portal redeems a staff enrollment code (audience OPERATIONS) the same way. */
         post: operations["redeemDeviceLink"];
         delete?: never;
         options?: never;
@@ -1775,6 +1775,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ops/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operations portal (ADR-0013): the signed-in staff member and their roles. Only an OPERATIONS session, opened from the portal's own passkey by an active staff member, opens /v1/ops routes. */
+        get: operations["opsMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff members and their active roles (ACCESS_ADMIN or AUDITOR). */
+        get: operations["listStaff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Two-person requests, newest first (ACCESS_ADMIN or AUDITOR). Stale ones expire after 7 days. */
+        get: operations["listOpsRequests"];
+        put?: never;
+        /** An ACCESS_ADMIN prepares a staff enrollment, a role grant or revocation, or a suspension; a second ACCESS_ADMIN must approve it. Needs a passkey check in the last 5 minutes. Refusals use details.reason: SELF_REQUEST (about oneself), ROLE_CONFLICT (AUDITOR holds no other role, ACCESS_ADMIN never FINANCE or FRAUD), ROLE_ALREADY_HELD, ROLE_NOT_HELD, STAFF_SUSPENDED, CUSTOMER_NOT_FOUND, CUSTOMER_ALREADY_LINKED. */
+        post: operations["createOpsRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getOpsRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/requests/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A second ACCESS_ADMIN, never the initiator nor the person concerned (403 SELF_APPROVAL), approves or rejects, after a passkey check in the last 5 minutes. The effect is applied with the approval; at least two active administrators always remain (409 LAST_ADMINS). An approved enrollment returns its one-time code (24 h) in this answer only. 409 REQUEST_DECIDED or REQUEST_EXPIRED when it is no longer pending. */
+        post: operations["decideOpsRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The initiator withdraws a pending request (409 REQUEST_DECIDED otherwise). */
+        post: operations["cancelOpsRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2870,6 +2972,60 @@ export interface components {
             can_answer: boolean;
             /** Format: date-time */
             decided_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @enum {string} */
+        StaffRole: "SUPPORT" | "COMPLIANCE" | "FRAUD" | "FINANCE" | "AUDITOR" | "ACCESS_ADMIN";
+        StaffMe: {
+            /** Format: uuid */
+            staff_user_id: string;
+            display_name: string;
+            roles: components["schemas"]["StaffRole"][];
+            simulation: boolean;
+        };
+        StaffMember: {
+            /** Format: uuid */
+            staff_user_id: string;
+            display_name: string;
+            /** @enum {string} */
+            status: "PENDING_PASSKEY" | "ACTIVE" | "SUSPENDED";
+            roles: components["schemas"]["StaffRole"][];
+            is_me: boolean;
+            linked_customer: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            activated_at: string | null;
+        };
+        StaffRef: {
+            /** Format: uuid */
+            staff_user_id: string;
+            display_name: string;
+            is_me: boolean;
+        };
+        OpsRequest: {
+            /** Format: uuid */
+            request_id: string;
+            /** @enum {string} */
+            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND";
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED";
+            reason: string;
+            payload: {
+                [key: string]: unknown;
+            };
+            subject: components["schemas"]["StaffRef"] | null;
+            initiated_by: components["schemas"]["StaffRef"];
+            decided_by: components["schemas"]["StaffRef"] | null;
+            /** Format: date-time */
+            decided_at: string | null;
+            decision_note: string | null;
+            approver_role: components["schemas"]["StaffRole"];
+            can_decide: boolean;
+            can_cancel: boolean;
+            /** Format: date-time */
+            expires_at: string;
             /** Format: date-time */
             created_at: string;
         };
@@ -6570,6 +6726,223 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    opsMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Staff member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMe"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Staff */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        staff: components["schemas"]["StaffMember"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listOpsRequests: {
+        parameters: {
+            query?: {
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["OpsRequest"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createOpsRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "STAFF_ENROLLMENT";
+                    reason: string;
+                    display_name: string;
+                    roles: components["schemas"]["StaffRole"][];
+                    /**
+                     * @default fr
+                     * @enum {string}
+                     */
+                    language?: "fr" | "en";
+                    /** @description The staff member's own customer account, if any, so that they can never act on it from the portal. */
+                    customer_account_number?: string;
+                } | {
+                    /** @enum {string} */
+                    kind: "ROLE_GRANT" | "ROLE_REVOKE";
+                    reason: string;
+                    /** Format: uuid */
+                    staff_user_id: string;
+                    role: components["schemas"]["StaffRole"];
+                } | {
+                    /** @enum {string} */
+                    kind: "STAFF_SUSPEND";
+                    reason: string;
+                    /** Format: uuid */
+                    staff_user_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Pending request */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getOpsRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    decideOpsRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "APPROVE" | "REJECT";
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Decided request */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsRequest"] & {
+                        enrollment_code?: string;
+                        /** Format: date-time */
+                        enrollment_code_expires_at?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cancelOpsRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };

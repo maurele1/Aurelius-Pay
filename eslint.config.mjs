@@ -53,7 +53,7 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser, ...globals.jest } },
   },
   {
-    files: ['apps/business-web/**/*.{ts,tsx}'],
+    files: ['apps/business-web/**/*.{ts,tsx}', 'apps/operations-web/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },
   },
   {
@@ -66,6 +66,8 @@ export default tseslint.config(
       'packages/ui/src/**/*.tsx',
       'apps/business-web/app/**/*.tsx',
       'apps/business-web/src/ui/**/*.tsx',
+      'apps/operations-web/app/**/*.tsx',
+      'apps/operations-web/src/ui/**/*.tsx',
     ],
     plugins: { i18next },
     rules: { 'i18next/no-literal-string': ['error', { mode: 'jsx-text-only' }] },
@@ -79,6 +81,7 @@ export default tseslint.config(
       'apps/agent-mobile/**/*.test.{ts,tsx}',
       'apps/agent-mobile/jest.setup.tsx',
       'apps/business-web/src/test/**/*.{ts,tsx}',
+      'apps/operations-web/src/test/**/*.{ts,tsx}',
     ],
     rules: {
       '@typescript-eslint/unbound-method': 'off',

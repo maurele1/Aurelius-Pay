@@ -16,9 +16,15 @@ describe('loadConfig', () => {
       pinPepperVersion: 1,
       webauthn: {
         rpId: 'localhost',
-        origins: ['http://localhost:8081', 'http://localhost:3001', 'aurelius-sim://agent-mobile'],
+        origins: [
+          'http://localhost:8081',
+          'http://localhost:3001',
+          'aurelius-sim://agent-mobile',
+          'http://localhost:3002',
+        ],
         businessOrigins: ['http://localhost:3001'],
         agentOrigins: ['aurelius-sim://agent-mobile'],
+        operationsOrigins: ['http://localhost:3002'],
       },
       simulatedBankKey: null,
     });
@@ -119,6 +125,25 @@ describe('loadConfig', () => {
         APP_ENV: 'staging',
         WEBAUTHN_AGENT_ORIGINS: 'https://app.aurelius.example',
       }),
+    ).toThrow(/one app only/);
+  });
+
+  it('gives the operations portal its own real WebAuthn origins (ADR-0013)', () => {
+    const local = loadConfig({ ...base, APP_ENV: 'test' }).webauthn;
+    expect(local.operationsOrigins).toEqual(['http://localhost:3002']);
+    const env = {
+      ...base,
+      APP_ENV: 'staging',
+      DATABASE_URL: 'postgres://db/x',
+      WEBAUTHN_RP_ID: 'aurelius.example',
+      WEBAUTHN_ORIGINS: 'https://app.aurelius.example',
+    };
+    expect(loadConfig(env).webauthn.operationsOrigins).toEqual([]);
+    expect(() =>
+      loadConfig({ ...env, WEBAUTHN_OPERATIONS_ORIGINS: 'aurelius-sim://operations-web' }),
+    ).toThrow(/real WebAuthn/);
+    expect(() =>
+      loadConfig({ ...env, WEBAUTHN_OPERATIONS_ORIGINS: 'https://app.aurelius.example' }),
     ).toThrow(/one app only/);
   });
 

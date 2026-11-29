@@ -83,7 +83,9 @@ export class AccessGuard implements CanActivate {
            JOIN app.device_credentials d ON d.id = s.credential_id
           WHERE s.access_hash = $1 AND s.access_expires_at > now()
             AND s.revoked_at IS NULL AND s.rotated_at IS NULL
-            AND d.revoked_at IS NULL AND u.status = 'ACTIVE'`,
+            AND d.revoked_at IS NULL AND u.status = 'ACTIVE'
+            AND (u.kind = 'PERSON' OR EXISTS (
+                  SELECT 1 FROM app.staff_members m WHERE m.user_id = u.id AND m.status = 'ACTIVE'))`,
         [hash],
       );
       const r = rows[0];
@@ -135,11 +137,13 @@ const PLAIN: Record<SessionAudience, AccessKind> = {
   CUSTOMER: 'session',
   BUSINESS: 'business-session',
   AGENT: 'agent-session',
+  OPERATIONS: 'operations-session',
 };
 const RECENT: Record<SessionAudience, AccessKind> = {
   CUSTOMER: 'recent-session',
   BUSINESS: 'recent-business-session',
   AGENT: 'recent-agent-session',
+  OPERATIONS: 'recent-operations-session',
 };
 
 function recentKind(audience: SessionAudience): AccessKind {

@@ -24,6 +24,14 @@ export const ACCESS_POLICY = {
   deviceLinkTokenTtlSeconds: 5 * 60,
   /** Failed recovery attempts per account number per hour before RATE_LIMITED. */
   recoveryAttemptsPerHour: 10,
+  /**
+   * Operations portal (Phase 8 plan, decision 5): a staff session ends after 15 minutes without
+   * activity (its refresh token lives that long) and 8 hours after the passkey login at most.
+   */
+  operationsIdleSeconds: 15 * 60,
+  operationsMaxSessionSeconds: 8 * 3600,
+  /** A staff member's enrollment code (handed over by the approver) is valid this long. */
+  operationsEnrollmentCodeTtlSeconds: 24 * 3600,
 } as const;
 
 /** Seconds of lock after `failures` consecutive failures, or 'BLOCKED', or 0. */

@@ -43,7 +43,12 @@ export class SessionService {
     const refresh = newToken('ref');
     const now = Date.now();
     const accessExpires = new Date(now + ACCESS_POLICY.accessTokenTtlSeconds * 1000);
-    const refreshExpires = new Date(now + ACCESS_POLICY.refreshTokenTtlSeconds * 1000);
+    // Operations sessions are short: their refresh token is the idle limit (ADR-0013).
+    const refreshTtl =
+      input.audience === 'OPERATIONS'
+        ? ACCESS_POLICY.operationsIdleSeconds
+        : ACCESS_POLICY.refreshTokenTtlSeconds;
+    const refreshExpires = new Date(now + refreshTtl * 1000);
     const { rows } = await db.query<{ id: string }>(
       `INSERT INTO app.sessions (user_id, credential_id, family_id, access_hash, access_expires_at,
                                  refresh_hash, refresh_expires_at, authenticated_at, via_recovery, audience)
@@ -88,7 +93,9 @@ export class SessionService {
         refresh_expires_at: Date;
         usable: boolean;
       }>(
-        `SELECT s.*, (u.status = 'ACTIVE' AND d.revoked_at IS NULL) AS usable
+        `SELECT s.*, (u.status = 'ACTIVE' AND d.revoked_at IS NULL AND (u.kind = 'PERSON' OR EXISTS (
+                  SELECT 1 FROM app.staff_members m WHERE m.user_id = u.id AND m.status = 'ACTIVE')))
+                  AS usable
            FROM app.sessions s
            JOIN app.users u ON u.id = s.user_id
            JOIN app.device_credentials d ON d.id = s.credential_id
@@ -112,6 +119,13 @@ export class SessionService {
         return 'reuse' as const;
       }
       if (s.refresh_expires_at.getTime() <= Date.now() || !s.usable) return null;
+      // An operations session ends 8 hours after its passkey login, whatever the activity.
+      if (
+        s.audience === 'OPERATIONS' &&
+        Date.now() - s.authenticated_at.getTime() > ACCESS_POLICY.operationsMaxSessionSeconds * 1000
+      ) {
+        return null;
+      }
       await db.query('UPDATE app.sessions SET rotated_at = now() WHERE id = $1', [s.id]);
       return this.create(db, {
         userId: s.user_id,

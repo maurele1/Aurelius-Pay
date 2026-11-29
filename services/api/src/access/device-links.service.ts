@@ -26,7 +26,7 @@ export function normalizeLinkCode(input: string): string | undefined {
   return c;
 }
 
-function codeHash(normalized: string): string {
+export function linkCodeHash(normalized: string): string {
   return createHash('sha256').update(`device-link:${normalized}`, 'utf8').digest('hex');
 }
 
@@ -64,7 +64,7 @@ export class DeviceLinksService {
           principal.userId,
           principal.sessionId,
           audience,
-          codeHash(normalizeLinkCode(code)!),
+          linkCodeHash(normalizeLinkCode(code)!),
           ACCESS_POLICY.deviceLinkCodeTtlSeconds,
         ],
       );
@@ -103,7 +103,7 @@ export class DeviceLinksService {
         WHERE l.code_hash = $1 AND u.id = l.user_id AND u.status = 'ACTIVE'
           AND l.redeemed_at IS NULL AND l.cancelled_at IS NULL AND l.expires_at > now()
         RETURNING l.id, l.user_id, l.token_expires_at`,
-      [codeHash(normalized), token.hash, ACCESS_POLICY.deviceLinkTokenTtlSeconds],
+      [linkCodeHash(normalized), token.hash, ACCESS_POLICY.deviceLinkTokenTtlSeconds],
     );
     const link = rows[0];
     if (!link) throw invalid();

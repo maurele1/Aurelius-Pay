@@ -95,7 +95,7 @@ export class AuthController {
   }
 
   @Post('logout')
-  @Access('session', 'business-session')
+  @Access('session', 'business-session', 'agent-session', 'operations-session')
   @HttpCode(204)
   async logout(
     @CurrentPrincipal() principal: Principal,
