@@ -46,6 +46,16 @@ interface ProofRow {
   live: boolean;
 }
 
+interface PartyRow {
+  id: string;
+  user_id: string | null;
+  organization_id: string | null;
+  status: string;
+  country: string;
+  legal_entity: string;
+  ledger_account_id: string | null;
+}
+
 type Outcome = { status: 201 | 202; order: OrderView } | { error: ApiError };
 
 /**
@@ -302,15 +312,7 @@ export class AuthorizationService {
       }
     }
 
-    const accounts = await db.query<{
-      id: string;
-      user_id: string | null;
-      organization_id: string | null;
-      status: string;
-      country: string;
-      legal_entity: string;
-      ledger_account_id: string | null;
-    }>(
+    const accounts = await db.query<PartyRow>(
       `SELECT id, user_id, organization_id, status, country, legal_entity, ledger_account_id
          FROM app.payment_accounts WHERE id IN ($1, $2) ORDER BY id FOR SHARE`,
       [q.payer_account_id, q.payee_account_id],
@@ -406,31 +408,142 @@ export class AuthorizationService {
     }
 
     // ALLOW: limits, then the ledger posting, in this same transaction.
-    await this.consumeLimits(db, payer.id, q.currency, total);
+    await this.complete(db, order, q, payer, payee, invoice, actor, null);
+    return { status: 201, order: (await loadOrderView(db, order.id, session.userId))! };
+  }
+
+  /**
+   * A fraud analyst approved a held order (ADR-0014): in the caller's transaction, which already
+   * recorded the CAPTURE decision, the order goes on with the money held for it. The invoice, the
+   * contribution and the beneficiary are checked again and the limits are consumed now; if one of
+   * them refuses, the hold is released and the order fails with that reason.
+   */
+  async captureReview(
+    db: Queryable,
+    order: OrderRow,
+    actor: { actorUserId: string; correlationId: string | null },
+  ): Promise<{ status: 'COMPLETED' } | { status: 'FAILED'; reason: string }> {
+    const q = (
+      await db.query<QuoteRow>('SELECT * FROM app.payment_quotes WHERE id = $1', [order.quote_id])
+    ).rows[0]!;
+    const fail = async (reason: string) => {
+      await this.ledger.releaseHold(order.hold_id!, db);
+      await transition(db, order, 'FAILED', reason, { ...actor, reason });
+      await enqueueOutbox(db, {
+        topic: 'payment.review_failed',
+        aggregateType: 'payment_order',
+        aggregateId: order.id,
+        dedupeKey: `${order.id}:review_failed`,
+        payload: { order_id: order.id, user_id: order.user_id },
+      });
+      return { status: 'FAILED' as const, reason };
+    };
+    let invoice: InvoiceRow | undefined;
+    if (order.invoice_id) {
+      invoice = (
+        await db.query<InvoiceRow>('SELECT * FROM app.invoices WHERE id = $1 FOR UPDATE', [
+          order.invoice_id,
+        ])
+      ).rows[0]!;
+      try {
+        checkInvoiceAmount(invoice, BigInt(q.principal_minor), q.currency);
+      } catch (err) {
+        if (!(err instanceof ApiError)) throw err;
+        return fail('INVOICE_NOT_PAYABLE');
+      }
+    }
+    if (order.contribution_id && (await contributionRefusal(db, order, q))) {
+      return fail('CONTRIBUTION_NOT_PAYABLE');
+    }
+    const accounts = await db.query<PartyRow>(
+      `SELECT id, user_id, organization_id, status, country, legal_entity, ledger_account_id
+         FROM app.payment_accounts WHERE id IN ($1, $2) ORDER BY id FOR SHARE`,
+      [q.payer_account_id, q.payee_account_id],
+    );
+    const payer = accounts.rows.find((a) => a.id === q.payer_account_id)!;
+    const payee = accounts.rows.find((a) => a.id === q.payee_account_id)!;
+    if (payee.status !== 'ACTIVE' || !payee.ledger_account_id) {
+      return fail('BENEFICIARY_UNAVAILABLE');
+    }
+    await db.query('SAVEPOINT review_limits');
+    try {
+      await this.consumeLimits(db, payer.id, q.currency, BigInt(q.total_debit_minor));
+      await db.query('RELEASE SAVEPOINT review_limits');
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.code !== 'LIMIT_EXCEEDED') throw err;
+      await db.query('ROLLBACK TO SAVEPOINT review_limits');
+      return fail('LIMIT_EXCEEDED');
+    }
+    await this.complete(db, order, q, payer, payee, invoice, actor, order.hold_id, true);
+    return { status: 'COMPLETED' };
+  }
+
+  /** A fraud analyst refused a held order: the money held returns to the payer. */
+  async releaseReview(
+    db: Queryable,
+    order: OrderRow,
+    actor: { actorUserId: string; correlationId: string | null },
+  ): Promise<void> {
+    await this.ledger.releaseHold(order.hold_id!, db);
+    await transition(db, order, 'FAILED', 'RISK_REJECTED', { ...actor, reason: 'RISK_REJECTED' });
+    await enqueueOutbox(db, {
+      topic: 'payment.review_rejected',
+      aggregateType: 'payment_order',
+      aggregateId: order.id,
+      dedupeKey: `${order.id}:review_rejected`,
+      payload: { order_id: order.id, user_id: order.user_id },
+    });
+  }
+
+  /**
+   * Limits, the posting (or the capture of the review hold: the money held is the money paid,
+   * never a second debit), the invoice or contribution, and the notifications.
+   */
+  private async complete(
+    db: Queryable,
+    order: OrderRow,
+    q: QuoteRow,
+    payer: PartyRow,
+    payee: PartyRow,
+    invoice: InvoiceRow | undefined,
+    actor: { actorUserId: string | null; correlationId: string | null },
+    holdId: string | null,
+    limitsConsumed = false,
+  ): Promise<void> {
+    const total = BigInt(q.total_debit_minor);
+    const payeeLedger = payee.ledger_account_id!;
+    if (!limitsConsumed) await this.consumeLimits(db, payer.id, q.currency, total);
     await transition(db, order, 'AUTHORIZED', 'AUTHORIZED', {
       ...actor,
       set: { authorized_at: new Date() },
     });
     await transition(db, order, 'PROCESSING', 'POSTING_STARTED', actor);
+    const lines = await this.postingLines(
+      db,
+      q,
+      payer.legal_entity,
+      payer.ledger_account_id!,
+      payeeLedger,
+    );
+    const date = await businessDate(db);
     const posted = await this.ledgerCall(
       async () =>
-        this.ledger.post(
-          {
-            reference: `payment:${order.id}`,
-            legalEntity: payer.legal_entity,
-            currency: q.currency,
-            businessDate: await businessDate(db),
-            originOrderRef: order.id,
-            lines: await this.postingLines(
+        holdId
+          ? this.ledger.captureHold(
+              { holdId, reference: `payment:${order.id}`, businessDate: date, lines },
               db,
-              q,
-              payer.legal_entity,
-              payer.ledger_account_id!,
-              payeeLedger,
+            )
+          : this.ledger.post(
+              {
+                reference: `payment:${order.id}`,
+                legalEntity: payer.legal_entity,
+                currency: q.currency,
+                businessDate: date,
+                originOrderRef: order.id,
+                lines,
+              },
+              db,
             ),
-          },
-          db,
-        ),
       total,
     );
     await transition(db, order, 'COMPLETED', 'POSTED', {
@@ -469,7 +582,6 @@ export class AuthorizationService {
       { ...actor, action: 'PAYMENT_COMPLETED', objectType: 'payment_order', objectId: order.id },
       db,
     );
-    return { status: 201, order: (await loadOrderView(db, order.id, session.userId))! };
   }
 
   /**

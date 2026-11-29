@@ -5,6 +5,8 @@ export interface KycSubmission {
   country: string;
   documentType: string;
   birthDate: string;
+  /** Normalized (A-Z 0-9). Never stored in clear by the app. */
+  documentNumber: string;
 }
 
 export interface KycResult {
@@ -17,8 +19,12 @@ export abstract class KycConnector {
   abstract check(submission: KycSubmission): Promise<KycResult>;
 }
 
+/** SIMULATION only: a document or registration number ending in REVIEW goes to the queue. */
+export const SIMULATED_REVIEW_SUFFIX = 'REVIEW';
+
 /**
- * SIMULATION: no KYC provider exists yet (DEC-07). Approves every complete submission.
+ * SIMULATION: no KYC provider exists yet (DEC-07). Approves every complete submission, except a
+ * document number ending in REVIEW, left PENDING for the compliance queue (ADR-0014).
  * Refuses to start in production, and every result it returns carries simulation: true.
  */
 export class SimulatedKycConnector extends KycConnector {
@@ -33,6 +39,8 @@ export class SimulatedKycConnector extends KycConnector {
 
   check(submission: KycSubmission): Promise<KycResult> {
     const complete = Boolean(submission.documentType && submission.birthDate && submission.country);
-    return Promise.resolve({ status: complete ? 'VERIFIED' : 'REJECTED', simulation: true });
+    if (!complete) return Promise.resolve({ status: 'REJECTED', simulation: true });
+    const review = submission.documentNumber.endsWith(SIMULATED_REVIEW_SUFFIX);
+    return Promise.resolve({ status: review ? 'PENDING' : 'VERIFIED', simulation: true });
   }
 }
