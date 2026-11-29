@@ -18,7 +18,8 @@ export type AccountStatus =
 
 interface AccountRow {
   id: string;
-  user_id: string;
+  user_id: string | null;
+  organization_id: string | null;
   account_number: string | null;
   legal_entity: string;
   country: string;
@@ -68,7 +69,20 @@ export class AccountsService {
   }
 
   async balanceForUser(userId: string, accountId: string) {
-    const account = await this.findOwned(userId, accountId);
+    return this.balanceOf(await this.findOwned(userId, accountId));
+  }
+
+  /** Balance of an account whose access the caller already checked (e.g. an organization role). */
+  async balanceOfAccount(accountId: string) {
+    const { rows } = await this.pool.query<AccountRow>(
+      'SELECT * FROM app.payment_accounts WHERE id = $1',
+      [accountId],
+    );
+    if (!rows[0]) throw new ApiError('NOT_FOUND', 'Not found');
+    return this.balanceOf(rows[0]);
+  }
+
+  private async balanceOf(account: AccountRow) {
     if (!account.ledger_account_id) {
       throw new ApiError('IDENTITY_REQUIRED', 'The account is not active yet');
     }
@@ -131,6 +145,63 @@ export class AccountsService {
       db,
     );
     return true;
+  }
+
+  /**
+   * Opens the payment account of a verified organization (spec ch. 8): public number and a
+   * BUSINESS_LIABILITY wallet, in the caller's transaction. Returns the account id.
+   */
+  async openBusinessAccount(
+    db: Queryable,
+    input: {
+      organizationId: string;
+      country: string;
+      currency: string;
+      legalEntity: string;
+      actorUserId: string;
+    },
+    correlationId: string | null,
+  ): Promise<string> {
+    const { rows } = await db.query<{ id: string }>(
+      `INSERT INTO app.payment_accounts (organization_id, legal_entity, country, currency, status, kyc_status)
+       VALUES ($1, $2, $3, $4, 'VERIFICATION_PENDING', 'VERIFIED') RETURNING id`,
+      [input.organizationId, input.legalEntity, input.country, input.currency],
+    );
+    const accountId = rows[0]!.id;
+    const number = await this.assignNumber(db, accountId, input.country);
+    const ledgerAccountId = await this.ledger.openAccount(
+      {
+        legalEntity: input.legalEntity,
+        currency: input.currency,
+        family: 'BUSINESS_LIABILITY',
+        code: `WALLET:${accountId}`,
+        ownerRef: accountId,
+      },
+      db,
+    );
+    await db.query(
+      `UPDATE app.payment_accounts
+          SET status = 'ACTIVE', account_number = $2, ledger_account_id = $3, activated_at = now()
+        WHERE id = $1`,
+      [accountId, number, ledgerAccountId],
+    );
+    await db.query(
+      `INSERT INTO app.account_status_history (payment_account_id, from_status, to_status, reason, actor_user_id)
+       VALUES ($1, 'VERIFICATION_PENDING', 'ACTIVE', 'Activation after verified organization', $2)`,
+      [accountId, input.actorUserId],
+    );
+    await this.audit.record(
+      {
+        actorUserId: input.actorUserId,
+        action: 'ACCOUNT_ACTIVATED',
+        objectType: 'payment_account',
+        objectId: accountId,
+        correlationId,
+        details: { holder: 'ORGANIZATION' },
+      },
+      db,
+    );
+    return accountId;
   }
 
   /** Unique random number with retry on collision; recorded forever in app.account_numbers. */
