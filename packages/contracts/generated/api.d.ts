@@ -302,8 +302,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start recovery. With a valid backup code the case is APPROVED and returns a short-lived token that only allows registering a replacement passkey. Without one, the case needs a human review. */
+        /** Start recovery. With a valid backup code the case is APPROVED and returns a short-lived token that only allows registering a replacement passkey. Without one, the case needs a human review (support prepares, compliance approves, ADR-0014) and the answer carries a case secret, shown once, to collect the token afterwards. */
         post: operations["createRecoveryCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recovery-cases/{id}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** After two staff members approved an identity review: the recovery token, once, to the holder of the case secret. Before the approval, after the first collection or with a wrong secret, the same 404. */
+        post: operations["collectRecoveryToken"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1819,7 +1836,7 @@ export interface paths {
         /** Two-person requests, newest first (ACCESS_ADMIN or AUDITOR). Stale ones expire after 7 days. */
         get: operations["listOpsRequests"];
         put?: never;
-        /** An ACCESS_ADMIN prepares a staff enrollment, a role grant or revocation, or a suspension; a second ACCESS_ADMIN must approve it. Needs a passkey check in the last 5 minutes. Refusals use details.reason: SELF_REQUEST (about oneself), ROLE_CONFLICT (AUDITOR holds no other role, ACCESS_ADMIN never FINANCE or FRAUD), ROLE_ALREADY_HELD, ROLE_NOT_HELD, STAFF_SUSPENDED, CUSTOMER_NOT_FOUND, CUSTOMER_ALREADY_LINKED. */
+        /** An ACCESS_ADMIN prepares a staff enrollment, a role grant or revocation, or a suspension; a second ACCESS_ADMIN must approve it. Needs a passkey check in the last 5 minutes. Refusals use details.reason: SELF_REQUEST (about oneself), ROLE_CONFLICT (AUDITOR holds no other role, ACCESS_ADMIN never FINANCE or FRAUD), ROLE_ALREADY_HELD, ROLE_NOT_HELD, STAFF_SUSPENDED, CUSTOMER_NOT_FOUND, CUSTOMER_ALREADY_LINKED, and for a case REQUEST_PENDING, CASE_NOT_TAKEN, CASE_DECIDED, CREDIT_TOO_HIGH, ACCOUNT_UNAVAILABLE, OWN_ACCOUNT. Case requests are prepared by support (RECOVERY_APPROVAL, DISPUTE_CREDIT). */
         post: operations["createOpsRequest"];
         delete?: never;
         options?: never;
@@ -1871,6 +1888,74 @@ export interface paths {
         put?: never;
         /** The initiator withdraws a pending request (409 REQUEST_DECIDED otherwise). */
         post: operations["cancelOpsRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/queues/{type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What waits in a queue, oldest first, without the customer's name or number (a case must be opened to see them). risk-review: FRAUD; recovery: SUPPORT, COMPLIANCE; kyc and kyb: COMPLIANCE; dispute: SUPPORT, FINANCE; AUDITOR reads all. */
+        get: operations["opsQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open cases by case reference (DS-…) or AURELIUS account number only, never by a name (400 otherwise). Same rows as the queues the caller may read. Every search is audited. */
+        get: operations["opsSearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/cases/{type}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Opens a case: the customer's data for this case only, logged in the staff access log with the case and a purpose (CASE_REVIEW, or AUDIT for an auditor). Never on one's own customer account (403 OWN_ACCOUNT). */
+        get: operations["openOpsCase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/cases/{type}/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A one-person decision, after a passkey check in the last 5 minutes, with a note. risk-review CAPTURE (the order is paid with the money held, limits consumed now; outcome COMPLETED or FAILED:reason) or RELEASE (the money returns); kyc and kyb APPROVE or REJECT; recovery REJECT (approval is a two-person request); dispute TAKE, NOTE, then REJECT or CLOSE_NO_CREDIT (a credit is a two-person request). 409 CASE_DECIDED, CASE_TAKEN, CASE_NOT_TAKEN or REQUEST_PENDING. */
+        post: operations["decideOpsCase"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3008,7 +3093,7 @@ export interface components {
             /** Format: uuid */
             request_id: string;
             /** @enum {string} */
-            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND";
+            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND" | "RECOVERY_APPROVAL" | "DISPUTE_CREDIT";
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED";
             reason: string;
@@ -3016,6 +3101,12 @@ export interface components {
                 [key: string]: unknown;
             };
             subject: components["schemas"]["StaffRef"] | null;
+            case: {
+                /** @enum {string} */
+                case_type: "RECOVERY" | "DISPUTE";
+                /** Format: uuid */
+                case_id: string;
+            } | null;
             initiated_by: components["schemas"]["StaffRef"];
             decided_by: components["schemas"]["StaffRef"] | null;
             /** Format: date-time */
@@ -3028,6 +3119,49 @@ export interface components {
             expires_at: string;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @enum {string} */
+        CaseType: "RISK_REVIEW" | "RECOVERY" | "KYC" | "KYB" | "DISPUTE";
+        QueueItem: {
+            case_type: components["schemas"]["CaseType"];
+            /** Format: uuid */
+            case_id: string;
+            reference: string | null;
+            status: string;
+            /** @description Operation type, document type, country or dispute category. */
+            label: string | null;
+            currency: string | null;
+            amount_minor: string | null;
+            assigned_to: string | null;
+            /** Format: uuid */
+            pending_request_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        OpsCase: {
+            case_type: components["schemas"]["CaseType"];
+            /** Format: uuid */
+            case_id: string;
+            status: string;
+            open: boolean;
+            /** @description The data needed for this kind of case only: amounts and accounts of a held payment; names, birth date, document type and last 4 for an identity; the business's register data; a dispute's facts, operation and evidence. */
+            details: {
+                [key: string]: unknown;
+            };
+            decisions: {
+                decision: string;
+                note: string;
+                /** Format: date-time */
+                at: string;
+                by: components["schemas"]["StaffRef"];
+            }[];
+            /** Format: uuid */
+            pending_request_id: string | null;
+            allowed_decisions: string[];
+            /** @enum {string|null} */
+            can_request: "RECOVERY_APPROVAL" | "DISPUTE_CREDIT" | null;
+            max_credit_minor: string | null;
+            simulation: boolean;
         };
     };
     responses: {
@@ -3045,6 +3179,7 @@ export interface components {
         /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
         IdempotencyKey: string;
         Id: string;
+        CaseType: "risk-review" | "recovery" | "kyc" | "kyb" | "dispute";
         LocationId: string;
         Limit: number;
     };
@@ -3580,12 +3715,54 @@ export interface operations {
                         recovery_token_expires_at?: string;
                         /** @enum {string} */
                         next_step?: "REGISTER_PASSKEY";
+                        /** @description REVIEW_REQUIRED only. Keep it apart; never sent to staff. */
+                        case_secret?: string;
                     };
                 };
             };
             400: components["responses"]["Error"];
             403: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    collectRecoveryToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    case_secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recovery token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        recovery_case_id: string;
+                        /** @enum {string} */
+                        status: "APPROVED";
+                        recovery_token: string;
+                        /** Format: date-time */
+                        recovery_token_expires_at: string;
+                        /** @enum {string} */
+                        next_step: "REGISTER_PASSKEY";
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     addRecoveryEvidence: {
@@ -6838,6 +7015,19 @@ export interface operations {
                     reason: string;
                     /** Format: uuid */
                     staff_user_id: string;
+                } | {
+                    /** @enum {string} */
+                    kind: "RECOVERY_APPROVAL";
+                    reason: string;
+                    /** Format: uuid */
+                    recovery_case_id: string;
+                } | {
+                    /** @enum {string} */
+                    kind: "DISPUTE_CREDIT";
+                    reason: string;
+                    /** Format: uuid */
+                    dispute_id: string;
+                    amount_minor: string;
                 };
             };
         };
@@ -6943,6 +7133,125 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    opsQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: components["parameters"]["CaseType"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        case_type: components["schemas"]["CaseType"];
+                        items: components["schemas"]["QueueItem"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    opsSearch: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching open cases */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["QueueItem"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    openOpsCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: components["parameters"]["CaseType"];
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Case */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsCase"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    decideOpsCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: components["parameters"]["CaseType"];
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "CAPTURE" | "RELEASE" | "APPROVE" | "REJECT" | "TAKE" | "NOTE" | "CLOSE_NO_CREDIT";
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The case after the decision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsCase"] & {
+                        outcome?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
