@@ -43,6 +43,12 @@ export default function Pay() {
         variant="secondary"
         testID="pay-bills"
       />
+      <Button
+        label={t('groups.title')}
+        onPress={() => router.push('/groups')}
+        variant="secondary"
+        testID="pay-groups"
+      />
       <Heading>{t('pay.linkLabel')}</Heading>
       <Field
         label={t('pay.linkLabel')}

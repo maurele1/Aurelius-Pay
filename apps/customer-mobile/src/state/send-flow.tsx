@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useRef } from 'react';
-import type { Lookup, Order, PublicInvoice, Quote } from '../api/client';
+import type { ContributionQuote, Lookup, Order, PublicInvoice, Quote } from '../api/client';
 
 /**
  * What the send flow carries between screens (spec ch. 7). It holds server answers and the
@@ -12,6 +12,8 @@ export interface SendFlow {
   /** Set when paying a bill or a payment request: what is due, as the server said. */
   invoice?: PublicInvoice;
   amountMinor?: string;
+  /** Set when paying a tontine contribution: a new quote is asked from the group's calendar. */
+  contribution?: ContributionQuote['contribution'];
   quote?: Quote;
   order?: Order;
   keys: { quote?: string | undefined; order?: string | undefined };

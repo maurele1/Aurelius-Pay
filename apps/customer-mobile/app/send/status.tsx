@@ -36,7 +36,11 @@ export default function Status() {
   const router = useRouter();
   const flow = useSendFlow();
   const errorText = useErrorText();
-  const params = useLocalSearchParams<{ unknown?: string; refused?: string }>();
+  const params = useLocalSearchParams<{
+    unknown?: string;
+    refused?: string;
+    reason?: string;
+  }>();
   const [order, setOrder] = useState(flow.get().order);
   const [unknown, setUnknown] = useState(params.unknown === '1');
   const [message, setMessage] = useState<string | null>(null);
@@ -74,7 +78,13 @@ export default function Status() {
       ) : null}
       {view === 'PENDING' ? <Notice>{t('status.pendingBody')}</Notice> : null}
       {view === 'UNKNOWN' ? <Notice>{t('status.unknownBody')}</Notice> : null}
-      {params.refused ? <Notice tone="error">{t(errorKey(params.refused))}</Notice> : null}
+      {params.refused ? (
+        <Notice tone="error">
+          {params.reason && i18n.exists(`errors.reasons.${params.reason}`)
+            ? t(`errors.reasons.${params.reason}`)
+            : t(errorKey(params.refused))}
+        </Notice>
+      ) : null}
       {message ? <Notice tone="error">{message}</Notice> : null}
       {view === 'UNKNOWN' || view === 'PENDING' ? (
         <Button label={t('status.checkAgain')} onPress={() => void check()} testID="check-status" />
@@ -94,6 +104,19 @@ export default function Status() {
           onPress={() => void addFavorite()}
           disabled={favorite}
           variant="secondary"
+        />
+      ) : null}
+      {flow.get().contribution ? (
+        <Button
+          label={t('groups.backToCalendar')}
+          onPress={() =>
+            router.replace({
+              pathname: '/groups/[id]/schedule',
+              params: { id: flow.get().contribution!.group_id },
+            })
+          }
+          variant="secondary"
+          testID="back-to-calendar"
         />
       ) : null}
       <Button
