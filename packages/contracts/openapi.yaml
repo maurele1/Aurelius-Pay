@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.7.0
+  version: 0.8.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -218,7 +218,18 @@ paths:
       operationId: createDeviceLink
       summary: >
         Customer app, after a recent passkey check: a one-time code (5 min) that lets a computer create
-        its own passkey for the Business portal. A new code cancels the previous unused one.
+        its own passkey for the Business portal (audience BUSINESS, the default), or an agent's phone
+        its own passkey for the agent app (audience AGENT). The passkey must come from that app's
+        origin. A new code cancels the previous unused one.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                audience: { type: string, enum: [BUSINESS, AGENT], default: BUSINESS }
       responses:
         '201':
           description: Code to show once
@@ -230,7 +241,7 @@ paths:
                 properties:
                   device_link_id: { type: string, format: uuid }
                   code: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$' }
-                  audience: { type: string, enum: [BUSINESS] }
+                  audience: { type: string, enum: [BUSINESS, AGENT] }
                   expires_at: { type: string, format: date-time }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
@@ -1087,8 +1098,14 @@ paths:
                 services:
                   type: array
                   minItems: 1
-                  maxItems: 2
-                  items: { type: string, enum: [SALES, INVOICES] }
+                  maxItems: 3
+                  description: CASH (an agent point) needs an active agent licence (422 ACCOUNT_RESTRICTED).
+                  items: { type: string, enum: [SALES, INVOICES, CASH] }
+                opening_hours:
+                  type: string
+                  minLength: 3
+                  maxLength: 120
+                  description: Agent points only; shown to customers looking for an agent.
       responses:
         '201':
           description: Location
@@ -1485,6 +1502,423 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /v1/organizations/{id}/agent-profile:
+    post:
+      operationId: activateAgent
+      summary: >
+        Owner, Business portal, recent passkey check: asks for the agent licence (SIMULATED: no
+        regulated partner yet) and opens the agent's electronic float (an AGENT_LIABILITY account).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '201':
+          description: Agent profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentProfile' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: getAgentProfile
+      summary: The agent profile; the float is shown to owners and managers only.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Agent profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentProfile' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/agent-points:
+    get:
+      operationId: listAgentPoints
+      summary: Agent points serving now, by city (customer app, agent app or portal).
+      parameters:
+        - { name: city, in: query, schema: { type: string, minLength: 2, maxLength: 80 } }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 50 },
+          }
+      responses:
+        '200':
+          description: Agent points
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agent_points]
+                properties:
+                  agent_points: { type: array, items: { $ref: '#/components/schemas/AgentPoint' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/agent-points/{id}:
+    get:
+      operationId: getAgentPoint
+      summary: One agent point, including when it is not serving (SUSPENDED or CLOSED).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Agent point
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentPoint' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/agent-tills:
+    post:
+      operationId: openAgentTill
+      summary: >
+        Agent app: the operator opens its own till at a point it may serve, with its opening cash
+        count. One open till per operator (409). A point not serving gives 422 AGENT_UNAVAILABLE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agent_point_id, opening_count_minor]
+              properties:
+                agent_point_id: { type: string, format: uuid }
+                opening_count_minor: { type: string, pattern: '^(0|[1-9][0-9]{0,18})$' }
+      responses:
+        '201':
+          description: Till
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentTill' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/agent-tills/{id}:
+    get:
+      operationId: getAgentTill
+      summary: Its operator, or an owner or manager of the agent.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Till
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentTill' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/agent-tills/{id}/counts:
+    post:
+      operationId: countAgentTill
+      summary: >
+        The operator records the cash it counted; the server records what it expected and the
+        variance. CLOSING closes the till. A count is a declaration and posts nothing to the ledger.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, counted_minor]
+              properties:
+                kind: { type: string, enum: [INTERIM, CLOSING] }
+                counted_minor: { type: string, pattern: '^(0|[1-9][0-9]{0,18})$' }
+      responses:
+        '201':
+          description: Count
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TillCount' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/agent-till-counts/{id}/reviews:
+    post:
+      operationId: reviewTillCount
+      summary: >
+        An owner or manager other than the person who counted accepts a variance above the
+        threshold (403, details.reason SECOND_APPROVER_REQUIRED for the counter).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [note]
+              properties:
+                note: { type: string, minLength: 3, maxLength: 200 }
+      responses:
+        '201':
+          description: Reviewed count
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TillCount' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/liquidity-requests:
+    post:
+      operationId: createLiquidityRequest
+      summary: >
+        Owner or manager: asks for electronic float, bought by bank transfer quoting the returned
+        transfer reference. Nothing is credited before the bank confirms the settlement (TC-C06).
+        Above the threshold a second owner or manager approves first.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [organization_id, kind, amount_minor]
+              properties:
+                organization_id: { type: string, format: uuid }
+                agent_point_id: { type: string, format: uuid }
+                kind: { type: string, enum: [ELECTRONIC] }
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+      responses:
+        '201':
+          description: Liquidity request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LiquidityRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/liquidity-requests/{id}:
+    get:
+      operationId: getLiquidityRequest
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Liquidity request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LiquidityRequest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/liquidity-requests/{id}/approvals:
+    post:
+      operationId: approveLiquidityRequest
+      summary: A second owner or manager, never the requester (403 SECOND_APPROVER_REQUIRED).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '201':
+          description: Approved request, awaiting settlement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LiquidityRequest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/simulated-bank/settlements:
+    post:
+      operationId: simulatedBankSettlement
+      summary: >
+        SIMULATION only (refused in production, disabled without SIMULATED_BANK_KEY): the simulated
+        bank's notice that a transfer arrived, signed in X-Simulated-Bank-Signature ("v1=" + hex
+        HMAC-SHA256 of the canonical JSON). Every notice is kept; only an exact match of a request
+        awaiting settlement credits the float, once. A resent notice is answered as before.
+      security: []
+      parameters:
+        - { name: X-Simulated-Bank-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [settlement_reference, transfer_reference, currency, amount_minor]
+              properties:
+                settlement_reference: { type: string, pattern: '^[A-Za-z0-9_-]{3,64}$' }
+                transfer_reference: { type: string, pattern: '^LQ-[0-9A-Z]{10}$' }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+      responses:
+        '200':
+          description: What was done with the notice
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outcome, liquidity_request_id, replayed, simulation]
+                properties:
+                  outcome: { type: string, enum: [CREDITED, UNMATCHED, MISMATCH] }
+                  liquidity_request_id: { type: [string, 'null'], format: uuid }
+                  replayed: { type: boolean }
+                  simulation: { type: boolean, const: true }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/cash-deposit-quotes:
+    post:
+      operationId: createCashDepositQuote
+      summary: >
+        Agent app, at the operator's own open till: the customer's verified short name and masked
+        number, fees and taxes (FICTIONAL 0 for now), cash to receive and the agent commission. The
+        agent float must cover it (422 INSUFFICIENT_FUNDS, details.reason AGENT_FLOAT; TC-C01). No
+        customer PIN is ever asked for a deposit. Rate limited per operator.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [till_id, account_number, amount_minor]
+              properties:
+                till_id: { type: string, format: uuid }
+                account_number:
+                  { type: string, description: 'AP + country + 16 digits, spaces allowed' }
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+      responses:
+        '201':
+          description: Deposit quote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CashDepositQuote' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/cash-deposit-quotes/{id}/pin-verifications:
+    post:
+      operationId: verifyCashDepositPin
+      summary: >
+        The operator's own PIN (never the customer's), counted toward the lockout. Returns the
+        passkey challenge to sign with the agent app's passkey. 409 once the deposit was made.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pin]
+              properties:
+                pin: { type: string, pattern: '^\d{6}$', writeOnly: true }
+      responses:
+        '201':
+          description: Proofs for one deposit attempt
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    cash_deposit_quote_id,
+                    quote_hash,
+                    challenge_id,
+                    pin_verification_token,
+                    expires_at,
+                    options,
+                  ]
+                properties:
+                  cash_deposit_quote_id: { type: string, format: uuid }
+                  quote_hash: { type: string }
+                  challenge_id: { type: string, format: uuid }
+                  pin_verification_token: { type: string }
+                  expires_at: { type: string, format: date-time }
+                  options: { type: object, description: 'PublicKeyCredentialRequestOptions JSON' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/cash-operations:
+    post:
+      operationId: createCashOperation
+      summary: >
+        Agent app: a cash deposit, confirmed with the operator's single-use PIN proof and the agent
+        app's passkey, after the operator counted the cash. One ledger transaction debits the agent
+        float and credits the customer; the commission is posted on its own transaction. A quote
+        makes one deposit only; the same Idempotency-Key replays it after a network loss (TC-C08).
+        Withdrawals arrive with the next part of Phase 6.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                [
+                  kind,
+                  cash_deposit_quote_id,
+                  quote_hash,
+                  challenge_id,
+                  pin_verification_token,
+                  device_assertion,
+                  cash_counted,
+                ]
+              properties:
+                kind: { type: string, enum: [DEPOSIT] }
+                cash_deposit_quote_id: { type: string, format: uuid }
+                quote_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+                challenge_id: { type: string, format: uuid }
+                pin_verification_token: { type: string }
+                device_assertion:
+                  { type: object, description: 'WebAuthn AuthenticationResponseJSON' }
+                cash_counted: { type: boolean, const: true }
+      responses:
+        '201':
+          description: Completed deposit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CashOperation' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/cash-operations/{id}:
+    get:
+      operationId: getCashOperation
+      summary: >
+        The agent's view (its operator, or an owner or manager), or the customer's own receipt from
+        the customer app (without the operator, the till or the commission).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Cash operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CashOperation' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearer:
@@ -1494,7 +1928,8 @@ components:
         Opaque access token (session), signup token, recovery token or device-link token depending on
         the route. Sessions have an audience: a customer-app session (CUSTOMER) never opens a Business
         route and a Business-portal session (BUSINESS, opened from the portal's own passkey) never opens
-        a customer route; such a call is refused with 403 PERMISSION_DENIED.
+        a customer route; an agent-app session (AGENT, opened from the agent app's own passkey) opens
+        the agent routes only. Such a call is refused with 403 PERMISSION_DENIED.
   headers:
     CorrelationId:
       description: Opaque id support can use to find this request. Never contains secrets.
@@ -1904,7 +2339,11 @@ components:
       properties:
         activity_id: { type: string }
         direction: { type: string, enum: [IN, OUT] }
-        kind: { type: string, enum: [PAYMENT, REFUND] }
+        kind: { type: string, enum: [PAYMENT, REFUND, CASH_DEPOSIT] }
+        cash_operation_id:
+          type: string
+          format: uuid
+          description: CASH_DEPOSIT only; the customer's receipt is GET /v1/cash-operations/{id}.
         state: { $ref: '#/components/schemas/ActivityState' }
         status_reason: { type: [string, 'null'] }
         order_id: { type: [string, 'null'], format: uuid }
@@ -2021,7 +2460,7 @@ components:
         name: { type: string }
         address: { type: string }
         city: { type: string }
-        services: { type: array, items: { type: string, enum: [SALES, INVOICES] } }
+        services: { type: array, items: { type: string, enum: [SALES, INVOICES, CASH] } }
         status: { type: string, enum: [ACTIVE, CLOSED] }
         created_at: { type: string, format: date-time }
         closed_at: { type: [string, 'null'], format: date-time }
@@ -2361,3 +2800,272 @@ components:
         created_at: { type: string, format: date-time }
         completed_at: { type: [string, 'null'], format: date-time }
         simulation: { type: boolean }
+    AgentProfile:
+      type: object
+      required:
+        [
+          organization_id,
+          status,
+          licence_reference,
+          licence_simulation,
+          float,
+          activated_at,
+          my_role,
+        ]
+      properties:
+        organization_id: { type: string, format: uuid }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, REVOKED] }
+        licence_reference: { type: string }
+        licence_simulation:
+          {
+            type: boolean,
+            description: 'Granted by the SIMULATED connector (no regulated partner)',
+          }
+        float:
+          description: The electronic float; null for cashiers (operators).
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [currency, posted_minor, available_minor]
+              properties:
+                currency: { type: string }
+                posted_minor: { $ref: '#/components/schemas/Amount' }
+                available_minor: { $ref: '#/components/schemas/Amount' }
+        activated_at: { type: string, format: date-time }
+        my_role: { $ref: '#/components/schemas/OrgRole' }
+    AgentPoint:
+      type: object
+      required:
+        [
+          agent_point_id,
+          organization_id,
+          agent_name,
+          name,
+          address,
+          city,
+          opening_hours,
+          status,
+          services,
+          updated_at,
+          simulation,
+        ]
+      properties:
+        agent_point_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        agent_name: { type: string }
+        name: { type: string }
+        address: { type: string }
+        city: { type: string }
+        opening_hours: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, CLOSED] }
+        services: { type: array, items: { type: string, enum: [CASH_DEPOSIT] } }
+        updated_at: { type: string, format: date-time }
+        simulation: { type: boolean }
+    TillCount:
+      type: object
+      required:
+        [
+          count_id,
+          till_id,
+          kind,
+          counted_minor,
+          expected_minor,
+          variance_minor,
+          counted_by_me,
+          requires_review,
+          reviewed,
+          review_note,
+          created_at,
+        ]
+      properties:
+        count_id: { type: string, format: uuid }
+        till_id: { type: string, format: uuid }
+        kind: { type: string, enum: [OPENING, INTERIM, CLOSING] }
+        counted_minor: { $ref: '#/components/schemas/Amount' }
+        expected_minor: { $ref: '#/components/schemas/Amount' }
+        variance_minor:
+          allOf: [{ $ref: '#/components/schemas/Amount' }]
+          description: counted − expected (negative when cash is missing).
+        counted_by_me: { type: boolean }
+        requires_review: { type: boolean }
+        reviewed: { type: boolean }
+        review_note: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+    AgentTill:
+      type: object
+      required:
+        [
+          till_id,
+          organization_id,
+          agent_point_id,
+          currency,
+          status,
+          operated_by_me,
+          expected_cash_minor,
+          deposits,
+          counts,
+          opened_at,
+          closed_at,
+        ]
+      properties:
+        till_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        agent_point_id: { type: string, format: uuid }
+        currency: { type: string }
+        status: { type: string, enum: [OPEN, CLOSED] }
+        operated_by_me: { type: boolean }
+        expected_cash_minor:
+          allOf: [{ $ref: '#/components/schemas/Amount' }]
+          description: Cash the till should hold by the server's records; never a bank proof.
+        deposits:
+          type: object
+          required: [count, cash_in_minor]
+          properties:
+            count: { type: integer }
+            cash_in_minor: { $ref: '#/components/schemas/Amount' }
+        counts: { type: array, items: { $ref: '#/components/schemas/TillCount' } }
+        opened_at: { type: string, format: date-time }
+        closed_at: { type: [string, 'null'], format: date-time }
+    LiquidityRequest:
+      type: object
+      required:
+        [
+          liquidity_request_id,
+          organization_id,
+          agent_point_id,
+          kind,
+          currency,
+          amount_minor,
+          status,
+          requires_second_approver,
+          requested_by_me,
+          approved_by_me,
+          bank_transfer,
+          credited,
+          settled_at,
+          created_at,
+          simulation,
+        ]
+      properties:
+        liquidity_request_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        agent_point_id: { type: [string, 'null'], format: uuid }
+        kind: { type: string, enum: [ELECTRONIC] }
+        currency: { type: string }
+        amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+        status: { type: string, enum: [AWAITING_APPROVAL, AWAITING_SETTLEMENT, SETTLED, CANCELLED] }
+        requires_second_approver: { type: boolean }
+        requested_by_me: { type: boolean }
+        approved_by_me: { type: boolean }
+        bank_transfer:
+          type: object
+          required: [transfer_reference, beneficiary, simulation]
+          properties:
+            transfer_reference: { type: string, pattern: '^LQ-[0-9A-Z]{10}$' }
+            beneficiary: { type: string }
+            simulation: { type: boolean }
+        credited: { type: boolean, description: 'true only after a verified settlement (TC-C06)' }
+        settled_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        simulation: { type: boolean }
+    CashDepositQuote:
+      type: object
+      required:
+        [
+          cash_deposit_quote_id,
+          till_id,
+          agent_point_id,
+          recipient,
+          currency,
+          principal_minor,
+          fee_minor,
+          fee_rule_version,
+          taxes,
+          tax_total_minor,
+          cash_in_minor,
+          recipient_credit_minor,
+          commission_minor,
+          customer_pin_required,
+          quote_hash,
+          expires_at,
+          simulation,
+        ]
+      properties:
+        cash_deposit_quote_id: { type: string, format: uuid }
+        till_id: { type: string, format: uuid }
+        agent_point_id: { type: string, format: uuid }
+        recipient: { $ref: '#/components/schemas/Recipient' }
+        currency: { type: string }
+        principal_minor: { $ref: '#/components/schemas/PositiveAmount' }
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        fee_rule_version: { type: string }
+        taxes: { type: array, items: { $ref: '#/components/schemas/TaxLine' } }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+        cash_in_minor:
+          allOf: [{ $ref: '#/components/schemas/Amount' }]
+          description: Cash the operator receives (principal + fee + taxes).
+        recipient_credit_minor: { $ref: '#/components/schemas/Amount' }
+        commission_minor:
+          allOf: [{ $ref: '#/components/schemas/Amount' }]
+          description: Agent commission paid by the platform (FICTIONAL, DEC-08).
+        customer_pin_required: { type: boolean, const: false }
+        quote_hash: { type: string }
+        expires_at: { type: string, format: date-time }
+        simulation: { type: boolean }
+    CashOperation:
+      type: object
+      required:
+        [
+          cash_operation_id,
+          kind,
+          status,
+          receipt_number,
+          agent,
+          currency,
+          principal_minor,
+          fee_minor,
+          tax_total_minor,
+          cash_in_minor,
+          completed_at,
+          created_at,
+          simulation,
+        ]
+      properties:
+        cash_operation_id: { type: string, format: uuid }
+        kind: { type: string, enum: [DEPOSIT] }
+        status:
+          type: string
+          enum:
+            [
+              CREATED,
+              AUTHORIZED,
+              FUNDS_RESERVED,
+              ACCEPTED,
+              DELIVERY_IN_PROGRESS,
+              DELIVERY_DECLARED,
+              COMPLETED,
+              DISPUTED,
+              EXPIRED,
+              CANCELLED,
+              FAILED,
+            ]
+        receipt_number: { type: string, pattern: '^DP-[0-9A-Z]{10}$' }
+        agent:
+          type: object
+          required: [agent_point_id, agent_name, point_name]
+          properties:
+            agent_point_id: { type: string, format: uuid }
+            agent_name: { type: string }
+            point_name: { type: string }
+        currency: { type: string }
+        principal_minor: { $ref: '#/components/schemas/PositiveAmount' }
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+        cash_in_minor: { $ref: '#/components/schemas/Amount' }
+        completed_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        simulation: { type: boolean }
+        till_id: { type: string, format: uuid, description: 'Agent view only' }
+        recipient: { $ref: '#/components/schemas/Recipient' }
+        commission_minor: { $ref: '#/components/schemas/Amount' }
+        operated_by_me: { type: boolean, description: 'Agent view only' }
