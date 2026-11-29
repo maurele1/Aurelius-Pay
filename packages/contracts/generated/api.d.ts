@@ -1570,6 +1570,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's groups, as a member or an invited person. */
+        get: operations["listGroups"];
+        put?: never;
+        /** Creates a rotating tontine with fixed contributions (spec ch. 10), DIRECT mode only: each contribution goes to the round's beneficiary, no collective wallet (DEC-12). The creator is its first responsible and joins with one of their own active accounts. */
+        post: operations["createGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The group, its rules and its members' short names and statuses; never a balance or another operation of a member. An invited person sees only the responsibles. Not a member: 404. */
+        get: operations["getGroup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A responsible invites a person by their AURELIUS number before the cycle starts (409 CYCLE_STARTED after). At most 50 members and 2 responsibles (PLACEHOLDER values). An unknown, closed or other-currency account gives the same 422 BENEFICIARY_UNAVAILABLE. Rate limited per user. */
+        post: operations["inviteGroupMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The invited person joins with one of their own active accounts (they pay and receive on it). */
+        post: operations["joinGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The invited person declines the invitation. */
+        post: operations["declineGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}/rule-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A responsible proposes the next rule version; it supersedes a pending one. It becomes the active version only once every active member accepted it (the proposal counts as the proposer's acceptance). The first one starts the cycle: one round per member in the agreed order. During a cycle only contribution_minor and exit_terms may change (400 RULE_FIXED_DURING_CYCLE), for the rounds not yet open. */
+        post: operations["proposeGroupRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A member accepts exactly the pending rules shown (version_no and rules_hash; otherwise 409 QUOTE_CHANGED). Recorded once, never changed. */
+        post: operations["acceptGroupRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every round: dates, beneficiary, amount, what was collected and who paid (paid, due or late). Only the caller's own contributions carry an id. Active members only. */
+        get: operations["getGroupSchedules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/{id}/distribution-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The group's proposals to change the beneficiary of a round, newest first. */
+        get: operations["listDistributionProposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contribution-quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A quote for the caller's own contribution (anyone else's: 404, TC-D09), to the round's current beneficiary, for the group's amount, with fees and taxes (FICTIONAL). Then POST /payment-orders, the PIN and the passkey, like any payment. A contribution is paid once: 409 ALREADY_PAID, NOT_OPEN_YET; at authorization 409 RULES_CHANGED if the beneficiary or the amount changed since the quote. */
+        post: operations["createContributionQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/distribution-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A responsible proposes to swap the beneficiaries of two rounds nobody has paid into yet (409 ROUND_ALREADY_PAID). It applies once the two members concerned and a second responsible (every member when the group has one responsible) approved it (TC-D10). */
+        post: operations["proposeDistribution"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/distribution-proposals/{id}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A required member approves or rejects, once. One rejection ends the proposal; the last approval swaps the beneficiaries if both rounds are still unpaid. */
+        post: operations["answerDistributionProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1934,7 +2139,7 @@ export interface components {
             is_me: boolean;
         };
         /** @enum {string} */
-        OperationType: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT";
+        OperationType: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "GROUP_CONTRIBUTION";
         /**
          * @description The biller's own confirmation, separate from the money (settled once the order is COMPLETED). A silent biller stays PENDING; it never means the payment failed.
          * @enum {string}
@@ -2517,6 +2722,154 @@ export interface components {
                 /** Format: date-time */
                 created_at: string;
             }[];
+            /** Format: date-time */
+            created_at: string;
+        };
+        GroupRules: {
+            version_no: number;
+            /** @enum {string} */
+            status: "PROPOSED" | "ACTIVE" | "SUPERSEDED";
+            contribution_minor: components["schemas"]["PositiveAmount"];
+            /** @enum {string} */
+            frequency: "WEEKLY" | "MONTHLY";
+            /** Format: date */
+            start_date: string;
+            exit_terms: string;
+            payout_order: {
+                /** Format: uuid */
+                membership_id: string;
+                display_name: string | null;
+            }[];
+            rules_hash: string;
+            /** Format: date-time */
+            activated_at: string | null;
+            accepted_by_me?: boolean;
+            accepted_count?: number;
+            member_count?: number;
+        };
+        Group: {
+            /** Format: uuid */
+            group_id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "ROTATING_FIXED";
+            currency: string;
+            /**
+             * @description No collective wallet (DEC-12); each contribution goes to the round's beneficiary.
+             * @enum {string}
+             */
+            holding_mode: "DIRECT";
+            /** @enum {string} */
+            status: "FORMING" | "ACTIVE" | "COMPLETED";
+            /** Format: date-time */
+            started_at: string | null;
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            my_membership: {
+                /** Format: uuid */
+                membership_id: string;
+                /** @enum {string} */
+                role: "RESPONSIBLE" | "MEMBER";
+                /** @enum {string} */
+                status: "INVITED" | "ACTIVE" | "DECLINED";
+                is_responsible: boolean;
+            };
+            members: {
+                /** Format: uuid */
+                membership_id: string;
+                display_name: string;
+                /** @enum {string} */
+                role: "RESPONSIBLE" | "MEMBER";
+                /** @enum {string} */
+                status: "INVITED" | "ACTIVE";
+                is_me: boolean;
+                accepted_pending_rules: boolean | null;
+            }[];
+            active_rules: components["schemas"]["GroupRules"] | null;
+            pending_rules: components["schemas"]["GroupRules"] | null;
+        };
+        GroupSchedules: {
+            /** Format: uuid */
+            group_id: string;
+            currency: string;
+            rounds: {
+                /** Format: uuid */
+                schedule_id: string;
+                round_no: number;
+                /** Format: date */
+                opens_on: string;
+                /** Format: date */
+                due_on: string;
+                /** @enum {string} */
+                status: "OPEN" | "COMPLETED";
+                /** @description Payable from opens_on (Africa/Douala) */
+                open: boolean;
+                amount_minor: components["schemas"]["PositiveAmount"];
+                beneficiary: {
+                    /** Format: uuid */
+                    membership_id: string;
+                    display_name: string;
+                    is_me: boolean;
+                };
+                collected_minor: components["schemas"]["Amount"];
+                expected_minor: components["schemas"]["Amount"];
+                contributions: {
+                    /**
+                     * Format: uuid
+                     * @description Only on the caller's own contribution.
+                     */
+                    contribution_id: string | null;
+                    member: {
+                        display_name: string;
+                        is_me: boolean;
+                    };
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                    /** @enum {string} */
+                    status: "DUE" | "LATE" | "PAID";
+                    /** Format: date-time */
+                    paid_at: string | null;
+                    can_pay: boolean;
+                }[];
+            }[];
+        };
+        ContributionQuote: components["schemas"]["PaymentQuote"] & {
+            /** Format: uuid */
+            contribution_id: string;
+            contribution: {
+                /** Format: uuid */
+                contribution_id: string;
+                /** Format: uuid */
+                group_id: string;
+                group_name: string;
+                round_no: number;
+                /** Format: date */
+                due_on: string;
+                /** @enum {string} */
+                status: "DUE" | "LATE";
+            };
+        };
+        DistributionProposal: {
+            /** Format: uuid */
+            distribution_proposal_id: string;
+            /** Format: uuid */
+            group_id: string;
+            round_a: number;
+            round_b: number;
+            reason: string;
+            /** @enum {string} */
+            status: "PENDING" | "APPLIED" | "REJECTED";
+            proposed_by_me: boolean;
+            approvals: {
+                display_name: string;
+                is_me: boolean;
+                /** @enum {string|null} */
+                decision: "APPROVE" | "REJECT" | null;
+            }[];
+            can_answer: boolean;
+            /** Format: date-time */
+            decided_at: string | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -5807,6 +6160,418 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    listGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groups: components["schemas"]["Group"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    currency: string;
+                    /** Format: uuid */
+                    payment_account_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Group */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    inviteGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    account_number: string;
+                    /**
+                     * @default MEMBER
+                     * @enum {string}
+                     */
+                    role?: "MEMBER" | "RESPONSIBLE";
+                };
+            };
+        };
+        responses: {
+            /** @description Group with the invited person */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    joinGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    payment_account_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    declineGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        group_id: string;
+                        /** @enum {string} */
+                        status: "DECLINED";
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    proposeGroupRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    contribution_minor: components["schemas"]["PositiveAmount"];
+                    /** @enum {string} */
+                    frequency: "WEEKLY" | "MONTHLY";
+                    /** Format: date */
+                    start_date: string;
+                    exit_terms: string;
+                    /** @description Membership ids, every active member exactly once, round 1 first. */
+                    payout_order: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Group with the pending (or newly active) rules */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    acceptGroupRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version_no: number;
+                    rules_hash: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Group */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getGroupSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rounds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupSchedules"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listDistributionProposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Proposals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposals: components["schemas"]["DistributionProposal"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createContributionQuote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    contribution_id: string;
+                    /** Format: uuid */
+                    payer_account_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Quote */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionQuote"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    proposeDistribution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    group_id: string;
+                    round_a: number;
+                    round_b: number;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Proposal */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DistributionProposal"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    answerDistributionProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "APPROVE" | "REJECT";
+                };
+            };
+        };
+        responses: {
+            /** @description Proposal */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DistributionProposal"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

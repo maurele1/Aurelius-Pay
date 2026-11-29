@@ -113,112 +113,204 @@ export class PaymentsService {
         checkInvoiceAmount(invoice, input.amountMinor, payer.currency);
       }
 
-      const limits = LIMITS_POLICY[payer.currency];
-      if (!limits) {
-        throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
-          component: 'LIMITS',
-        });
-      }
-      const rules = await this.pricing.resolve(
-        {
-          operationType,
-          country: payer.country,
-          currency: payer.currency,
-          principalMinor: input.amountMinor,
-        },
-        db,
-      );
-      const b = price(input.amountMinor, rules.fee, rules.taxes);
-      // Same comparison as at authorization: the whole debit (principal + fee + taxes).
-      if (b.totalDebitMinor > limits.perOperationMinor) {
-        throw new ApiError('LIMIT_EXCEEDED', 'This payment exceeds a limit of your account', {
-          limit: 'PER_OPERATION',
-          max_minor: limits.perOperationMinor.toString(),
-        });
-      }
-      const balance = await this.ledger.getBalance(payer.ledger_account_id, db);
-
-      const id = randomUUID();
-      const expiresAt = new Date(Date.now() + PAYMENTS_POLICY.quoteTtlSeconds * 1000);
-      const placeholder = rules.fee.placeholder || rules.taxes.some((t) => t.placeholder);
-      const invoiceId = target.invoice_id;
-      const merchantLocationId = target.merchant_location_id;
-      const hash = quoteHash({
-        quoteId: id,
+      return this.storeQuote(db, userId, payer, {
         operationType,
-        payerAccountId: payer.id,
         payeeAccountId: target.payee_account_id,
+        beneficiaryLookupId: input.beneficiaryLookupId,
+        displayName: target.display_name,
+        maskedNumber: target.masked_number,
+        invoiceId: target.invoice_id,
+        merchantLocationId: target.merchant_location_id,
+        contributionId: null,
+        amountMinor: input.amountMinor,
+      });
+    });
+  }
+
+  /**
+   * A quote for a tontine contribution (ADR-0012): the payee is the round's beneficiary, the
+   * amount is the group's, both set by the server. The caller has checked that the contribution
+   * is the payer's own and due; authorization checks it again under lock.
+   */
+  async quoteContribution(
+    db: Queryable,
+    userId: string,
+    payerAccountId: string,
+    target: {
+      payeeAccountId: string;
+      displayName: string;
+      maskedNumber: string;
+      contributionId: string;
+      amountMinor: bigint;
+      currency: string;
+    },
+  ) {
+    const payer = await this.ownedAccount(db, userId, payerAccountId);
+    if (payer.status !== 'ACTIVE' || !payer.ledger_account_id) {
+      throw new ApiError('ACCOUNT_RESTRICTED', 'This account cannot send payments');
+    }
+    if (payer.currency !== target.currency) {
+      throw new ApiError('VALIDATION_FAILED', 'Currency does not match the account', {
+        fields: ['currency'],
+      });
+    }
+    const lookup = await db.query<{ id: string }>(
+      `INSERT INTO app.beneficiary_lookups (requester_user_id, payee_account_id, display_name,
+         masked_number, expires_at, source)
+       VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), 'GROUP_CONTRIBUTION') RETURNING id`,
+      [
+        userId,
+        target.payeeAccountId,
+        target.displayName,
+        target.maskedNumber,
+        PAYMENTS_POLICY.beneficiaryLookupTtlSeconds,
+      ],
+    );
+    return this.storeQuote(db, userId, payer, {
+      operationType: 'GROUP_CONTRIBUTION',
+      payeeAccountId: target.payeeAccountId,
+      beneficiaryLookupId: lookup.rows[0]!.id,
+      displayName: target.displayName,
+      maskedNumber: target.maskedNumber,
+      invoiceId: null,
+      merchantLocationId: null,
+      contributionId: target.contributionId,
+      amountMinor: target.amountMinor,
+    });
+  }
+
+  /** Prices a quote, checks limits and stores it; every amount is computed here (ch. 13). */
+  private async storeQuote(
+    db: Queryable,
+    userId: string,
+    payer: PayerAccountRow,
+    target: {
+      operationType: OperationType;
+      payeeAccountId: string;
+      beneficiaryLookupId: string;
+      displayName: string;
+      maskedNumber: string;
+      invoiceId: string | null;
+      merchantLocationId: string | null;
+      contributionId: string | null;
+      amountMinor: bigint;
+    },
+  ) {
+    const operationType = target.operationType;
+    const input = {
+      amountMinor: target.amountMinor,
+      beneficiaryLookupId: target.beneficiaryLookupId,
+    };
+    const limits = LIMITS_POLICY[payer.currency];
+    if (!limits) {
+      throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
+        component: 'LIMITS',
+      });
+    }
+    const rules = await this.pricing.resolve(
+      {
+        operationType,
+        country: payer.country,
         currency: payer.currency,
-        principalMinor: b.principalMinor,
-        feeMinor: b.feeMinor,
-        feeRuleId: rules.fee.id,
-        taxes: b.taxes,
-        totalDebitMinor: b.totalDebitMinor,
-        recipientCreditMinor: b.recipientCreditMinor,
+        principalMinor: input.amountMinor,
+      },
+      db,
+    );
+    const b = price(input.amountMinor, rules.fee, rules.taxes);
+    // Same comparison as at authorization: the whole debit (principal + fee + taxes).
+    if (b.totalDebitMinor > limits.perOperationMinor) {
+      throw new ApiError('LIMIT_EXCEEDED', 'This payment exceeds a limit of your account', {
+        limit: 'PER_OPERATION',
+        max_minor: limits.perOperationMinor.toString(),
+      });
+    }
+    const balance = await this.ledger.getBalance(payer.ledger_account_id!, db);
+
+    const id = randomUUID();
+    const expiresAt = new Date(Date.now() + PAYMENTS_POLICY.quoteTtlSeconds * 1000);
+    const placeholder = rules.fee.placeholder || rules.taxes.some((t) => t.placeholder);
+    const invoiceId = target.invoiceId;
+    const merchantLocationId = target.merchantLocationId;
+    const contributionId = target.contributionId;
+    const hash = quoteHash({
+      quoteId: id,
+      operationType,
+      payerAccountId: payer.id,
+      payeeAccountId: target.payeeAccountId,
+      currency: payer.currency,
+      principalMinor: b.principalMinor,
+      feeMinor: b.feeMinor,
+      feeRuleId: rules.fee.id,
+      taxes: b.taxes,
+      totalDebitMinor: b.totalDebitMinor,
+      recipientCreditMinor: b.recipientCreditMinor,
+      expiresAt,
+      invoiceId,
+      merchantLocationId,
+      contributionId,
+    });
+    const storedTaxes = b.taxes.map((t) => ({
+      tax_rule_id: t.taxRuleId,
+      tax_code: t.taxCode,
+      version: t.version,
+      collector: t.collector,
+      base: t.base,
+      amount_minor: t.amountMinor.toString(),
+    }));
+    await db.query(
+      `INSERT INTO app.payment_quotes (id, user_id, operation_type, payer_account_id, payee_account_id,
+         beneficiary_lookup_id, currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor,
+         recipient_credit_minor, fee_rule_id, taxes, placeholder_pricing, quote_hash, expires_at,
+         invoice_id, merchant_location_id, contribution_id)
+       VALUES ($1, $2, $17, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $18, $19,
+         $20)`,
+      [
+        id,
+        userId,
+        payer.id,
+        target.payeeAccountId,
+        input.beneficiaryLookupId,
+        payer.currency,
+        b.principalMinor.toString(),
+        b.feeMinor.toString(),
+        b.taxTotalMinor.toString(),
+        b.totalDebitMinor.toString(),
+        b.recipientCreditMinor.toString(),
+        rules.fee.id,
+        JSON.stringify(storedTaxes),
+        placeholder,
+        hash,
         expiresAt,
+        operationType,
         invoiceId,
         merchantLocationId,
-      });
-      const storedTaxes = b.taxes.map((t) => ({
-        tax_rule_id: t.taxRuleId,
-        tax_code: t.taxCode,
-        version: t.version,
-        collector: t.collector,
-        base: t.base,
-        amount_minor: t.amountMinor.toString(),
-      }));
-      await db.query(
-        `INSERT INTO app.payment_quotes (id, user_id, operation_type, payer_account_id, payee_account_id,
-           beneficiary_lookup_id, currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor,
-           recipient_credit_minor, fee_rule_id, taxes, placeholder_pricing, quote_hash, expires_at,
-           invoice_id, merchant_location_id)
-         VALUES ($1, $2, $17, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $18, $19)`,
-        [
-          id,
-          userId,
-          payer.id,
-          target.payee_account_id,
-          input.beneficiaryLookupId,
-          payer.currency,
-          b.principalMinor.toString(),
-          b.feeMinor.toString(),
-          b.taxTotalMinor.toString(),
-          b.totalDebitMinor.toString(),
-          b.recipientCreditMinor.toString(),
-          rules.fee.id,
-          JSON.stringify(storedTaxes),
-          placeholder,
-          hash,
-          expiresAt,
-          operationType,
-          invoiceId,
-          merchantLocationId,
-        ],
-      );
-      return {
-        quote_id: id,
-        operation_type: operationType,
-        invoice_id: invoiceId,
-        merchant_location_id: merchantLocationId,
-        currency: payer.currency,
-        payer_account_id: payer.id,
-        recipient: {
-          display_name: target.display_name,
-          account_number_masked: target.masked_number,
-        },
-        principal_minor: b.principalMinor.toString(),
-        fee_minor: b.feeMinor.toString(),
-        fee_rule_version: `${rules.fee.ruleCode}@${rules.fee.version}`,
-        taxes: taxesView(storedTaxes),
-        tax_total_minor: b.taxTotalMinor.toString(),
-        total_debit_minor: b.totalDebitMinor.toString(),
-        recipient_credit_minor: b.recipientCreditMinor.toString(),
-        estimated_available_after_minor: (balance.availableMinor - b.totalDebitMinor).toString(),
-        quote_hash: hash,
-        expires_at: expiresAt.toISOString(),
-        simulation: placeholder,
-      };
-    });
+        contributionId,
+      ],
+    );
+    return {
+      quote_id: id,
+      operation_type: operationType,
+      invoice_id: invoiceId,
+      merchant_location_id: merchantLocationId,
+      ...(contributionId ? { contribution_id: contributionId } : {}),
+      currency: payer.currency,
+      payer_account_id: payer.id,
+      recipient: {
+        display_name: target.displayName,
+        account_number_masked: target.maskedNumber,
+      },
+      principal_minor: b.principalMinor.toString(),
+      fee_minor: b.feeMinor.toString(),
+      fee_rule_version: `${rules.fee.ruleCode}@${rules.fee.version}`,
+      taxes: taxesView(storedTaxes),
+      tax_total_minor: b.taxTotalMinor.toString(),
+      total_debit_minor: b.totalDebitMinor.toString(),
+      recipient_credit_minor: b.recipientCreditMinor.toString(),
+      estimated_available_after_minor: (balance.availableMinor - b.totalDebitMinor).toString(),
+      quote_hash: hash,
+      expires_at: expiresAt.toISOString(),
+      simulation: placeholder,
+    };
   }
 
   async createOrder(
@@ -242,8 +334,9 @@ export class PaymentsService {
         await db.query(
           `INSERT INTO app.payment_orders (id, user_id, quote_id, operation_type, payer_account_id, payee_account_id,
              currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor, status,
-             invoice_id, merchant_location_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'AWAITING_AUTHORIZATION', $12, $13)`,
+             invoice_id, merchant_location_id, contribution_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'AWAITING_AUTHORIZATION', $12, $13,
+             $14)`,
           [
             orderId,
             userId,
@@ -258,6 +351,7 @@ export class PaymentsService {
             q.total_debit_minor,
             q.invoice_id,
             q.merchant_location_id,
+            q.contribution_id,
           ],
         );
       } catch (err) {

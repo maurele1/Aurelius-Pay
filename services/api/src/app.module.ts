@@ -22,6 +22,7 @@ import { LedgerModule } from './ledger/ledger.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
+import { GroupsModule } from './groups/groups.module.js';
 
 @Module({})
 export class AppModule implements NestModule {
@@ -42,6 +43,7 @@ export class AppModule implements NestModule {
         RefundsModule,
         AgentsModule,
         PayrollModule,
+        GroupsModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],

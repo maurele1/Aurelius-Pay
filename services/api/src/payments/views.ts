@@ -10,7 +10,8 @@ export interface StoredTax {
   amount_minor: string;
 }
 
-export type OperationType = 'INTERNAL_TRANSFER' | 'MERCHANT_PAYMENT' | 'BILL_PAYMENT';
+export type OperationType =
+  'INTERNAL_TRANSFER' | 'MERCHANT_PAYMENT' | 'BILL_PAYMENT' | 'GROUP_CONTRIBUTION';
 
 export interface QuoteRow {
   id: string;
@@ -33,6 +34,7 @@ export interface QuoteRow {
   created_at: Date;
   invoice_id: string | null;
   merchant_location_id: string | null;
+  contribution_id: string | null;
 }
 
 export type OrderStatus =
@@ -59,6 +61,7 @@ export interface OrderRow {
   total_debit_minor: string;
   invoice_id: string | null;
   merchant_location_id: string | null;
+  contribution_id: string | null;
   status: OrderStatus;
   status_reason: string | null;
   risk_outcome: string | null;

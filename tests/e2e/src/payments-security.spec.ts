@@ -151,7 +151,12 @@ describe('payment authorization proofs', () => {
          UNION ALL SELECT row_to_json(x)::text FROM app.audit_events x
          UNION ALL SELECT row_to_json(x)::text FROM app.idempotency_keys x) s`,
     );
-    expect(dump.rows[0].all as string).not.toContain('483920');
+    // Random UUIDs can contain the six digits by chance; the PIN would never sit inside one.
+    const stored = (dump.rows[0].all as string).replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      '',
+    );
+    expect(stored).not.toContain('483920');
   });
 });
 

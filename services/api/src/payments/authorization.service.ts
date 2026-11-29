@@ -286,6 +286,22 @@ export class AuthorizationService {
       }
     }
 
+    // A tontine contribution is locked next (order, contribution, accounts): still due, still to
+    // this beneficiary and amount, and not being paid by another order (ADR-0012). The database
+    // checks it again when the order completes.
+    if (order.contribution_id) {
+      const refused = await contributionRefusal(db, order, q);
+      if (refused) {
+        await transition(db, order, 'FAILED', 'CONTRIBUTION_NOT_PAYABLE', {
+          ...actor,
+          reason: 'CONTRIBUTION_NOT_PAYABLE',
+        });
+        return {
+          error: new ApiError('CONFLICT', 'This contribution cannot be paid', { reason: refused }),
+        };
+      }
+    }
+
     const accounts = await db.query<{
       id: string;
       user_id: string | null;
@@ -692,7 +708,43 @@ function recomputeHash(q: QuoteRow): string {
     expiresAt: q.expires_at,
     invoiceId: q.invoice_id,
     merchantLocationId: q.merchant_location_id,
+    contributionId: q.contribution_id,
   });
+}
+
+/** Why a contribution order may not be paid now, or null when it may. */
+async function contributionRefusal(
+  db: Queryable,
+  order: OrderRow,
+  q: QuoteRow,
+): Promise<string | null> {
+  const { rows } = await db.query<{
+    status: string;
+    amount_minor: string;
+    beneficiary_account_id: string;
+    open: boolean;
+    other_order: boolean;
+  }>(
+    `SELECT c.status, c.amount_minor, b.payment_account_id AS beneficiary_account_id,
+            s.opens_on <= (now() AT TIME ZONE 'Africa/Douala')::date AS open,
+            EXISTS (SELECT 1 FROM app.payment_orders o
+                     WHERE o.contribution_id = c.id AND o.id <> $2
+                       AND o.status IN ('AWAITING_REVIEW', 'AUTHORIZED', 'PROCESSING')) AS other_order
+       FROM app.contributions c
+       JOIN app.contribution_schedules s ON s.id = c.schedule_id
+       JOIN app.group_memberships b ON b.id = s.beneficiary_membership_id
+      WHERE c.id = $1
+        FOR UPDATE OF c`,
+    [order.contribution_id, order.id],
+  );
+  const c = rows[0];
+  if (!c) return 'CONTRIBUTION_NOT_PAYABLE';
+  if (c.status === 'PAID' || c.other_order) return 'ALREADY_PAID';
+  if (!c.open) return 'NOT_OPEN_YET';
+  if (c.amount_minor !== q.principal_minor || c.beneficiary_account_id !== q.payee_account_id) {
+    return 'RULES_CHANGED';
+  }
+  return null;
 }
 
 export async function businessDate(db: Queryable): Promise<string> {
