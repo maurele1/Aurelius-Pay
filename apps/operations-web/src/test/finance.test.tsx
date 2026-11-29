@@ -88,7 +88,7 @@ describe('finance and audit screens', () => {
     field('rate_bp', '150');
     field('effective_from', '2040-01-01T00:00');
     field('reason', 'Nouvelle grille');
-    const submit = screen.getByTestId('submit-rule') as HTMLButtonElement;
+    const submit = screen.getByTestId<HTMLButtonElement>('submit-rule');
     expect(submit.disabled).toBe(false);
     fireEvent.click(submit);
     expect(await screen.findByText(/Une autre personne doit l’approuver/)).toBeTruthy();
@@ -214,7 +214,7 @@ describe('finance and audit screens', () => {
 
   it('the audit trail filters, pages and exports as CSV', async () => {
     const created = vi.fn(() => 'blob:csv');
-    URL.createObjectURL = created as never;
+    URL.createObjectURL = created;
     URL.revokeObjectURL = vi.fn();
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const event = (id: string) => ({

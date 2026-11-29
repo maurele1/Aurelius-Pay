@@ -392,6 +392,7 @@ export const en: Messages = {
     rate: 'Rate',
     period: 'Period',
     state: 'State',
+    version: '{{code}} v{{version}}',
     placeholder: 'placeholder',
     states: {
       IN_EFFECT: 'in effect',

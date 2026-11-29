@@ -392,6 +392,7 @@ export const fr = {
     rate: 'Taux',
     period: 'Période',
     state: 'État',
+    version: '{{code}} v{{version}}',
     placeholder: 'provisoire',
     states: {
       IN_EFFECT: 'en vigueur',

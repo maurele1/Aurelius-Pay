@@ -147,8 +147,8 @@ function RequestCard({
       {rule && typeof rule === 'object' ? (
         <p data-testid="request-rule">
           {t('requests.payloadRule', {
-            code: String(rule['rule_code'] ?? rule['tax_code'] ?? ''),
-            version: String(rule['version'] ?? ''),
+            code: text(rule['rule_code'] ?? rule['tax_code']),
+            version: text(rule['version']),
             rate: (Number(rule['rate_bp']) / 100).toLocaleString(),
             date: typeof rule['effective_from'] === 'string' ? date(rule['effective_from']) : '',
           })}
@@ -161,7 +161,7 @@ function RequestCard({
         <p data-testid="request-adjustment">
           {t('requests.payloadAdjustment', {
             direction: t(`case.directions.${direction}`),
-            account: String(r.payload['account_number'] ?? ''),
+            account: text(r.payload['account_number']),
             counterpart: t(`case.counterparts.${String(r.payload['counterpart'])}`),
           })}
         </p>
@@ -231,3 +231,6 @@ function RequestCard({
     </section>
   );
 }
+
+/** A payload value shown as text (a string or a number), else nothing. */
+const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');

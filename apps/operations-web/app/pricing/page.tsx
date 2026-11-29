@@ -104,7 +104,7 @@ function RuleTable({
           {rules.map((r) => (
             <tr key={r.rule_id} data-testid={`rule-${r.rule_id}`}>
               <td>
-                {String(r[codeKey])} v{r.version}
+                {t('pricing.version', { code: String(r[codeKey]), version: r.version })}
                 {r.placeholder ? ` · ${t('pricing.placeholder')}` : ''}
               </td>
               <td>{codeText(t, 'case.labels', String(r['operation_type']))}</td>
@@ -155,7 +155,10 @@ function ChangeForm({
   const stepUp = useStepUp();
   const errorText = useErrorText();
   const fee = kind === 'FEE_RULE_CHANGE';
-  const str = (k: string) => (rule[k] === null || rule[k] === undefined ? '' : String(rule[k]));
+  const str = (k: string) => {
+    const v = rule[k];
+    return typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+  };
   const [rate, setRate] = useState(str('rate_bp'));
   const [fixed, setFixed] = useState(str('fixed_minor'));
   const [floor, setFloor] = useState(str(fee ? 'floor_minor' : 'threshold_minor'));
