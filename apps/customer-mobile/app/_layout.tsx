@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { AppProviders } from '../src/app-providers';
 import { defaultLanguage, initI18n, type Language } from '../src/i18n';
 import { createServices } from '../src/runtime';
-import { Loading } from '../src/ui/components';
+import { Loading } from '@aurelius/ui/src/components';
 
 const services = createServices();
 

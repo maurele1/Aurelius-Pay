@@ -5,8 +5,8 @@ import type { ActivityFilter, ActivityItem, ActivityState } from '../../src/api/
 import { useServices } from '../../src/services';
 import { useAccount } from '../../src/state/account';
 import { ActivityRow } from '../../src/ui/activity-row';
-import { Button, Screen } from '../../src/ui/components';
-import { StateView, useErrorText, useResource } from '../../src/ui/state';
+import { Button, Screen } from '@aurelius/ui/src/components';
+import { StateView, useErrorText, useResource } from '@aurelius/ui/src/state';
 
 const STATES: ActivityState[] = ['COMPLETED', 'PENDING', 'FAILED', 'CANCELLED'];
 

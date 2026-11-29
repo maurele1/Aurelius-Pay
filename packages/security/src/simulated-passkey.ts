@@ -1,7 +1,7 @@
 import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { fromBase64url, toBase64url, utf8 } from '../lib/base64url';
-import { type CborValue, encodeCbor } from '../lib/cbor';
+import { fromBase64url, toBase64url, utf8 } from './base64url';
+import { type CborValue, encodeCbor } from './cbor';
 import {
   type AuthenticationJSON,
   type CreationOptionsJSON,
@@ -11,8 +11,9 @@ import {
   type RequestOptionsJSON,
 } from './passkey';
 
-/** Origin scheme the API accepts only outside production (SIMULATED_PASSKEY_SCHEME). */
+/** Origins the API accepts only outside production (SIMULATED_PASSKEY_SCHEME), one per app. */
 export const SIMULATED_ORIGIN = 'aurelius-sim://customer-mobile';
+export const SIMULATED_AGENT_ORIGIN = 'aurelius-sim://agent-mobile';
 const STORE_KEY = 'aurelius.simulated-passkey.v1';
 
 export interface KeyStore {

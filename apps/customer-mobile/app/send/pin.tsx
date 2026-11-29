@@ -2,14 +2,14 @@ import { useRouter } from 'expo-router';
 import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isAppError } from '../../src/api/errors';
-import { newIdempotencyKey } from '../../src/api/idempotency';
-import { PasskeyCancelled } from '../../src/auth/passkey';
+import { isAppError } from '@aurelius/ui/src/api/errors';
+import { newIdempotencyKey } from '@aurelius/ui/src/api/idempotency';
+import { PasskeyCancelled } from '@aurelius/security/src/passkey';
 import { useServices } from '../../src/services';
 import { useSendFlow } from '../../src/state/send-flow';
-import { Body, Button, Notice, Screen } from '../../src/ui/components';
-import { PinPad } from '../../src/ui/pin-pad';
-import { useErrorText } from '../../src/ui/state';
+import { Body, Button, Notice, Screen } from '@aurelius/ui/src/components';
+import { PinPad } from '@aurelius/ui/src/pin-pad';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 /**
  * PIN + passkey for this one payment (spec ch. 6, 7). The PIN goes once to verify-transaction

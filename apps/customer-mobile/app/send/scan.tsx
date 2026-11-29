@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { parseReceiveQr } from '../../src/lib/qr';
 import { useSendFlow } from '../../src/state/send-flow';
-import { Button, Loading, Notice, Screen } from '../../src/ui/components';
+import { Button, Loading, Notice, Screen } from '@aurelius/ui/src/components';
 
 /** QR scan: accepts only an AURELIUS PAY receive code; the number then goes through the lookup. */
 export default function Scan() {

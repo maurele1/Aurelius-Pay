@@ -1,12 +1,12 @@
 import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isAppError } from '../../src/api/errors';
-import { PasskeyCancelled } from '../../src/auth/passkey';
+import { isAppError } from '@aurelius/ui/src/api/errors';
+import { PasskeyCancelled } from '@aurelius/security/src/passkey';
 import { useServices } from '../../src/services';
-import { Button, Notice, Screen } from '../../src/ui/components';
-import { PinPad } from '../../src/ui/pin-pad';
-import { useErrorText } from '../../src/ui/state';
+import { Button, Notice, Screen } from '@aurelius/ui/src/components';
+import { PinPad } from '@aurelius/ui/src/pin-pad';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 type Stage = 'current' | 'new' | 'confirm';
 

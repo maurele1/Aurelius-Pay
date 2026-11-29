@@ -8,7 +8,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
-import { SIMULATED_ORIGIN, SimulatedPasskey } from './simulated-passkey';
+import { SIMULATED_ORIGIN, SimulatedPasskey } from '@aurelius/security/src/simulated-passkey';
 
 function memoryStore() {
   const m = new Map<string, string>();

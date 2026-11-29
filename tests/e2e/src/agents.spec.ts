@@ -474,4 +474,38 @@ describe('till counts', () => {
     expect(late.status).toBe(422);
     expect(late.body.error.code).toBe('AGENT_UNAVAILABLE');
   });
+
+  it("lists the operator's own tills only, so the agent app finds its open till again", async () => {
+    const shop = await agentShop(http);
+    const cashier = await cashierAt(shop);
+    const mine = (token: string, query = '') =>
+      http().get(`/v1/agent-tills${query}`).set(bearer(token));
+    expect((await mine(cashier.agentToken, '?status=OPEN').expect(200)).body).toEqual({
+      tills: [],
+    });
+    const tillId = await openTill(http, cashier, shop.pointId, '1000');
+    const open = await mine(cashier.agentToken, '?status=OPEN').expect(200);
+    expect(open.body.tills).toHaveLength(1);
+    expect(open.body.tills[0]).toMatchObject({
+      till_id: tillId,
+      agent_point_id: shop.pointId,
+      status: 'OPEN',
+      operated_by_me: true,
+      expected_cash_minor: '1000',
+    });
+    // Another member of the agent does not see it in its own list; other apps cannot list.
+    expect((await mine(shop.owner.agentToken).expect(200)).body.tills).toEqual([]);
+    await mine(shop.owner.businessToken).expect(403);
+    await mine(cashier.accessToken).expect(403);
+    await mine(cashier.agentToken, '?status=MAYBE').expect(400);
+
+    await http()
+      .post(`/v1/agent-tills/${tillId}/counts`)
+      .set(bearer(cashier.agentToken))
+      .send({ kind: 'CLOSING', counted_minor: '1000' })
+      .expect(201);
+    expect((await mine(cashier.agentToken, '?status=OPEN').expect(200)).body.tills).toEqual([]);
+    const closed = await mine(cashier.agentToken, '?status=CLOSED').expect(200);
+    expect(closed.body.tills.map((t: { till_id: string }) => t.till_id)).toEqual([tillId]);
+  });
 });

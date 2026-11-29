@@ -107,3 +107,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0007 — Refunds](ADR-0007-refunds.md)
 - [ADR-0008 — Agents, liquidity, tills and cash deposits](ADR-0008-agents.md)
 - [ADR-0009 — Cash withdrawals, uncertain delivery and disputes](ADR-0009-withdrawals-disputes.md)
+- [ADR-0010 — The agent app and the customer's cash screens](ADR-0010-agent-app.md)

@@ -3,8 +3,8 @@
  */
 import { isoCBOR } from '@simplewebauthn/server/helpers';
 import fc from 'fast-check';
-import { fromBase64url, toBase64url } from './base64url';
-import { encodeCbor } from './cbor';
+import { fromBase64url, toBase64url } from '@aurelius/security/src/base64url';
+import { encodeCbor } from '@aurelius/security/src/cbor';
 
 describe('encodings used by the simulated passkey', () => {
   it('base64url matches Node for any bytes (property)', () => {

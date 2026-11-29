@@ -208,6 +208,28 @@ export class TillsService {
     });
   }
 
+  /**
+   * GET /agent-tills: the operator's own tills, newest first (the agent app finds its open till
+   * after a restart). A till of an agent the operator no longer belongs to is left out.
+   */
+  async listMine(userId: string, status: 'OPEN' | 'CLOSED' | undefined) {
+    const { rows } = await this.pool.query<{ id: string }>(
+      `SELECT id FROM app.agent_tills
+        WHERE operator_user_id = $1 AND ($2::text IS NULL OR status = $2)
+        ORDER BY opened_at DESC, id LIMIT 20`,
+      [userId, status ?? null],
+    );
+    const tills = [];
+    for (const r of rows) {
+      const view = await this.view(this.pool, r.id, userId).catch((e: unknown) => {
+        if (e instanceof ApiError) return undefined;
+        throw e;
+      });
+      if (view) tills.push(view);
+    }
+    return { tills };
+  }
+
   async get(userId: string, tillId: string) {
     const view = await this.view(this.pool, tillId, userId);
     if (!view) throw new ApiError('NOT_FOUND', 'Not found');

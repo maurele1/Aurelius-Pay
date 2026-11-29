@@ -1,7 +1,7 @@
 import { Redirect } from 'expo-router';
 import { useServices } from '../src/services';
-import { Loading } from '../src/ui/components';
-import { useResource } from '../src/ui/state';
+import { Loading } from '@aurelius/ui/src/components';
+import { useResource } from '@aurelius/ui/src/state';
 
 type Next = '/welcome' | '/home' | '/signup/identity' | '/signup/pin' | '/signup/backup-codes';
 

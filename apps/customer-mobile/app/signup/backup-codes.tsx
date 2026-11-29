@@ -4,8 +4,8 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { useServices } from '../../src/services';
-import { Body, Button, Screen } from '../../src/ui/components';
-import { StateView, useResource } from '../../src/ui/state';
+import { Body, Button, Screen } from '@aurelius/ui/src/components';
+import { StateView, useResource } from '@aurelius/ui/src/state';
 
 /** Recovery method (spec ch. 5 step 6): 10 single-use codes, shown once. */
 export default function BackupCodes() {

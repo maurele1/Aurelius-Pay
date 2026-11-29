@@ -982,7 +982,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Agent app: the operator's own tills, newest first (20 at most). `status=OPEN` gives the till it works at now, so the app finds it again after a restart. */
+        get: operations["listMyAgentTills"];
         put?: never;
         /** Agent app: the operator opens its own till at a point it may serve, with its opening cash count. One open till per operator (409). A point not serving gives 422 AGENT_UNAVAILABLE. */
         post: operations["openAgentTill"];
@@ -4223,6 +4224,33 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listMyAgentTills: {
+        parameters: {
+            query?: {
+                status?: "OPEN" | "CLOSED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tills */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tills: components["schemas"]["AgentTill"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     openAgentTill: {

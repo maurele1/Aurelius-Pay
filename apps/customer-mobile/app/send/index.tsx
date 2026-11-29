@@ -2,11 +2,11 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { isValidAccountNumber, normalizeAccountNumber } from '../../src/lib/account-number';
+import { isValidAccountNumber, normalizeAccountNumber } from '@aurelius/ui/src/account-number';
 import { useServices } from '../../src/services';
 import { useSendFlow } from '../../src/state/send-flow';
-import { Button, Field, Heading, Notice, Screen } from '../../src/ui/components';
-import { StateView, useErrorText, useResource } from '../../src/ui/state';
+import { Button, Field, Heading, Notice, Screen } from '@aurelius/ui/src/components';
+import { StateView, useErrorText, useResource } from '@aurelius/ui/src/state';
 
 /** Recipient (spec ch. 7 "Préparation"): favorite, AURELIUS number or QR; the server names the holder. */
 export default function Recipient() {

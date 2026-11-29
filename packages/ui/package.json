@@ -1,0 +1,26 @@
+{
+  "name": "@aurelius/ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared code of the mobile apps: components, screen states, PIN pad, money, API session.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "react": "19.3.0",
+    "react-i18next": "^18.0.3",
+    "react-native": "0.88.1"
+  },
+  "dependencies": {
+    "@aurelius/contracts": "workspace:*",
+    "@aurelius/security": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.3",
+    "i18next": "^27.2.10",
+    "react": "19.3.0",
+    "react-i18next": "^18.0.3",
+    "react-native": "0.88.1",
+    "typescript": "~6.0.3"
+  }
+}

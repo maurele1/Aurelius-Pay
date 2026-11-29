@@ -1,10 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useTranslation } from 'react-i18next';
-import { formatMinor } from '../../src/lib/money';
+import { formatMinor } from '@aurelius/ui/src/money';
 import { useServices } from '../../src/services';
-import { Heading, Notice, Row, Screen } from '../../src/ui/components';
-import { StateView, useResource } from '../../src/ui/state';
+import { Heading, Notice, Row, Screen } from '@aurelius/ui/src/components';
+import { StateView, useResource } from '@aurelius/ui/src/state';
 
 /** Receipt (spec ch. 7): only a COMPLETED order gives a final receipt; otherwise it says so. */
 export default function ReceiptScreen() {

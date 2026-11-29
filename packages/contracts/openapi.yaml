@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.9.0
+  version: 0.10.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -1572,6 +1572,29 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
   /v1/agent-tills:
+    get:
+      operationId: listMyAgentTills
+      summary: >
+        Agent app: the operator's own tills, newest first (20 at most). `status=OPEN` gives the
+        till it works at now, so the app finds it again after a restart.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [OPEN, CLOSED] }
+      responses:
+        '200':
+          description: Tills
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tills]
+                properties:
+                  tills: { type: array, items: { $ref: '#/components/schemas/AgentTill' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
     post:
       operationId: openAgentTill
       summary: >

@@ -11,6 +11,8 @@
     "test": "jest --ci"
   },
   "dependencies": {
+    "@aurelius/security": "workspace:*",
+    "@aurelius/ui": "workspace:*",
     "@expo/metro-runtime": "~58.0.17",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",

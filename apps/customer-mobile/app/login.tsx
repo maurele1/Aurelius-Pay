@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PasskeyCancelled } from '../src/auth/passkey';
+import { PasskeyCancelled } from '@aurelius/security/src/passkey';
 import { useServices } from '../src/services';
-import { Body, Button, Notice, Screen } from '../src/ui/components';
-import { useErrorText } from '../src/ui/state';
+import { Body, Button, Notice, Screen } from '@aurelius/ui/src/components';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 /** Passkey login (spec ch. 6). No SMS, no password; the server verifies the challenge. */
 export default function Login() {

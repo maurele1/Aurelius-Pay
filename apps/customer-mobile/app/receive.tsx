@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { formatAccountNumber } from '../src/lib/account-number';
+import { formatAccountNumber } from '@aurelius/ui/src/account-number';
 import { receiveQrPayload } from '../src/lib/qr';
 import { useAccount } from '../src/state/account';
-import { Body, Heading, Notice, Screen } from '../src/ui/components';
-import { StateView } from '../src/ui/state';
+import { Body, Heading, Notice, Screen } from '@aurelius/ui/src/components';
+import { StateView } from '@aurelius/ui/src/state';
 
 /** Receive (spec ch. 3): account number, receive QR, bank details only when really available. */
 export default function Receive() {

@@ -144,7 +144,7 @@ describe('home', () => {
     expect(screen.queryByText('95 000 FCFA')).toBeNull();
     expect(screen.getByText('••••••')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('action-deposit'));
-    expect(await screen.findByText('Bientôt disponible')).toBeTruthy();
+    expect(await screen.findByText('Déposer des espèces')).toBeTruthy();
   });
 
   it('receive shows the number and the receive QR payload', async () => {

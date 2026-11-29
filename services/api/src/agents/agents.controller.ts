@@ -39,6 +39,7 @@ const pointsSchema = z.strictObject({
   city: z.string().trim().min(2).max(80).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
+const tillsQuerySchema = z.strictObject({ status: z.enum(['OPEN', 'CLOSED']).optional() });
 const openTillSchema = z.strictObject({ agent_point_id: uuid, opening_count_minor: countMinor });
 const countSchema = z.strictObject({
   kind: z.enum(['INTERIM', 'CLOSING']),
@@ -187,6 +188,14 @@ export class AgentsController {
       { pointId: input.agent_point_id, openingCountMinor: input.opening_count_minor },
       correlationId,
     );
+  }
+
+  /** The operator's own tills; `status=OPEN` gives the till it works at now (0 or 1). */
+  @Get('agent-tills')
+  @Access('agent-session')
+  myTills(@Query() query: unknown, @CurrentPrincipal() principal: Principal) {
+    const input = parseBody(tillsQuerySchema, query);
+    return this.tills.listMine(requireSession(principal).userId, input.status);
   }
 
   @Get('agent-tills/:id')

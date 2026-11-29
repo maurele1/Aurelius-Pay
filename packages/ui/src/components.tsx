@@ -10,13 +10,13 @@ import {
   type TextInputProps,
   View,
 } from 'react-native';
-import { useServices } from '../services';
+import { useAppEnv } from './app-env';
 import { colors, radius, space } from './theme';
 
 /** Visible on every screen while partners, pricing or the passkey are simulated (CLAUDE.md). */
 export function SimulationBanner() {
   const { t } = useTranslation();
-  const { appEnv } = useServices();
+  const appEnv = useAppEnv();
   if (appEnv === 'production') return null;
   return (
     <View style={styles.banner} accessibilityRole="alert" testID="simulation-banner">
