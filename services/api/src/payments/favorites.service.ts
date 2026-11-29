@@ -35,6 +35,7 @@ const FAVORITE_SELECT = `
  * Favorites (spec ch. 3 "Envoyer propose un favori"). A favorite is only created from the
  * customer's own beneficiary lookup or completed payment, so it never reveals an account the
  * customer did not already reach. Sending to a favorite still goes through a lookup and a quote.
+ * Favorites are people: merchants and billers are reached by their QR, link or reference.
  */
 @Injectable()
 export class FavoritesService {
@@ -57,12 +58,14 @@ export class FavoritesService {
       const payee = src.beneficiaryLookupId
         ? await db.query<{ payee_account_id: string }>(
             `SELECT payee_account_id FROM app.beneficiary_lookups
-              WHERE id = $1 AND requester_user_id = $2 AND payee_account_id IS NOT NULL`,
+              WHERE id = $1 AND requester_user_id = $2 AND payee_account_id IS NOT NULL
+                AND source = 'ACCOUNT_NUMBER'`,
             [src.beneficiaryLookupId, userId],
           )
         : await db.query<{ payee_account_id: string }>(
             `SELECT payee_account_id FROM app.payment_orders
-              WHERE id = $1 AND user_id = $2 AND status = 'COMPLETED'`,
+              WHERE id = $1 AND user_id = $2 AND status = 'COMPLETED'
+                AND operation_type = 'INTERNAL_TRANSFER'`,
             [src.orderId, userId],
           );
       const payeeAccountId = payee.rows[0]?.payee_account_id;

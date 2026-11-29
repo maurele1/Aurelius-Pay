@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { ApiError } from '../common/api-error.js';
 import { AuditService } from '../common/audit.service.js';
 import { inTransaction, isUniqueViolation } from '../common/db.js';
+import { locationQrUri } from '../invoices/payment-links.js';
 import { PG_POOL } from '../tokens.js';
 import { type Membership, OrganizationsService } from './organizations.service.js';
 import { can } from './roles.js';
@@ -165,6 +166,8 @@ function locationView(r: LocationRow) {
     status: r.status,
     created_at: r.created_at.toISOString(),
     closed_at: r.closed_at?.toISOString() ?? null,
+    // Static QR (spec ch. 8): names the payee only; it never authorizes a debit.
+    qr_uri: r.status === 'ACTIVE' && r.services.includes('SALES') ? locationQrUri(r.id) : null,
   };
 }
 

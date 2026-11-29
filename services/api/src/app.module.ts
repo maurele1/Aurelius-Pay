@@ -15,6 +15,7 @@ import { CorrelationIdMiddleware } from './correlation-id.middleware.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health/health.controller.js';
 import { IdentityModule } from './identity/identity.module.js';
+import { InvoicesModule } from './invoices/invoices.module.js';
 import { LedgerModule } from './ledger/ledger.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
@@ -34,6 +35,7 @@ export class AppModule implements NestModule {
         IdentityModule,
         PaymentsModule,
         OrganizationsModule,
+        InvoicesModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],

@@ -23,7 +23,11 @@ const amountMinor = z
   .transform((v) => BigInt(v))
   .refine((v) => v <= MAX_MINOR);
 
-const lookupSchema = z.strictObject({ account_number: z.string().min(1).max(40) });
+const lookupSchema = z.union([
+  z.strictObject({ account_number: z.string().min(1).max(40) }),
+  // A merchant location's static QR (spec ch. 8): names the payee, never authorizes a debit.
+  z.strictObject({ merchant_location_id: uuid }),
+]);
 const quoteSchema = z.strictObject({
   payer_account_id: uuid,
   beneficiary_lookup_id: uuid,
@@ -57,7 +61,10 @@ export class PaymentsController {
   @HttpCode(201)
   lookup(@Body() body: unknown, @CurrentPrincipal() principal: Principal) {
     const input = parseBody(lookupSchema, body);
-    return this.beneficiaries.lookup(requireSession(principal).userId, input.account_number);
+    const userId = requireSession(principal).userId;
+    return 'merchant_location_id' in input
+      ? this.beneficiaries.lookupLocation(userId, input.merchant_location_id)
+      : this.beneficiaries.lookup(userId, input.account_number);
   }
 
   @Post('payment-quotes')

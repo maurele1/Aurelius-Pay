@@ -5,6 +5,7 @@ import { ApiError } from '../common/api-error.js';
 import { AuditService, type Queryable } from '../common/audit.service.js';
 import { inTransaction, isUniqueViolation } from '../common/db.js';
 import { LedgerService } from '../ledger/ledger.service.js';
+import { type InvoiceRow, payable, remainingOf } from '../invoices/invoice.js';
 import { PG_POOL } from '../tokens.js';
 import { maskAccountNumber } from './beneficiaries.service.js';
 import { LIMITS_POLICY, PAYMENTS_POLICY } from './payments.policy.js';
@@ -14,6 +15,7 @@ import { quoteHash } from './quote-hash.js';
 import {
   listOrderViews,
   loadOrderView,
+  type OperationType,
   type OrderRow,
   type OrderView,
   payerNumberOf,
@@ -70,8 +72,12 @@ export class PaymentsService {
         payee_account_id: string;
         display_name: string;
         masked_number: string;
+        source: 'ACCOUNT_NUMBER' | 'MERCHANT_LOCATION' | 'INVOICE';
+        invoice_id: string | null;
+        merchant_location_id: string | null;
       }>(
-        `SELECT payee_account_id, display_name, masked_number FROM app.beneficiary_lookups
+        `SELECT payee_account_id, display_name, masked_number, source, invoice_id, merchant_location_id
+           FROM app.beneficiary_lookups
           WHERE id = $1 AND requester_user_id = $2 AND expires_at > now() AND payee_account_id IS NOT NULL`,
         [input.beneficiaryLookupId, userId],
       );
@@ -88,6 +94,24 @@ export class PaymentsService {
       ) {
         throw beneficiaryUnavailable();
       }
+      let operationType: OperationType = 'INTERNAL_TRANSFER';
+      if (target.source === 'MERCHANT_LOCATION') {
+        operationType = 'MERCHANT_PAYMENT';
+        const loc = await db.query(
+          `SELECT 1 FROM app.merchant_locations
+            WHERE id = $1 AND status = 'ACTIVE' AND 'SALES' = ANY (services)`,
+          [target.merchant_location_id],
+        );
+        if (!loc.rowCount) throw beneficiaryUnavailable();
+      } else if (target.source === 'INVOICE') {
+        const invoice = (
+          await db.query<InvoiceRow>('SELECT * FROM app.invoices WHERE id = $1', [
+            target.invoice_id,
+          ])
+        ).rows[0]!;
+        operationType = invoice.kind === 'BILL' ? 'BILL_PAYMENT' : 'MERCHANT_PAYMENT';
+        checkInvoiceAmount(invoice, input.amountMinor, payer.currency);
+      }
 
       const limits = LIMITS_POLICY[payer.currency];
       if (!limits) {
@@ -97,7 +121,7 @@ export class PaymentsService {
       }
       const rules = await this.pricing.resolve(
         {
-          operationType: 'INTERNAL_TRANSFER',
+          operationType,
           country: payer.country,
           currency: payer.currency,
           principalMinor: input.amountMinor,
@@ -117,9 +141,11 @@ export class PaymentsService {
       const id = randomUUID();
       const expiresAt = new Date(Date.now() + PAYMENTS_POLICY.quoteTtlSeconds * 1000);
       const placeholder = rules.fee.placeholder || rules.taxes.some((t) => t.placeholder);
+      const invoiceId = target.invoice_id;
+      const merchantLocationId = target.merchant_location_id;
       const hash = quoteHash({
         quoteId: id,
-        operationType: 'INTERNAL_TRANSFER',
+        operationType,
         payerAccountId: payer.id,
         payeeAccountId: target.payee_account_id,
         currency: payer.currency,
@@ -130,6 +156,8 @@ export class PaymentsService {
         totalDebitMinor: b.totalDebitMinor,
         recipientCreditMinor: b.recipientCreditMinor,
         expiresAt,
+        invoiceId,
+        merchantLocationId,
       });
       const storedTaxes = b.taxes.map((t) => ({
         tax_rule_id: t.taxRuleId,
@@ -142,8 +170,9 @@ export class PaymentsService {
       await db.query(
         `INSERT INTO app.payment_quotes (id, user_id, operation_type, payer_account_id, payee_account_id,
            beneficiary_lookup_id, currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor,
-           recipient_credit_minor, fee_rule_id, taxes, placeholder_pricing, quote_hash, expires_at)
-         VALUES ($1, $2, 'INTERNAL_TRANSFER', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+           recipient_credit_minor, fee_rule_id, taxes, placeholder_pricing, quote_hash, expires_at,
+           invoice_id, merchant_location_id)
+         VALUES ($1, $2, $17, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $18, $19)`,
         [
           id,
           userId,
@@ -161,11 +190,16 @@ export class PaymentsService {
           placeholder,
           hash,
           expiresAt,
+          operationType,
+          invoiceId,
+          merchantLocationId,
         ],
       );
       return {
         quote_id: id,
-        operation_type: 'INTERNAL_TRANSFER',
+        operation_type: operationType,
+        invoice_id: invoiceId,
+        merchant_location_id: merchantLocationId,
         currency: payer.currency,
         payer_account_id: payer.id,
         recipient: {
@@ -207,8 +241,9 @@ export class PaymentsService {
       try {
         await db.query(
           `INSERT INTO app.payment_orders (id, user_id, quote_id, operation_type, payer_account_id, payee_account_id,
-             currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor, status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'AWAITING_AUTHORIZATION')`,
+             currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor, status,
+             invoice_id, merchant_location_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'AWAITING_AUTHORIZATION', $12, $13)`,
           [
             orderId,
             userId,
@@ -221,6 +256,8 @@ export class PaymentsService {
             q.fee_minor,
             q.tax_total_minor,
             q.total_debit_minor,
+            q.invoice_id,
+            q.merchant_location_id,
           ],
         );
       } catch (err) {
@@ -341,6 +378,33 @@ export class PaymentsService {
     );
     if (!rows[0]) throw new ApiError('NOT_FOUND', 'Not found');
     return rows[0];
+  }
+}
+
+/**
+ * The amount a payer may put on an invoice (spec ch. 8, 9): never more than what remains, and
+ * exactly what remains unless the issuer allows partial payments. Checked again, under lock, at
+ * authorization, and the database refuses any overpayment.
+ */
+export function checkInvoiceAmount(invoice: InvoiceRow, amountMinor: bigint, currency: string) {
+  if (!payable(invoice)) {
+    throw new ApiError('CONFLICT', 'This invoice cannot be paid', {
+      reason: 'INVOICE_NOT_PAYABLE',
+      status: invoice.status,
+    });
+  }
+  if (invoice.currency !== currency) {
+    throw new ApiError('VALIDATION_FAILED', 'Currency does not match the invoice', {
+      fields: ['currency'],
+    });
+  }
+  const remaining = remainingOf(invoice);
+  if (amountMinor > remaining || (!invoice.allow_partial && amountMinor !== remaining)) {
+    throw new ApiError('VALIDATION_FAILED', 'This amount does not match what is due', {
+      fields: ['amount_minor'],
+      remaining_minor: remaining.toString(),
+      allow_partial: invoice.allow_partial,
+    });
   }
 }
 

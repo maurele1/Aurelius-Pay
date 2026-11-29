@@ -18,6 +18,9 @@ export interface QuoteHashInput {
   totalDebitMinor: bigint;
   recipientCreditMinor: bigint;
   expiresAt: Date;
+  /** What is paid besides the payee: an invoice or a merchant location (absent for transfers). */
+  invoiceId?: string | null;
+  merchantLocationId?: string | null;
 }
 
 /**
@@ -46,6 +49,9 @@ export function quoteHash(q: QuoteHashInput): string {
       total_debit_minor: q.totalDebitMinor,
       recipient_credit_minor: q.recipientCreditMinor,
       expires_at: q.expiresAt,
+      // Only present when set, so the hash of a plain transfer is unchanged.
+      ...(q.invoiceId ? { invoice_id: q.invoiceId } : {}),
+      ...(q.merchantLocationId ? { merchant_location_id: q.merchantLocationId } : {}),
     }),
   );
 }

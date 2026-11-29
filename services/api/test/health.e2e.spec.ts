@@ -34,6 +34,7 @@ describe('GET /v1/health', () => {
             APP_ENV: 'test',
             PORT: '1',
             PIN_PEPPER: Buffer.alloc(32).toString('base64'),
+            PAYMENT_LINK_KEY: Buffer.alloc(32, 1).toString('base64'),
           }),
         ),
       ],

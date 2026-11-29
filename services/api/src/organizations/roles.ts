@@ -10,7 +10,8 @@ export type OrgPermission =
   | 'locations.manage'
   | 'locations.view_all'
   | 'members.view'
-  | 'members.manage';
+  | 'members.manage'
+  | 'sales.create';
 
 const PERMISSIONS: Record<OrgRole, readonly OrgPermission[]> = {
   OWNER: [
@@ -20,6 +21,7 @@ const PERMISSIONS: Record<OrgRole, readonly OrgPermission[]> = {
     'locations.view_all',
     'members.view',
     'members.manage',
+    'sales.create',
   ],
   MANAGER: [
     'org.view',
@@ -28,9 +30,11 @@ const PERMISSIONS: Record<OrgRole, readonly OrgPermission[]> = {
     'locations.view_all',
     'members.view',
     'members.manage',
+    'sales.create',
   ],
-  // A cashier sees its own location only, never the balance or the other members.
-  CASHIER: ['org.view'],
+  // A cashier sees its own location only, never the balance or the other members; it can ask for
+  // a payment there and see that location's expected and confirmed payments.
+  CASHIER: ['org.view', 'sales.create'],
 };
 
 export function can(role: OrgRole, permission: OrgPermission): boolean {
