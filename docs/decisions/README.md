@@ -46,7 +46,8 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Rounding of fees and taxes: integer arithmetic, rounded down by default (each rule names its rounding) | `services/api/src/payments/pricing.ts` | Finance (spec ch. 13) | 2026-11-29 |
 | Payment limits XAF: 500 000 per payment, 1 000 000 per day, 3 000 000 per month (total debited, fees and taxes included); not yet per KYC level | `services/api/src/payments/payments.policy.ts` | DEC-07 | 2026-11-29 |
 | Risk thresholds: step-up (fresh passkey login) when less than 10 % would remain and the debit is at least 20 000, or first payment to a beneficiary from 100 000; review from 50 000 within 24 h of recovery, PIN change or new device; review above 300 000 per hour or 750 000 per 24 h | `payments.policy.ts` | DEC-10 | 2026-11-29 |
-| Quote valid 5 min; PIN verification token and payment challenge 2 min; beneficiary lookup 10 min, 30 lookups per user per hour; review hold 72 h; Idempotency-Key retaken after 60 s if a call crashed | `payments.policy.ts` | Spec ch. 27 (durations) | 2026-11-29 |
+| Quote valid 5 min; PIN verification token and payment challenge 2 min; beneficiary lookup 10 min, 30 lookups per user per hour; review hold 72 h, after which an undecided review expires and the funds are released (ADR-0004); Idempotency-Key retaken after 60 s if a call crashed | `payments.policy.ts` | Spec ch. 27 (durations) | 2026-11-29 |
+| At most 50 favorites per customer (product choice, not a regulatory value) | `payments.policy.ts` | Product | 2026-11-29 |
 | Business day and limit periods in `Africa/Douala` | `payments.policy.ts` | Finance | 2026-11-29 |
 | Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |

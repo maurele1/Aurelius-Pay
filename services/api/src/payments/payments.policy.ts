@@ -15,6 +15,8 @@ export const PAYMENTS_POLICY = {
   reviewHoldSeconds: 72 * 3600,
   /** An Idempotency-Key in progress is retaken after this delay (crashed request). */
   idempotencyLockSeconds: 60,
+  /** Product choice, not regulatory: favorites per customer. */
+  maxFavorites: 50,
   /** Business day and limit periods. */
   timeZone: 'Africa/Douala',
 } as const;
