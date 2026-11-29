@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.13.0
+  version: 0.14.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -251,6 +251,7 @@ paths:
       summary: >
         Business portal: exchanges the code (any case, dash optional) for a short token whose only use
         is passkey registration. Single use; an expired, used or unknown code gives the same 401.
+        The operations portal redeems a staff enrollment code (audience OPERATIONS) the same way.
       security: []
       requestBody:
         required: true
@@ -3003,6 +3004,185 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/ops/me:
+    get:
+      operationId: opsMe
+      summary: >
+        Operations portal (ADR-0013): the signed-in staff member and their roles. Only an OPERATIONS
+        session, opened from the portal's own passkey by an active staff member, opens /v1/ops routes.
+      responses:
+        '200':
+          description: Staff member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffMe' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/staff:
+    get:
+      operationId: listStaff
+      summary: Staff members and their active roles (ACCESS_ADMIN or AUDITOR).
+      responses:
+        '200':
+          description: Staff
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [staff]
+                properties:
+                  staff:
+                    type: array
+                    items: { $ref: '#/components/schemas/StaffMember' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/requests:
+    get:
+      operationId: listOpsRequests
+      summary: Two-person requests, newest first (ACCESS_ADMIN or AUDITOR). Stale ones expire after 7 days.
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED] }
+      responses:
+        '200':
+          description: Requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items: { $ref: '#/components/schemas/OpsRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createOpsRequest
+      summary: >
+        An ACCESS_ADMIN prepares a staff enrollment, a role grant or revocation, or a suspension; a
+        second ACCESS_ADMIN must approve it. Needs a passkey check in the last 5 minutes. Refusals use
+        details.reason: SELF_REQUEST (about oneself), ROLE_CONFLICT (AUDITOR holds no other role,
+        ACCESS_ADMIN never FINANCE or FRAUD), ROLE_ALREADY_HELD, ROLE_NOT_HELD, STAFF_SUSPENDED,
+        CUSTOMER_NOT_FOUND, CUSTOMER_ALREADY_LINKED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [kind, reason, display_name, roles]
+                  properties:
+                    kind: { type: string, enum: [STAFF_ENROLLMENT] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    display_name: { type: string, minLength: 2, maxLength: 80 }
+                    roles:
+                      type: array
+                      minItems: 1
+                      items: { $ref: '#/components/schemas/StaffRole' }
+                    language: { type: string, enum: [fr, en], default: fr }
+                    customer_account_number:
+                      type: string
+                      description: >
+                        The staff member's own customer account, if any, so that they can never act
+                        on it from the portal.
+                - type: object
+                  additionalProperties: false
+                  required: [kind, reason, staff_user_id, role]
+                  properties:
+                    kind: { type: string, enum: [ROLE_GRANT, ROLE_REVOKE] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    staff_user_id: { type: string, format: uuid }
+                    role: { $ref: '#/components/schemas/StaffRole' }
+                - type: object
+                  additionalProperties: false
+                  required: [kind, reason, staff_user_id]
+                  properties:
+                    kind: { type: string, enum: [STAFF_SUSPEND] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    staff_user_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Pending request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpsRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/ops/requests/{id}:
+    get:
+      operationId: getOpsRequest
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpsRequest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/ops/requests/{id}/decisions:
+    post:
+      operationId: decideOpsRequest
+      summary: >
+        A second ACCESS_ADMIN, never the initiator nor the person concerned (403 SELF_APPROVAL),
+        approves or rejects, after a passkey check in the last 5 minutes. The effect is applied with
+        the approval; at least two active administrators always remain (409 LAST_ADMINS). An approved
+        enrollment returns its one-time code (24 h) in this answer only. 409 REQUEST_DECIDED or
+        REQUEST_EXPIRED when it is no longer pending.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVE, REJECT] }
+                note: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '201':
+          description: Decided request
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OpsRequest'
+                  - type: object
+                    properties:
+                      enrollment_code:
+                        type: string
+                        pattern: '^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$'
+                      enrollment_code_expires_at: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/ops/requests/{id}/cancel:
+    post:
+      operationId: cancelOpsRequest
+      summary: The initiator withdraws a pending request (409 REQUEST_DECIDED otherwise).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Cancelled request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpsRequest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearer:
@@ -3013,7 +3193,9 @@ components:
         the route. Sessions have an audience: a customer-app session (CUSTOMER) never opens a Business
         route and a Business-portal session (BUSINESS, opened from the portal's own passkey) never opens
         a customer route; an agent-app session (AGENT, opened from the agent app's own passkey) opens
-        the agent routes only. Such a call is refused with 403 PERMISSION_DENIED.
+        the agent routes only; an operations session (OPERATIONS, opened from the operations portal's
+        own passkey by an active staff member, ADR-0013) opens the /v1/ops routes only and lasts at most
+        15 minutes idle and 8 hours in all. Such a call is refused with 403 PERMISSION_DENIED.
   headers:
     CorrelationId:
       description: Opaque id support can use to find this request. Never contains secrets.
@@ -4715,4 +4897,82 @@ components:
               decision: { type: [string, 'null'], enum: [APPROVE, REJECT, null] }
         can_answer: { type: boolean }
         decided_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+    StaffRole:
+      type: string
+      enum: [SUPPORT, COMPLIANCE, FRAUD, FINANCE, AUDITOR, ACCESS_ADMIN]
+    StaffMe:
+      type: object
+      required: [staff_user_id, display_name, roles, simulation]
+      properties:
+        staff_user_id: { type: string, format: uuid }
+        display_name: { type: string }
+        roles: { type: array, items: { $ref: '#/components/schemas/StaffRole' } }
+        simulation: { type: boolean }
+    StaffMember:
+      type: object
+      required:
+        [
+          staff_user_id,
+          display_name,
+          status,
+          roles,
+          is_me,
+          linked_customer,
+          created_at,
+          activated_at,
+        ]
+      properties:
+        staff_user_id: { type: string, format: uuid }
+        display_name: { type: string }
+        status: { type: string, enum: [PENDING_PASSKEY, ACTIVE, SUSPENDED] }
+        roles: { type: array, items: { $ref: '#/components/schemas/StaffRole' } }
+        is_me: { type: boolean }
+        linked_customer: { type: boolean }
+        created_at: { type: string, format: date-time }
+        activated_at: { type: [string, 'null'], format: date-time }
+    StaffRef:
+      type: object
+      required: [staff_user_id, display_name, is_me]
+      properties:
+        staff_user_id: { type: string, format: uuid }
+        display_name: { type: string }
+        is_me: { type: boolean }
+    OpsRequest:
+      type: object
+      required:
+        [
+          request_id,
+          kind,
+          status,
+          reason,
+          payload,
+          subject,
+          initiated_by,
+          decided_by,
+          decided_at,
+          decision_note,
+          approver_role,
+          can_decide,
+          can_cancel,
+          expires_at,
+          created_at,
+        ]
+      properties:
+        request_id: { type: string, format: uuid }
+        kind: { type: string, enum: [STAFF_ENROLLMENT, ROLE_GRANT, ROLE_REVOKE, STAFF_SUSPEND] }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED] }
+        reason: { type: string }
+        payload: { type: object, additionalProperties: true }
+        subject:
+          oneOf: [{ $ref: '#/components/schemas/StaffRef' }, { type: 'null' }]
+        initiated_by: { $ref: '#/components/schemas/StaffRef' }
+        decided_by:
+          oneOf: [{ $ref: '#/components/schemas/StaffRef' }, { type: 'null' }]
+        decided_at: { type: [string, 'null'], format: date-time }
+        decision_note: { type: [string, 'null'] }
+        approver_role: { $ref: '#/components/schemas/StaffRole' }
+        can_decide: { type: boolean }
+        can_cancel: { type: boolean }
+        expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
