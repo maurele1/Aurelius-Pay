@@ -187,9 +187,10 @@ describe('payments: money invariants', () => {
     const tax = await ctx.owner.query(
       `SELECT code FROM ledger.ledger_accounts WHERE family = 'TAX_PAYABLE'`,
     );
-    expect(tax.rows.map((r) => r.code)).toEqual([
-      'TAX_PAYABLE:FICTIONAL_TAX_ON_FEE:FICTIONAL_COLLECTOR',
-    ]);
+    // Other files of this database may have posted other taxes (cash withdrawals) first.
+    const codes = tax.rows.map((r: { code: string }) => r.code);
+    expect(codes).toContain('TAX_PAYABLE:FICTIONAL_TAX_ON_FEE:FICTIONAL_COLLECTOR');
+    for (const code of codes) expect(code).toMatch(/^TAX_PAYABLE:[A-Z_]+:[A-Z_]+$/);
     await verifyProjection();
   });
 
