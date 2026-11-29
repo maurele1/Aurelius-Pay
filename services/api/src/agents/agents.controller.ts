@@ -12,6 +12,7 @@ import { ApiError } from '../common/api-error.js';
 import { IdempotencyService } from '../common/idempotency.service.js';
 import { authenticationResponse, pin, uuid } from '../common/schemas.js';
 import { parseBody, UuidParam } from '../common/validation.js';
+import { FundingService, isFundingReference } from '../payroll/funding.service.js';
 import { AgentsService } from './agents.service.js';
 import { DepositsService } from './deposits.service.js';
 import { DisputesService } from './disputes.service.js';
@@ -54,7 +55,7 @@ const liquiditySchema = z.strictObject({
 });
 const settlementSchema = z.strictObject({
   settlement_reference: z.string().regex(/^[A-Za-z0-9_-]{3,64}$/),
-  transfer_reference: z.string().regex(/^LQ-[0-9A-Z]{10}$/),
+  transfer_reference: z.string().regex(/^(LQ|FD)-[0-9A-Z]{10}$/),
   currency: z.string().regex(/^[A-Z]{3}$/),
   amount_minor: z.string().regex(/^[1-9]\d{0,18}$/),
 });
@@ -137,6 +138,7 @@ export class AgentsController {
     private readonly withdrawals: WithdrawalsService,
     private readonly disputes: DisputesService,
     private readonly idempotency: IdempotencyService,
+    private readonly funding: FundingService,
   ) {}
 
   /** The owner asks for the (SIMULATED) agent licence and opens the electronic float. */
@@ -295,7 +297,11 @@ export class AgentsController {
     @Headers('x-simulated-bank-signature') signature: string | undefined,
     @CorrelationId() correlationId: string | null,
   ) {
-    return this.liquidity.settle(parseBody(settlementSchema, body), signature, correlationId);
+    const notice = parseBody(settlementSchema, body);
+    // Employer funding (FD-…, ADR-0011) or agent liquidity (LQ-…): the reference says which.
+    return isFundingReference(notice.transfer_reference)
+      ? this.funding.settle(notice, signature, correlationId)
+      : this.liquidity.settle(notice, signature, correlationId);
   }
 
   // ------------------------------------------------------------------------------------------
