@@ -78,7 +78,7 @@ export async function grant(
   actor: BusinessUser,
   orgId: string,
   member: SignedUpUser,
-  role: 'OWNER' | 'MANAGER' | 'CASHIER',
+  role: 'OWNER' | 'MANAGER' | 'CASHIER' | 'PAYROLL_PREPARER' | 'PAYROLL_APPROVER',
   locationId?: string,
   status = 201,
 ) {
