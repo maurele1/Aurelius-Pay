@@ -187,6 +187,31 @@ describe('home', () => {
     expect(screen.getByText(/frais et taxes du paiement d’origine ne le sont pas/)).toBeTruthy();
   });
 
+  it('shows a salary with the employer and the period', async () => {
+    const backend = new FakeBackend().on(`GET /accounts/${ACCOUNT_ID}/activity`, () => ({
+      status: 200,
+      body: {
+        items: [
+          {
+            ...incoming,
+            activity_id: 'in:77777777-7777-4777-8777-777777777777',
+            kind: 'SALARY',
+            amount_minor: '150000',
+            principal_minor: '150000',
+            salary_period: '2026-11',
+            counterparty: {
+              display_name: 'Employeur Test SARL',
+              account_number_masked: 'APCM •••• 9012',
+            },
+          },
+        ],
+        next_cursor: null,
+      },
+    }));
+    await setup(allRoutes, '/history', { backend });
+    expect(await screen.findByText('Salaire de Employeur Test SARL · 2026-11')).toBeTruthy();
+  });
+
   it('shows a cash deposit with the agent and its point', async () => {
     const backend = new FakeBackend().on(`GET /accounts/${ACCOUNT_ID}/activity`, () => ({
       status: 200,

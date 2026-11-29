@@ -223,6 +223,7 @@ export const fr = {
     allStates: 'Tous les statuts',
     sentTo: 'À {{name}}',
     refundFrom: 'Remboursement de {{name}}',
+    salaryFrom: 'Salaire de {{name}} · {{period}}',
     cashDepositAt: 'Dépôt d’espèces chez {{name}}',
     cashWithdrawalAt: 'Retrait d’espèces chez {{name}}',
     refundNotice:

@@ -137,6 +137,21 @@ describe('payroll batches', () => {
     expect((await balanceOf(http, a!)).available).toBe(aBefore + 150000n);
     expect(await orgBalance(http, e.owner, e.orgId)).toBe(400000n - 150110n);
 
+    // The employee sees it as a salary, with the period and the employer, never the fee.
+    const activity = await http()
+      .get(`/v1/accounts/${a!.accountId}/activity`)
+      .set(bearer(a!.accessToken))
+      .expect(200);
+    const salary = activity.body.items.find((i: { kind: string }) => i.kind === 'SALARY');
+    expect(salary).toMatchObject({
+      direction: 'IN',
+      state: 'COMPLETED',
+      amount_minor: '150000',
+      salary_period: '2026-11',
+      fee_minor: null,
+    });
+    expect(salary.counterparty.display_name).toContain('Employeur Test');
+
     const view = await http()
       .get(`/v1/payroll-batches/${batchId}`)
       .set(bearer(e.approver.businessToken))
