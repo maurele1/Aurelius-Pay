@@ -14,6 +14,37 @@ type SessionTokens = Schemas['SessionTokens'];
 export type CaseType = Schemas['CaseType'];
 export type QueueItem = Schemas['QueueItem'];
 export type OpsCase = Schemas['OpsCase'];
+export type FeeRuleInput = Schemas['FeeRuleInput'];
+export type TaxRuleInput = Schemas['TaxRuleInput'];
+export type PricingRule = Schemas['PricingRule'] & Record<string, unknown>;
+export interface CheckRun {
+  run_id: string;
+  business_date: string;
+  status: 'PASSED' | 'FAILED';
+  findings: number;
+  started_at: string;
+  finished_at: string;
+}
+export interface AuditEvent {
+  id: string;
+  at: string;
+  actor: { user_id: string; staff_name: string | null } | null;
+  action: string;
+  object_type: string;
+  object_id: string | null;
+  correlation_id: string | null;
+  details: Record<string, unknown>;
+}
+export interface AccessEntry {
+  id: string;
+  at: string;
+  staff: { staff_user_id: string; display_name: string };
+  subject_user_id: string;
+  case_type: string;
+  case_id: string;
+  purpose: string;
+}
+export type AuditFilters = Record<string, string>;
 export type CaseDecision =
   'CAPTURE' | 'RELEASE' | 'APPROVE' | 'REJECT' | 'TAKE' | 'NOTE' | 'CLOSE_NO_CREDIT';
 
@@ -24,6 +55,7 @@ export const CASE_SLUGS: Record<CaseType, string> = {
   KYC: 'kyc',
   KYB: 'kyb',
   DISPUTE: 'dispute',
+  RECONCILIATION: 'reconciliation',
 };
 export const caseTypeOf = (slug: string): CaseType | null =>
   (Object.keys(CASE_SLUGS) as CaseType[]).find((t) => CASE_SLUGS[t] === slug) ?? null;
@@ -40,7 +72,26 @@ export type NewOpsRequest =
   | { kind: 'ROLE_GRANT' | 'ROLE_REVOKE'; reason: string; staff_user_id: string; role: StaffRole }
   | { kind: 'STAFF_SUSPEND'; reason: string; staff_user_id: string }
   | { kind: 'RECOVERY_APPROVAL'; reason: string; recovery_case_id: string }
-  | { kind: 'DISPUTE_CREDIT'; reason: string; dispute_id: string; amount_minor: string };
+  | { kind: 'DISPUTE_CREDIT'; reason: string; dispute_id: string; amount_minor: string }
+  | { kind: 'FEE_RULE_CHANGE'; reason: string; action: 'NEW_VERSION'; rule: FeeRuleInput }
+  | { kind: 'TAX_RULE_CHANGE'; reason: string; action: 'NEW_VERSION'; rule: TaxRuleInput }
+  | {
+      kind: 'FEE_RULE_CHANGE' | 'TAX_RULE_CHANGE';
+      reason: string;
+      action: 'END';
+      rule_id: string;
+      ends_at: string;
+    }
+  | {
+      kind: 'ADJUSTMENT';
+      reason: string;
+      reconciliation_item_id: string;
+      account_number: string;
+      direction: 'CREDIT' | 'DEBIT';
+      counterpart: 'SUSPENSE' | 'LOSSES_AND_RETURNS';
+      amount_minor: string;
+    }
+  | { kind: 'RECONCILIATION_CLOSE'; reason: string; reconciliation_item_id: string };
 
 /** WebAuthn JSON as produced and consumed by @simplewebauthn/browser. */
 export type PasskeyOptions = Record<string, unknown>;
@@ -48,6 +99,8 @@ export type PasskeyResponse = Record<string, unknown>;
 
 interface Options {
   body?: unknown;
+  /** The answer is a file (CSV), returned as text. */
+  text?: boolean;
   auth?: 'session' | 'none' | { bearer: string };
 }
 
@@ -98,6 +151,7 @@ export class Api {
       throw AppError.offline();
     }
     if (res.status === 204) return undefined as T;
+    if (opts.text && res.ok) return (await res.text()) as T;
     const body = (await res.json().catch(() => ({}))) as {
       error?: { code?: string; message?: string; details?: Record<string, unknown> };
     };
@@ -213,6 +267,40 @@ export class Api {
     return this.send<OpsRequest>('POST', `/ops/requests/${id}/cancel`);
   }
 
+  // ---- finance and audit (ADR-0015) ----
+  pricingRules() {
+    return this.send<{ fee_rules: PricingRule[]; tax_rules: PricingRule[]; simulation: boolean }>(
+      'GET',
+      '/ops/pricing/rules',
+    );
+  }
+  ledgerChecks() {
+    return this.send<{ runs: CheckRun[] }>('GET', '/ops/ledger-checks');
+  }
+  reportMismatch(input: { currency: 'XAF'; difference_minor: string; description: string }) {
+    return this.send<{ reconciliation_item_id: string; reference: string }>(
+      'POST',
+      '/ops/reconciliation-items',
+      { body: input },
+    );
+  }
+  auditEvents(filters: AuditFilters) {
+    return this.send<{ events: AuditEvent[]; next_before: string | null }>(
+      'GET',
+      `/ops/audit/events${query(filters)}`,
+    );
+  }
+  auditAccess(filters: AuditFilters) {
+    return this.send<{ entries: AccessEntry[]; next_before: string | null }>(
+      'GET',
+      `/ops/audit/access${query(filters)}`,
+    );
+  }
+  /** The CSV text of an export (at most 10 000 rows), with the same filters. */
+  auditExport(log: 'events' | 'access', filters: AuditFilters) {
+    return this.send<string>('GET', `/ops/audit/${log}/export${query(filters)}`, { text: true });
+  }
+
   // ---- work queues (ADR-0014) ----
   queue(type: CaseType) {
     return this.send<{ case_type: CaseType; items: QueueItem[] }>(
@@ -232,4 +320,10 @@ export class Api {
       body: { decision, note },
     });
   }
+}
+
+/** A query string from the filters that are set. */
+function query(filters: AuditFilters): string {
+  const set = Object.entries(filters).filter(([, v]) => v !== '');
+  return set.length ? `?${new URLSearchParams(set).toString()}` : '';
 }

@@ -124,6 +124,8 @@ function RequestCard({
   const role = r.payload['role'];
   const credit = r.payload['amount_minor'];
   const currency = r.payload['currency'];
+  const rule = r.payload['rule'] as Record<string, unknown> | undefined;
+  const direction = r.payload['direction'];
 
   return (
     <section className="card" data-testid={`request-${r.request_id}`}>
@@ -141,6 +143,28 @@ function RequestCard({
       ) : null}
       {typeof role === 'string' ? (
         <p>{t('requests.payloadRole', { role: t(`roles.${role}`) })}</p>
+      ) : null}
+      {rule && typeof rule === 'object' ? (
+        <p data-testid="request-rule">
+          {t('requests.payloadRule', {
+            code: String(rule['rule_code'] ?? rule['tax_code'] ?? ''),
+            version: String(rule['version'] ?? ''),
+            rate: (Number(rule['rate_bp']) / 100).toLocaleString(),
+            date: typeof rule['effective_from'] === 'string' ? date(rule['effective_from']) : '',
+          })}
+        </p>
+      ) : null}
+      {r.payload['action'] === 'END' && typeof r.payload['ends_at'] === 'string' ? (
+        <p>{t('requests.payloadEnd', { date: date(r.payload['ends_at']) })}</p>
+      ) : null}
+      {typeof direction === 'string' ? (
+        <p data-testid="request-adjustment">
+          {t('requests.payloadAdjustment', {
+            direction: t(`case.directions.${direction}`),
+            account: String(r.payload['account_number'] ?? ''),
+            counterpart: t(`case.counterparts.${String(r.payload['counterpart'])}`),
+          })}
+        </p>
       ) : null}
       {typeof credit === 'string' ? (
         <p data-testid="request-amount">

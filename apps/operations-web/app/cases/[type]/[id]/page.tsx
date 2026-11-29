@@ -130,7 +130,11 @@ function CaseView({
       ) : c.open && !c.pending_request_id ? (
         <p className="notice info">{t('case.readOnly')}</p>
       ) : null}
-      {c.can_request ? <RequestForm c={c} onDone={onDone} /> : null}
+      {c.can_request === 'ADJUSTMENT' ? (
+        <ResolutionForm c={c} onDone={onDone} />
+      ) : c.can_request ? (
+        <RequestForm c={c} onDone={onDone} />
+      ) : null}
     </>
   );
 }
@@ -252,6 +256,120 @@ function RequestForm({ c, onDone }: { c: OpsCase; onDone: (outcome: string) => v
         type="button"
         data-testid="submit-request"
         disabled={busy || reason.trim().length < 5 || (credit && !validAmount)}
+        onClick={() => void submit()}
+      >
+        {t('staff.submit')}
+      </button>
+    </section>
+  );
+}
+
+/**
+ * Resolves a reconciliation item (ADR-0015): an adjustment through Suspense or Losses and returns,
+ * or a closing without money. Another finance member approves either; a balance never goes negative.
+ */
+function ResolutionForm({ c, onDone }: { c: OpsCase; onDone: (outcome: string) => void }) {
+  const { t } = useI18n();
+  const { api } = useServices();
+  const stepUp = useStepUp();
+  const errorText = useErrorText();
+  const [mode, setMode] = useState<'ADJUSTMENT' | 'RECONCILIATION_CLOSE'>('ADJUSTMENT');
+  const [account, setAccount] = useState('');
+  const [direction, setDirection] = useState<'CREDIT' | 'DEBIT'>('CREDIT');
+  const [counterpart, setCounterpart] = useState<'SUSPENSE' | 'LOSSES_AND_RETURNS'>('SUSPENSE');
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const adjust = mode === 'ADJUSTMENT';
+  const ready =
+    reason.trim().length >= 5 &&
+    (!adjust || (/^[1-9][0-9]{0,15}$/.test(amount) && account.trim().length >= 10));
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await stepUp(() =>
+        api.createRequest(
+          adjust
+            ? {
+                kind: 'ADJUSTMENT',
+                reason: reason.trim(),
+                reconciliation_item_id: c.case_id,
+                account_number: account.trim(),
+                direction,
+                counterpart,
+                amount_minor: amount,
+              }
+            : {
+                kind: 'RECONCILIATION_CLOSE',
+                reason: reason.trim(),
+                reconciliation_item_id: c.case_id,
+              },
+        ),
+      );
+      setReason('');
+      onDone('REQUESTED');
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="card" data-testid="prepare-resolution">
+      <h2>{t('case.resolveTitle')}</h2>
+      <p>{t('case.resolveBody')}</p>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <label className="field">
+        <span>{t('case.resolution')}</span>
+        <select name="mode" value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
+          <option value="ADJUSTMENT">{t('case.modes.ADJUSTMENT')}</option>
+          <option value="RECONCILIATION_CLOSE">{t('case.modes.RECONCILIATION_CLOSE')}</option>
+        </select>
+      </label>
+      {adjust ? (
+        <>
+          <Field
+            label={t('case.accountNumber')}
+            name="account"
+            value={account}
+            onChange={setAccount}
+          />
+          <label className="field">
+            <span>{t('case.direction')}</span>
+            <select
+              name="direction"
+              value={direction}
+              onChange={(e) => setDirection(e.target.value as typeof direction)}
+            >
+              <option value="CREDIT">{t('case.directions.CREDIT')}</option>
+              <option value="DEBIT">{t('case.directions.DEBIT')}</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>{t('case.counterpart')}</span>
+            <select
+              name="counterpart"
+              value={counterpart}
+              onChange={(e) => setCounterpart(e.target.value as typeof counterpart)}
+            >
+              <option value="SUSPENSE">{t('case.counterparts.SUSPENSE')}</option>
+              <option value="LOSSES_AND_RETURNS">
+                {t('case.counterparts.LOSSES_AND_RETURNS')}
+              </option>
+            </select>
+          </label>
+          <Field label={t('case.adjustAmount')} name="amount" value={amount} onChange={setAmount} />
+        </>
+      ) : null}
+      <Field label={t('staff.reason')} name="reason" value={reason} onChange={setReason} />
+      <button
+        type="button"
+        data-testid="submit-resolution"
+        disabled={busy || !ready}
         onClick={() => void submit()}
       >
         {t('staff.submit')}

@@ -16,6 +16,7 @@ export const QUEUE_ROLES: Record<CaseType, readonly StaffRole[]> = {
   KYC: ['COMPLIANCE', 'AUDITOR'],
   KYB: ['COMPLIANCE', 'AUDITOR'],
   DISPUTE: ['SUPPORT', 'FINANCE', 'AUDITOR'],
+  RECONCILIATION: ['FINANCE', 'AUDITOR'],
 };
 
 export const queuesFor = (roles: readonly StaffRole[]) =>
