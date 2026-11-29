@@ -8,6 +8,7 @@ import { FakeAuthenticator } from './fake-authenticator.js';
 
 export const PEPPER = Buffer.alloc(32, 7).toString('base64'); // test-only
 export const LINK_KEY = Buffer.alloc(32, 9).toString('base64'); // test-only
+export const BANK_KEY = Buffer.alloc(32, 11).toString('base64'); // test-only (simulated bank)
 export const TERMS = '2026-11-draft';
 export const GOOD_PIN = '483920';
 
@@ -23,6 +24,7 @@ export function useApi() {
         DATABASE_URL: databaseUrl,
         PIN_PEPPER: PEPPER,
         PAYMENT_LINK_KEY: LINK_KEY,
+        SIMULATED_BANK_KEY: BANK_KEY,
       }),
     );
     await ctx.app.init();
