@@ -5,6 +5,13 @@ import Devices from '../../app/account/devices';
 import LimitsScreen from '../../app/account/limits';
 import ComingSoon from '../../app/coming-soon';
 import Deposit from '../../app/deposit';
+import GroupScreen from '../../app/groups/[id]/index';
+import Invite from '../../app/groups/[id]/invite';
+import Proposals from '../../app/groups/[id]/proposals';
+import ProposeRules from '../../app/groups/[id]/rules';
+import Schedule from '../../app/groups/[id]/schedule';
+import Groups from '../../app/groups/index';
+import NewGroup from '../../app/groups/new';
 import History from '../../app/history/index';
 import Home from '../../app/home';
 import Start from '../../app/index';
@@ -69,4 +76,11 @@ export const allRoutes = {
   'account/limits': LimitsScreen,
   'account/business-link': BusinessLink,
   'account/change-pin': ChangePin,
+  'groups/index': Groups,
+  'groups/new': NewGroup,
+  'groups/[id]/index': GroupScreen,
+  'groups/[id]/invite': Invite,
+  'groups/[id]/rules': ProposeRules,
+  'groups/[id]/schedule': Schedule,
+  'groups/[id]/proposals': Proposals,
 };

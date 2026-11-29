@@ -15,6 +15,7 @@ export default function Review() {
   const flow = useSendFlow();
   const errorText = useErrorText();
   const quote = flow.get().quote;
+  const contribution = flow.get().contribution;
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,6 +52,14 @@ export default function Review() {
 
   return (
     <Screen title={t('send.reviewTitle')}>
+      {contribution ? (
+        <Notice>
+          {t('groups.payingContribution', {
+            group: contribution.group_name,
+            round: contribution.round_no,
+          })}
+        </Notice>
+      ) : null}
       <Heading>{t('send.recipient')}</Heading>
       <Row label={quote.recipient.display_name} value={quote.recipient.account_number_masked} />
       <Row label={t('send.principal')} value={money(quote.principal_minor)} />
@@ -74,7 +83,14 @@ export default function Review() {
       {expired ? (
         <Button
           label={t('send.newQuote')}
-          onPress={() => router.replace('/send/amount')}
+          onPress={() =>
+            contribution
+              ? router.replace({
+                  pathname: '/groups/[id]/schedule',
+                  params: { id: contribution.group_id },
+                })
+              : router.replace('/send/amount')
+          }
           testID="new-quote"
         />
       ) : (

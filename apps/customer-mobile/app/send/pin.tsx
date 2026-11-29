@@ -67,7 +67,16 @@ export default function PaymentPin() {
         setStepUp(true);
       } else if (isAppError(e) && (e.code === 'QUOTE_EXPIRED' || e.code === 'QUOTE_CHANGED')) {
         setError(errorText(e));
-        router.replace('/send/amount');
+        const contribution = flow.get().contribution;
+        if (contribution) {
+          // A contribution's quote is asked again from the group's calendar, never retyped.
+          router.replace({
+            pathname: '/groups/[id]/schedule',
+            params: { id: contribution.group_id },
+          });
+        } else {
+          router.replace('/send/amount');
+        }
       } else if (
         isAppError(e) &&
         [
@@ -78,7 +87,11 @@ export default function PaymentPin() {
           'CONFLICT',
         ].includes(e.code)
       ) {
-        router.replace({ pathname: '/send/status', params: { refused: e.code } });
+        const reason = e.details['reason'];
+        router.replace({
+          pathname: '/send/status',
+          params: { refused: e.code, ...(typeof reason === 'string' ? { reason } : {}) },
+        });
       } else {
         setError(e instanceof PasskeyCancelled ? t('passkey.cancelled') : errorText(e));
       }

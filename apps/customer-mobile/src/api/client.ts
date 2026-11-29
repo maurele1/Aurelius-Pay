@@ -22,6 +22,20 @@ export type AgentPoint = Schemas['AgentPoint'];
 export type WithdrawalQuote = Schemas['CashWithdrawalQuote'];
 export type Withdrawal = Schemas['CashWithdrawal'];
 export type Dispute = Schemas['Dispute'];
+export type Group = Schemas['Group'];
+export type GroupRules = Schemas['GroupRules'];
+export type GroupRound = Schemas['GroupSchedules']['rounds'][number];
+export type ContributionQuote = Schemas['ContributionQuote'];
+export type DistributionProposal = Schemas['DistributionProposal'];
+
+/** What a responsible proposes; the server checks every member is in the order once. */
+export interface RulesProposal {
+  contribution_minor: string;
+  frequency: 'WEEKLY' | 'MONTHLY';
+  start_date: string;
+  exit_terms: string;
+  payout_order: string[];
+}
 
 /** The proofs of one withdrawal: the customer's PIN token and this phone's passkey signature. */
 export interface WithdrawalRequest {
@@ -261,5 +275,71 @@ export class Api extends ApiClient {
       idempotencyKey,
       body: { category: 'CASH_NOT_RECEIVED', cash_operation_id: operationId, description },
     });
+  }
+
+  // ---- tontines, DIRECT mode (spec ch. 10, DEC-12) ----
+  groups() {
+    return this.send<{ groups: Group[] }>('GET', '/groups');
+  }
+  group(id: string) {
+    return this.send<Group>('GET', `/groups/${id}`);
+  }
+  createGroup(name: string, currency: string, accountId: string) {
+    return this.send<Group>('POST', '/groups', {
+      body: { name, currency, payment_account_id: accountId },
+    });
+  }
+  inviteToGroup(id: string, accountNumber: string, role: 'MEMBER' | 'RESPONSIBLE') {
+    return this.send<Group>('POST', `/groups/${id}/invitations`, {
+      body: { account_number: accountNumber, role },
+    });
+  }
+  joinGroup(id: string, accountId: string) {
+    return this.send<Group>('POST', `/groups/${id}/join`, {
+      body: { payment_account_id: accountId },
+    });
+  }
+  declineGroup(id: string) {
+    return this.send<{ group_id: string; status: 'DECLINED' }>('POST', `/groups/${id}/decline`);
+  }
+  proposeRules(id: string, rules: RulesProposal) {
+    return this.send<Group>('POST', `/groups/${id}/rule-versions`, { body: rules });
+  }
+  /** Accepts exactly the version shown: a newer one gives QUOTE_CHANGED. */
+  acceptRules(id: string, versionNo: number, rulesHash: string) {
+    return this.send<Group>('POST', `/groups/${id}/consents`, {
+      body: { version_no: versionNo, rules_hash: rulesHash },
+    });
+  }
+  groupSchedules(id: string) {
+    return this.send<{ group_id: string; currency: string; rounds: GroupRound[] }>(
+      'GET',
+      `/groups/${id}/schedules`,
+    );
+  }
+  /** A quote for the caller's own contribution; then the usual order, PIN and passkey. */
+  contributionQuote(contributionId: string, idempotencyKey: string) {
+    return this.send<ContributionQuote>('POST', '/contribution-quotes', {
+      idempotencyKey,
+      body: { contribution_id: contributionId },
+    });
+  }
+  distributionProposals(groupId: string) {
+    return this.send<{ proposals: DistributionProposal[] }>(
+      'GET',
+      `/groups/${groupId}/distribution-proposals`,
+    );
+  }
+  proposeDistribution(groupId: string, roundA: number, roundB: number, reason: string) {
+    return this.send<DistributionProposal>('POST', '/distribution-proposals', {
+      body: { group_id: groupId, round_a: roundA, round_b: roundB, reason },
+    });
+  }
+  answerDistribution(proposalId: string, decision: 'APPROVE' | 'REJECT') {
+    return this.send<DistributionProposal>(
+      'POST',
+      `/distribution-proposals/${proposalId}/approvals`,
+      { body: { decision } },
+    );
   }
 }
