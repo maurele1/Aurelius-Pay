@@ -89,6 +89,10 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Tontine groups: at most 50 members and 2 responsibles; weekly or monthly; first round within a year; 30 invitations per user and hour (Phase 7 plan) | `services/api/src/groups/groups.policy.ts` | Product | 2026-11-29 |
 | Tontine reminder 2 days before the due date; a contribution is LATE the day after it (Phase 7 plan) | `services/workers/src/group-schedules.ts` | Spec ch. 27 (durations), product | 2026-11-29 |
 | Tontine rules change only when every active member accepted the new version; during a cycle only the amount and exit terms change (Phase 7 decision 7) | `services/api/src/groups/groups.service.ts` | Product | 2026-11-29 |
+| Operations sessions: refresh 15 min (idle limit), no refresh 8 h after login, "recent" passkey check 5 min before preparing or deciding a request (Phase 8 decision 5) | `services/api/src/access/access.policy.ts` | DEC-06, security team | 2026-11-29 |
+| Staff enrollment code valid 24 h, once; a two-person request expires after 7 days; at least two active access administrators always remain (Phase 8 plan) | `access.policy.ts`, `services/api/src/operations/operations.policy.ts` | Security team, operations | 2026-11-29 |
+| Staff roles SUPPORT / COMPLIANCE / FRAUD / FINANCE / AUDITOR / ACCESS_ADMIN; AUDITOR alone, ACCESS_ADMIN never with FINANCE or FRAUD (ADR-0013) | `services/api/src/operations/staff.ts`, `database/migrations/0012_operations.sql` | Product, security team | 2026-11-29 |
+| Staff charter version `staff-charter-draft` (no real internal charter yet) | `services/api/src/operations/staff.ts` | Legal, HR | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
 | Terms version `2026-11-draft` (no real terms yet) | `accounts.policy.ts` | Legal | 2026-11-29 |
@@ -119,3 +123,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0010 — The agent app and the customer's cash screens](ADR-0010-agent-app.md)
 - [ADR-0011 — Employer funding and payroll](ADR-0011-payroll.md)
 - [ADR-0012 — Rotating tontines (DIRECT mode)](ADR-0012-tontines.md)
+- [ADR-0013 — Operations staff, access and the operations portal](ADR-0013-operations-access.md)
