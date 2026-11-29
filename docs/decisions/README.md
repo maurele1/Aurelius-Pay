@@ -59,6 +59,10 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Payment request and its link valid 15 min by default, 7 days at most | `invoices.policy.ts` | Product, spec ch. 27 (durations) | 2026-11-29 |
 | Payment links signed with HMAC-SHA256 under `PAYMENT_LINK_KEY` (rotation not built yet) | `services/api/src/invoices/payment-links.ts` | Security team | 2026-11-29 |
 | QR and link scheme `aurelius:pay?v=1&…` | `payment-links.ts`, apps | DEC-01 (domain) | 2026-11-29 |
+| Refunds return the principal only, free: FICTIONAL rules `FICTIONAL_REFUND_FEE` (0) and `FICTIONAL_TAX_ON_REFUND_FEE` (10 % of a 0 fee) (approved by Marc 2026-11-29, decision 2) | `database/seeds/placeholder_pricing.sql` | DEC-19 (returns and refunds), DEC-09 | 2026-11-29 |
+| Refunds above 100 000 XAF need a second approver (approved by Marc 2026-11-29, decision 3); a cashier prepares, only owners and managers approve | `services/api/src/refunds/refunds.policy.ts`, `services/api/src/organizations/roles.ts` | DEC-19, product | 2026-11-29 |
+| Refund quote valid 15 min; refund order waits 72 h for approval, then expires | `refunds.policy.ts` | Spec ch. 27 (durations) | 2026-11-29 |
+| No risk scoring or business limits on refunds (the refund only returns money to the payer, up to what was paid) | `services/api/src/refunds/refunds.service.ts` | DEC-10, Phase 8 | 2026-11-29 |
 | Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
@@ -84,3 +88,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0004 — Phase 3 review fixes and the API of the customer app](ADR-0004-customer-app-api.md)
 - [ADR-0005 — Businesses, roles and the Business portal](ADR-0005-businesses.md)
 - [ADR-0006 — Invoices, SIMULATED billers, payment requests, links and QR](ADR-0006-invoices.md)
+- [ADR-0007 — Refunds](ADR-0007-refunds.md)
