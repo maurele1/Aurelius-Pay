@@ -7,8 +7,8 @@ import { APP_CONFIG, PG_POOL } from '../tokens.js';
 import type { FeeRule, Rounding, TaxRule } from './pricing.js';
 import type { OperationType } from './views.js';
 
-/** Every priced operation: the payment types, and refunds (ADR-0007). */
-export type PricedOperation = OperationType | 'REFUND';
+/** Every priced operation: the payment types, refunds (ADR-0007) and cash deposits (ADR-0008). */
+export type PricedOperation = OperationType | 'REFUND' | 'CASH_DEPOSIT';
 
 export interface PricingContext {
   operationType: PricedOperation;

@@ -8,7 +8,7 @@ import { PG_POOL } from '../tokens.js';
 import { type Membership, OrganizationsService } from './organizations.service.js';
 import { can } from './roles.js';
 
-export type LocationService = 'SALES' | 'INVOICES';
+export type LocationService = 'SALES' | 'INVOICES' | 'CASH';
 
 interface LocationRow {
   id: string;
@@ -56,18 +56,46 @@ export class LocationsService {
   async create(
     userId: string,
     orgId: string,
-    input: { name: string; address: string; city: string; services: LocationService[] },
+    input: {
+      name: string;
+      address: string;
+      city: string;
+      services: LocationService[];
+      opening_hours?: string | undefined;
+    },
     correlationId: string | null,
   ) {
     return inTransaction(this.pool, async (db) => {
       const m = await this.orgs.require(userId, orgId, 'locations.manage', db);
       this.orgs.requireActive(m);
+      const cash = input.services.includes('CASH');
+      if (cash) {
+        // Cash services need an active agent licence (ADR-0008).
+        const agent = await db.query<{ status: string }>(
+          'SELECT status FROM app.agent_profiles WHERE organization_id = $1 FOR SHARE',
+          [orgId],
+        );
+        if (agent.rows[0]?.status !== 'ACTIVE') {
+          throw new ApiError('ACCOUNT_RESTRICTED', 'Cash services need an active agent licence');
+        }
+      } else if (input.opening_hours) {
+        throw new ApiError('VALIDATION_FAILED', 'Opening hours are for agent points', {
+          fields: ['opening_hours'],
+        });
+      }
       const { rows } = await db.query<LocationRow>(
         `INSERT INTO app.merchant_locations (organization_id, name, address, city, services, created_by_user_id)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
         [orgId, input.name, input.address, input.city, [...new Set(input.services)], userId],
       );
       const loc = rows[0]!;
+      if (cash) {
+        await db.query(
+          `INSERT INTO app.agent_points (location_id, organization_id, opening_hours)
+           VALUES ($1, $2, $3)`,
+          [loc.id, orgId, input.opening_hours ?? null],
+        );
+      }
       await this.audit.record(
         {
           actorUserId: userId,
