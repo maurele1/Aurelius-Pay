@@ -11,6 +11,12 @@ export class FakeAuthenticator {
   private readonly publicJwk: { x: string; y: string };
   private counter = 0;
   userHandle?: string;
+  /**
+   * Synced passkeys (iCloud Keychain, Google Password Manager) always report a signature count of 0.
+   * Tests that race several pre-signed assertions use this, since a counting authenticator's
+   * assertions arriving out of order are rightly refused as a possible clone.
+   */
+  reportsZeroCounter = false;
 
   constructor(
     readonly rpId = 'localhost',
@@ -74,7 +80,7 @@ export class FakeAuthenticator {
 
   /** Answers navigator.credentials.get() for the given server options. */
   assert(options: { challenge: string }, overrides: { origin?: string; key?: KeyObject } = {}) {
-    this.counter += 1;
+    if (!this.reportsZeroCounter) this.counter += 1;
     const clientDataJSON = this.clientData('webauthn.get', options.challenge, overrides.origin);
     const count = Buffer.alloc(4);
     count.writeUInt32BE(this.counter);

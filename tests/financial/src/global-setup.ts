@@ -1,7 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import type { TestProject } from 'vitest/node';
-import { runMigrations } from '../../../services/api/src/database/migrate.js';
+import {
+  runMigrations,
+  seedPlaceholderPricing,
+} from '../../../services/api/src/database/migrate.js';
 
 /**
  * Creates a throwaway database, applies every migration as the owner, and drops it afterwards.
@@ -33,6 +36,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
     await runMigrations(owner);
     // XTS is the ISO 4217 code reserved for testing; used only to test currency mismatches.
     await owner.query("INSERT INTO ledger.currencies (code, minor_unit) VALUES ('XTS', 0)");
+    // Fictional fee and tax rules (XAF only): XTS stays without pricing to test the missing-config path.
+    await seedPlaceholderPricing(owner, 'test');
   } finally {
     await admin.query('SELECT pg_advisory_unlock(424242)');
     await owner.end();

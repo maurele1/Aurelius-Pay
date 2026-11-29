@@ -41,7 +41,14 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Session lengths: access 10 min, refresh 30 days; "recent" passkey check 5 min; signup token 24 h; recovery token 15 min; challenge 5 min | `access.policy.ts` | DEC-06 | 2026-11-29 |
 | 10 backup codes of 16 characters; 10 failed recovery attempts per account number per hour | `access.policy.ts` | DEC-06 | 2026-11-29 |
 | KYC: SIMULATED connector approving complete submissions (refuses production) | `services/api/src/identity/kyc.connector.ts` | DEC-07 | 2026-11-29 |
-| KYC levels and limits: none configured, accounts show `limits.status = NOT_CONFIGURED` | `services/api/src/accounts` | DEC-07 | 2026-11-29 |
+| KYC levels: none configured, accounts show `limits.status = NOT_CONFIGURED` | `services/api/src/accounts` | DEC-07 | 2026-11-29 |
+| **Fictional pricing** (approved by Marc 2026-11-29): fee 1 % of the principal, floor 50, cap 5 000 XAF, rounded down; tax 10 % of the fee, rounded down, collector `FICTIONAL_COLLECTOR`. Rows flagged `placeholder`, ignored in production, the API refuses to start there while one is active, the seed refuses to run there | `database/seeds/placeholder_pricing.sql` | DEC-08 (fees), DEC-09 (taxes and collector) | 2026-11-29 |
+| Rounding of fees and taxes: integer arithmetic, rounded down by default (each rule names its rounding) | `services/api/src/payments/pricing.ts` | Finance (spec ch. 13) | 2026-11-29 |
+| Payment limits XAF: 500 000 per payment, 1 000 000 per day, 3 000 000 per month (total debited, fees and taxes included); not yet per KYC level | `services/api/src/payments/payments.policy.ts` | DEC-07 | 2026-11-29 |
+| Risk thresholds: step-up (fresh passkey login) when less than 10 % would remain and the debit is at least 20 000, or first payment to a beneficiary from 100 000; review from 50 000 within 24 h of recovery, PIN change or new device; review above 300 000 per hour or 750 000 per 24 h | `payments.policy.ts` | DEC-10 | 2026-11-29 |
+| Quote valid 5 min; PIN verification token and payment challenge 2 min; beneficiary lookup 10 min, 30 lookups per user per hour; review hold 72 h; Idempotency-Key retaken after 60 s if a call crashed | `payments.policy.ts` | Spec ch. 27 (durations) | 2026-11-29 |
+| Business day and limit periods in `Africa/Douala` | `payments.policy.ts` | Finance | 2026-11-29 |
+| Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
 | Terms version `2026-11-draft` (no real terms yet) | `accounts.policy.ts` | Legal | 2026-11-29 |
@@ -52,6 +59,9 @@ Approved by Marc with the Phase 2 plan (2026-11-29): `VALIDATION_FAILED` (400),
 `AUTHENTICATION_REQUIRED` (401), `PERMISSION_DENIED` (403), `NOT_FOUND` (404), `CONFLICT` (409),
 `RATE_LIMITED` (429), plus `INTERNAL_ERROR` (500) for unexpected failures.
 
+Approved by Marc with the Phase 3 plan (2026-11-29): `PRICING_NOT_CONFIGURED` (422) when no
+approved fee rule, no tax rule, or no limit applies to an operation (never priced at zero by default).
+
 Fees and taxes in `tests/financial/src/examples.spec.ts` (100 and 25 FCFA) are the spec's fictional
 teaching values from ch. 15, used only in tests. They are not a tariff.
 
@@ -59,3 +69,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 
 - [ADR-0001 — Ledger design and concurrency control](ADR-0001-ledger.md)
 - [ADR-0002 — Identity, passkeys, PIN and recovery](ADR-0002-identity-access.md)
+- [ADR-0003 — Quotes, pricing rules, payment authorization](ADR-0003-payments.md)

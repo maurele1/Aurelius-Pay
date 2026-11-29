@@ -1,0 +1,38 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import pg from 'pg';
+import { stdoutLog } from './log.js';
+import { SimulatedNotificationConnector } from './notification.connector.js';
+import { processOutboxBatch } from './outbox-worker.js';
+
+const LOCAL_DATABASE_URL = 'postgres://aurelius:aurelius_dev@localhost:5432/aurelius';
+
+async function main(): Promise<void> {
+  const appEnv = process.env['APP_ENV'] ?? 'development';
+  const isLocal = appEnv === 'development' || appEnv === 'test';
+  const databaseUrl = process.env['DATABASE_URL'] ?? (isLocal ? LOCAL_DATABASE_URL : undefined);
+  if (!databaseUrl) throw new Error(`DATABASE_URL is required when APP_ENV=${appEnv}`);
+  const role = process.env['DATABASE_ROLE'] ?? 'aurelius_app';
+  if (!/^[a-z_][a-z0-9_]{0,62}$/.test(role)) throw new Error('Invalid DATABASE_ROLE');
+
+  // Throws in production: only simulated connectors exist at this stage.
+  const connector = new SimulatedNotificationConnector(appEnv, stdoutLog);
+  const pool = new pg.Pool({ connectionString: databaseUrl, options: `-c role=${role}`, max: 2 });
+  stdoutLog.warn('SIMULATION: notifications are recorded, never sent');
+
+  let stopping = false;
+  const stop = () => {
+    stopping = true;
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  while (!stopping) {
+    const n = await processOutboxBatch(pool, connector, stdoutLog);
+    if (n === 0) await sleep(2000);
+  }
+  await pool.end();
+}
+
+main().catch((err: unknown) => {
+  stdoutLog.warn('worker stopped', { error: err instanceof Error ? err.message : 'unknown' });
+  process.exitCode = 1;
+});

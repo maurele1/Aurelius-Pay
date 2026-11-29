@@ -13,4 +13,6 @@ production. `src/contract.spec.ts` checks that `packages/contracts/openapi.yaml`
 routes the API serves and every error code it can return.
 
 Current journeys: individual signup to an active account, passkey login, sessions and devices,
-payment PIN, recovery without SMS, and cross-user permission checks.
+payment PIN, recovery without SMS, cross-user permission checks, and internal payments (proofs,
+idempotency, risk outcomes, beneficiary lookup, receipts, outbox delivery, simulation guards).
+`src/payments-harness.ts` funds wallets as the schema owner (stand-in for cash-in, later phases).

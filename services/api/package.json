@@ -9,7 +9,8 @@
     "dev": "nest start --watch --exec \"node --env-file-if-exists=../../.env\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "migrate": "nest build && node dist/database/migrate-cli.js"
+    "migrate": "nest build && node dist/database/migrate-cli.js",
+    "seed:placeholder": "nest build && node dist/database/seed-cli.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
