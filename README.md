@@ -123,4 +123,7 @@ débit, crédit, frais et taxes écrits ensemble dans le registre.
   provisoires.
 - Les notifications passent par une table outbox ; le worker est **simulé** et n'envoie rien.
 
+- Un examen non tranché avant la fin de la réserve (72 h, provisoire) expire et libère les fonds.
+- Historique du compte (envoyés et reçus), limites et favoris : `docs/decisions/ADR-0004-customer-app-api.md`.
+
 Détails : `docs/decisions/ADR-0003-payments.md`. Valeurs provisoires : `docs/decisions/README.md`.

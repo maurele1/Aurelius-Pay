@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.3.0
+  version: 0.4.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -671,6 +671,114 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+  /v1/accounts/{id}/activity:
+    get:
+      operationId: listAccountActivity
+      summary: >
+        Payments sent (from authorization on) and received by the holder's account, newest first.
+        A received payment shows the payer's verified short name and masked number only; its
+        order_id is null (only the payer can open the order and its receipt).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: direction, in: query, required: false, schema: { type: string, enum: [IN, OUT] } }
+        - {
+            name: state,
+            in: query,
+            required: false,
+            schema: { $ref: '#/components/schemas/ActivityState' },
+          }
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 512 } }
+        - {
+            name: limit,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        '200':
+          description: Page of activity (another holder's account is reported as 404)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ActivityItem' } }
+                  next_cursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/accounts/{id}/limits:
+    get:
+      operationId: getAccountLimits
+      summary: Limits of the account (PLACEHOLDER values, DEC-07) and what was used in each period.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Limits
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountLimits' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/favorites:
+    get:
+      operationId: listFavorites
+      summary: The caller's favorite beneficiaries, newest first.
+      responses:
+        '200':
+          description: Favorites
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [favorites]
+                properties:
+                  favorites: { type: array, items: { $ref: '#/components/schemas/Favorite' } }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: addFavorite
+      summary: >
+        Adds a favorite from the caller's own beneficiary lookup or completed payment (exactly one),
+        never from a typed number. Adding an existing favorite returns it with 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                beneficiary_lookup_id: { type: string, format: uuid }
+                order_id: { type: string, format: uuid }
+                nickname: { type: string, minLength: 1, maxLength: 40 }
+      responses:
+        '200':
+          description: Already a favorite
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Favorite' }
+        '201':
+          description: Favorite added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Favorite' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/favorites/{id}:
+    delete:
+      operationId: removeFavorite
+      summary: Removes one of the caller's favorites.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearer:
@@ -1042,3 +1150,90 @@ components:
         channel: { type: string, enum: [APP] }
         support_reference: { type: string }
         simulation: { type: boolean }
+    ActivityState:
+      type: string
+      enum: [COMPLETED, PENDING, FAILED, CANCELLED]
+      description: >
+        PENDING = still being checked (review or processing), never shown as failed. CANCELLED
+        includes orders that expired during a review (funds released).
+    ActivityItem:
+      type: object
+      required:
+        [
+          activity_id,
+          direction,
+          kind,
+          state,
+          status_reason,
+          order_id,
+          currency,
+          amount_minor,
+          principal_minor,
+          fee_minor,
+          tax_total_minor,
+          counterparty,
+          occurred_at,
+          simulation,
+        ]
+      properties:
+        activity_id: { type: string }
+        direction: { type: string, enum: [IN, OUT] }
+        kind: { type: string, enum: [PAYMENT] }
+        state: { $ref: '#/components/schemas/ActivityState' }
+        status_reason: { type: [string, 'null'] }
+        order_id: { type: [string, 'null'], format: uuid }
+        currency: { type: string }
+        amount_minor:
+          allOf: [{ $ref: '#/components/schemas/Amount' }]
+          description: 'OUT: total debited (principal + fee + taxes). IN: amount credited.'
+        principal_minor: { $ref: '#/components/schemas/Amount' }
+        fee_minor: { type: [string, 'null'], pattern: '^-?[0-9]{1,19}$' }
+        tax_total_minor: { type: [string, 'null'], pattern: '^-?[0-9]{1,19}$' }
+        counterparty: { $ref: '#/components/schemas/Recipient' }
+        occurred_at: { type: string, format: date-time }
+        simulation: { type: boolean }
+    LimitPeriod:
+      type: object
+      required: [period_start, max_minor, used_minor, remaining_minor]
+      properties:
+        period_start: { type: string, format: date }
+        max_minor: { $ref: '#/components/schemas/Amount' }
+        used_minor: { $ref: '#/components/schemas/Amount' }
+        remaining_minor: { $ref: '#/components/schemas/Amount' }
+    AccountLimits:
+      type: object
+      required:
+        [account_id, currency, time_zone, per_operation_max_minor, daily, monthly, placeholder]
+      properties:
+        account_id: { type: string, format: uuid }
+        currency: { type: string }
+        time_zone: { type: string }
+        per_operation_max_minor:
+          allOf: [{ $ref: '#/components/schemas/Amount' }]
+          description: Compared with the total debit (principal + fee + taxes).
+        daily: { $ref: '#/components/schemas/LimitPeriod' }
+        monthly: { $ref: '#/components/schemas/LimitPeriod' }
+        placeholder: { type: boolean, description: 'true while limits are undecided (DEC-07)' }
+    Favorite:
+      type: object
+      required:
+        [
+          favorite_id,
+          nickname,
+          display_name,
+          account_number,
+          account_number_masked,
+          currency,
+          available,
+          created_at,
+        ]
+      properties:
+        favorite_id: { type: string, format: uuid }
+        nickname: { type: [string, 'null'] }
+        display_name: { type: string }
+        account_number: { type: string }
+        account_number_masked: { type: string }
+        currency: { type: string }
+        available:
+          { type: boolean, description: 'Whether the account can receive now; never why not' }
+        created_at: { type: string, format: date-time }
