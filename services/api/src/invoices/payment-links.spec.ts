@@ -25,8 +25,12 @@ describe('payment links', () => {
     const other = signPaymentLink(KEY, randomUUID());
     // Signature of one link on the id of another.
     expect(verifyPaymentLink(KEY, `${token.split('.')[0]}.${other.split('.')[1]}`)).toBeNull();
-    const flipped = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
-    expect(verifyPaymentLink(KEY, flipped)).toBeNull();
+    // The last character carries unused low bits: no other spelling of it is accepted.
+    for (let i = 0; i < 500; i++) {
+      const t = signPaymentLink(KEY, randomUUID());
+      const flipped = t.slice(0, -1) + (t.endsWith('A') ? 'B' : 'A');
+      expect(verifyPaymentLink(KEY, flipped)).toBeNull();
+    }
     expect(verifyPaymentLink(KEY, 'pl1_abc.def')).toBeNull();
     expect(verifyPaymentLink(KEY, '')).toBeNull();
   });
