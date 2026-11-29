@@ -4,7 +4,7 @@ import {
   formatAccountNumber,
   isValidAccountNumber,
   normalizeAccountNumber,
-} from './account-number';
+} from '@aurelius/ui/src/account-number';
 
 describe('account number check on the phone', () => {
   it('agrees with the server rule for every generated number (property)', () => {

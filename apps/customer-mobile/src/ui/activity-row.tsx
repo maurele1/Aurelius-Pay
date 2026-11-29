@@ -2,8 +2,8 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import type { ActivityItem } from '../api/client';
-import { formatMinor } from '../lib/money';
-import { colors, radius, space } from './theme';
+import { formatMinor } from '@aurelius/ui/src/money';
+import { colors, radius, space } from '@aurelius/ui/src/theme';
 
 /** One payment in a list. Sent: opens the order and its receipt. Received: no order to open. */
 export function ActivityRow({ item }: { item: ActivityItem }) {

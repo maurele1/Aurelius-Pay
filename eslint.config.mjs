@@ -44,7 +44,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/customer-mobile/**/*.{ts,tsx}'],
+    files: [
+      'apps/customer-mobile/**/*.{ts,tsx}',
+      'apps/agent-mobile/**/*.{ts,tsx}',
+      'packages/ui/**/*.{ts,tsx}',
+      'packages/security/**/*.{ts,tsx}',
+    ],
     languageOptions: { globals: { ...globals.browser, ...globals.jest } },
   },
   {
@@ -56,6 +61,9 @@ export default tseslint.config(
     files: [
       'apps/customer-mobile/app/**/*.tsx',
       'apps/customer-mobile/src/ui/**/*.tsx',
+      'apps/agent-mobile/app/**/*.tsx',
+      'apps/agent-mobile/src/ui/**/*.tsx',
+      'packages/ui/src/**/*.tsx',
       'apps/business-web/app/**/*.tsx',
       'apps/business-web/src/ui/**/*.tsx',
     ],
@@ -67,6 +75,9 @@ export default tseslint.config(
       'apps/customer-mobile/src/test/**/*.{ts,tsx}',
       'apps/customer-mobile/**/*.test.{ts,tsx}',
       'apps/customer-mobile/jest.setup.tsx',
+      'apps/agent-mobile/src/test/**/*.{ts,tsx}',
+      'apps/agent-mobile/**/*.test.{ts,tsx}',
+      'apps/agent-mobile/jest.setup.tsx',
       'apps/business-web/src/test/**/*.{ts,tsx}',
     ],
     rules: {

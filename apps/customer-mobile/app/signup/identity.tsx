@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import type { RegistrationStatus } from '../../src/api/client';
 import { useServices } from '../../src/services';
-import { Button, Field, Notice, Screen } from '../../src/ui/components';
-import { useErrorText } from '../../src/ui/state';
+import { Button, Field, Notice, Screen } from '@aurelius/ui/src/components';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 const DOCUMENTS = ['NATIONAL_ID', 'PASSPORT', 'RESIDENCE_PERMIT'] as const;
 

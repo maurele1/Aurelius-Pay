@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import type { Biller } from '../../src/api/client';
-import { isAppError } from '../../src/api/errors';
+import { isAppError } from '@aurelius/ui/src/api/errors';
 import { useServices } from '../../src/services';
 import { asLookup } from '../../src/state/pay-target';
 import { useSendFlow } from '../../src/state/send-flow';
-import { Body, Button, Field, Heading, Notice, Screen } from '../../src/ui/components';
-import { StateView, useErrorText, useResource } from '../../src/ui/state';
+import { Body, Button, Field, Heading, Notice, Screen } from '@aurelius/ui/src/components';
+import { StateView, useErrorText, useResource } from '@aurelius/ui/src/state';
 
 /** Bills (spec ch. 9): pick a biller, type the reference; the biller says what is due now. */
 export default function Bills() {

@@ -3,9 +3,9 @@ import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useServices } from '../../src/services';
-import { Body, Notice, Screen } from '../../src/ui/components';
-import { PinPad } from '../../src/ui/pin-pad';
-import { useErrorText } from '../../src/ui/state';
+import { Body, Notice, Screen } from '@aurelius/ui/src/components';
+import { PinPad } from '@aurelius/ui/src/pin-pad';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 /**
  * Create then confirm the payment PIN (spec ch. 5 step 5). Nothing is prefilled. The first entry

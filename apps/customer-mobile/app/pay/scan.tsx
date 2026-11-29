@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { parsePayUri } from '../../src/lib/qr';
 import { useOpenPayTarget } from '../../src/state/pay-target';
-import { Button, Loading, Notice, Screen } from '../../src/ui/components';
-import { useErrorText } from '../../src/ui/state';
+import { Button, Loading, Notice, Screen } from '@aurelius/ui/src/components';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 /** Scan: an AURELIUS PAY code only (account, merchant location or payment request). No debit. */
 export default function PayScan() {

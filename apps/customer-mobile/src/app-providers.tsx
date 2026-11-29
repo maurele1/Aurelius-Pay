@@ -1,3 +1,4 @@
+import { AppEnvProvider } from '@aurelius/ui/src/app-env';
 import type { i18n } from 'i18next';
 import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
@@ -15,9 +16,11 @@ export function AppProviders({
 }) {
   return (
     <ServicesProvider services={services}>
-      <I18nextProvider i18n={i18n}>
-        <SendFlowProvider>{children}</SendFlowProvider>
-      </I18nextProvider>
+      <AppEnvProvider appEnv={services.appEnv}>
+        <I18nextProvider i18n={i18n}>
+          <SendFlowProvider>{children}</SendFlowProvider>
+        </I18nextProvider>
+      </AppEnvProvider>
     </ServicesProvider>
   );
 }

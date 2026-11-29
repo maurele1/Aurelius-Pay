@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import { formatMinor, parseAmountInput } from './money';
+import { formatMinor, parseAmountInput } from '@aurelius/ui/src/money';
 
 const NNBSP = ' ';
 

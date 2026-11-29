@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { formatMinor } from '../../src/lib/money';
+import { formatMinor } from '@aurelius/ui/src/money';
 import { useServices } from '../../src/services';
 import { useAccount } from '../../src/state/account';
-import { Body, Heading, Notice, Row, Screen } from '../../src/ui/components';
-import { StateView, useResource } from '../../src/ui/state';
+import { Body, Heading, Notice, Row, Screen } from '@aurelius/ui/src/components';
+import { StateView, useResource } from '@aurelius/ui/src/state';
 
 /** Limits (spec ch. 5): placeholder values (DEC-07) and what is left today and this month. */
 export default function LimitsScreen() {

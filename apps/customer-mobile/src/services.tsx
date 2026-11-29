@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useContext } from 'react';
 import type { Api } from './api/client';
-import type { PasskeyProvider } from './auth/passkey';
+import type { PasskeyProvider } from '@aurelius/security/src/passkey';
 
 export type SettingKey = 'language' | 'hide-balance' | 'registration-id';
 

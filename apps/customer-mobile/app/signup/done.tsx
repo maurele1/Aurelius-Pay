@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { formatAccountNumber } from '../../src/lib/account-number';
-import { formatMinor } from '../../src/lib/money';
+import { formatAccountNumber } from '@aurelius/ui/src/account-number';
+import { formatMinor } from '@aurelius/ui/src/money';
 import { useServices } from '../../src/services';
-import { Body, Button, Heading, Notice, Row, Screen } from '../../src/ui/components';
-import { StateView, useResource } from '../../src/ui/state';
+import { Body, Button, Heading, Notice, Row, Screen } from '@aurelius/ui/src/components';
+import { StateView, useResource } from '@aurelius/ui/src/state';
 
 /** Activation (spec ch. 5 step 7): the account number and its limits. */
 export default function Done() {

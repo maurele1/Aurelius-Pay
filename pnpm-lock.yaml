@@ -81,6 +81,12 @@ importers:
 
   apps/customer-mobile:
     dependencies:
+      '@aurelius/security':
+        specifier: workspace:*
+        version: link:../../packages/security
+      '@aurelius/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@expo/metro-runtime':
         specifier: ~58.0.17
         version: 58.0.17(@expo/log-box@58.0.15)(expo@58.1.0)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.16)(@react-native/metro-config@0.88.1(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -199,6 +205,50 @@ importers:
       openapi-typescript:
         specifier: ^7.13.0
         version: 7.13.0(typescript@6.0.3)
+
+  packages/security:
+    dependencies:
+      '@noble/curves':
+        specifier: ^2.4.0
+        version: 2.4.0
+      '@noble/hashes':
+        specifier: ^2.4.0
+        version: 2.4.0
+    devDependencies:
+      react-native-passkey:
+        specifier: ^3.6.2
+        version: 3.6.2(react-native@0.88.1(@babel/core@7.29.16)(@react-native/metro-config@0.88.1(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/ui:
+    dependencies:
+      '@aurelius/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@aurelius/security':
+        specifier: workspace:*
+        version: link:../security
+    devDependencies:
+      '@types/react':
+        specifier: ~19.3.3
+        version: 19.3.3
+      i18next:
+        specifier: ^27.2.10
+        version: 27.2.10(typescript@6.0.3)
+      react:
+        specifier: 19.3.0
+        version: 19.3.0
+      react-i18next:
+        specifier: ^18.0.3
+        version: 18.0.3(@types/react@19.3.3)(i18next@27.2.10(typescript@6.0.3))(react@19.3.0)(typescript@6.0.3)
+      react-native:
+        specifier: 0.88.1
+        version: 0.88.1(@babel/core@7.29.16)(@react-native/metro-config@0.88.1(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
 
   services/api:
     dependencies:

@@ -8,10 +8,13 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { AppError, isAppError } from '../api/errors';
-import { errorKey } from '../i18n';
-import { fr } from '../i18n/fr';
+import { AppError, isAppError } from './api/errors';
 import { Body, Button, Loading, Notice } from './components';
+
+/** i18n key of an API error code (spec ch. 18); unknown codes fall back to a generic message. */
+export function errorKey(i18n: { exists: (key: string) => boolean }, code: string): string {
+  return code !== 'reasons' && i18n.exists(`errors.${code}`) ? `errors.${code}` : 'errors.default';
+}
 
 /** The five states every screen has (spec ch. 3): loading, empty, error, access denied, offline. */
 export type Phase = 'loading' | 'ready' | 'empty' | 'error' | 'denied' | 'offline';
@@ -76,7 +79,7 @@ export function StateView<T>({
   children: (data: T) => ReactNode;
   emptyText?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   switch (resource.phase) {
     case 'loading':
       return <Loading />;
@@ -103,7 +106,7 @@ export function StateView<T>({
       return (
         <View testID="state-error">
           <Notice tone="error">
-            {t(resource.error ? errorKey(resource.error.code) : 'common.error')}
+            {t(resource.error ? errorKey(i18n, resource.error.code) : 'common.error')}
           </Notice>
           <Button label={t('common.retry')} onPress={resource.reload} variant="secondary" />
         </View>
@@ -115,17 +118,17 @@ export function StateView<T>({
 
 /** Message for an action's error (button press), same wording as the states above. */
 export function useErrorText() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (e: unknown) => {
     if (!isAppError(e)) return t('common.error');
     // A business reason the server gives (for example an expired link) says more than the code.
     const reason = e.details['reason'];
-    if (typeof reason === 'string' && reason in fr.errors.reasons) {
+    if (typeof reason === 'string' && i18n.exists(`errors.reasons.${reason}`)) {
       return t(`errors.reasons.${reason}`);
     }
     if (e.code === 'VALIDATION_FAILED' && typeof e.details['remaining_minor'] === 'string') {
       return t('errors.amountNotDue');
     }
-    return t(errorKey(e.code));
+    return t(errorKey(i18n, e.code));
   };
 }

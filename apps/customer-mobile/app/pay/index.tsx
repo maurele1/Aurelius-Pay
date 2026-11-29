@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parsePayUri } from '../../src/lib/qr';
 import { useOpenPayTarget } from '../../src/state/pay-target';
-import { Body, Button, Field, Heading, Notice, Screen } from '../../src/ui/components';
-import { useErrorText } from '../../src/ui/state';
+import { Body, Button, Field, Heading, Notice, Screen } from '@aurelius/ui/src/components';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 /** Pay (spec ch. 3, 8, 9): scan a merchant or request QR, open a payment link, or pay a bill. */
 export default function Pay() {

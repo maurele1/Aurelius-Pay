@@ -1,11 +1,11 @@
 import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isAppError } from '../../src/api/errors';
-import { PasskeyCancelled } from '../../src/auth/passkey';
+import { isAppError } from '@aurelius/ui/src/api/errors';
+import { PasskeyCancelled } from '@aurelius/security/src/passkey';
 import { useServices } from '../../src/services';
-import { Body, Button, Heading, Notice, Screen } from '../../src/ui/components';
-import { useErrorText } from '../../src/ui/state';
+import { Body, Button, Heading, Notice, Screen } from '@aurelius/ui/src/components';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 /**
  * Device link (ADR-0005): a one-time code that lets a computer create its own passkey for the

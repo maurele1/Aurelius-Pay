@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { useServices } from '../../src/services';
-import { Body, Button, Heading, Notice, Screen } from '../../src/ui/components';
-import { StateView, useErrorText, useResource } from '../../src/ui/state';
+import { Body, Button, Heading, Notice, Screen } from '@aurelius/ui/src/components';
+import { StateView, useErrorText, useResource } from '@aurelius/ui/src/state';
 
 /** Devices (spec ch. 3, 6): the customer's passkeys and their sessions; the last one stays. */
 export default function Devices() {

@@ -1,13 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { newIdempotencyKey } from '../../src/api/idempotency';
-import { parseAmountInput } from '../../src/lib/money';
+import { newIdempotencyKey } from '@aurelius/ui/src/api/idempotency';
+import { parseAmountInput } from '@aurelius/ui/src/money';
 import { useServices } from '../../src/services';
 import { useAccount } from '../../src/state/account';
 import { useSendFlow } from '../../src/state/send-flow';
-import { Body, Button, Field, Heading, Notice, Screen } from '../../src/ui/components';
-import { StateView, useErrorText } from '../../src/ui/state';
+import { Body, Button, Field, Heading, Notice, Screen } from '@aurelius/ui/src/components';
+import { StateView, useErrorText } from '@aurelius/ui/src/state';
 
 /** Amount, then the server's quote (fees and taxes are never computed on the phone). */
 export default function Amount() {

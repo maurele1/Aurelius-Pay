@@ -3,14 +3,14 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import type { Account } from '../src/api/client';
-import { formatMinor } from '../src/lib/money';
+import { formatMinor } from '@aurelius/ui/src/money';
 import { useServices } from '../src/services';
 import { useAccount } from '../src/state/account';
 import { useSendFlow } from '../src/state/send-flow';
 import { ActivityRow } from '../src/ui/activity-row';
-import { Body, Button, Heading, Screen } from '../src/ui/components';
-import { StateView, useResource } from '../src/ui/state';
-import { colors, space } from '../src/ui/theme';
+import { Body, Button, Heading, Screen } from '@aurelius/ui/src/components';
+import { StateView, useResource } from '@aurelius/ui/src/state';
+import { colors, space } from '@aurelius/ui/src/theme';
 
 /** Home (spec ch. 3): available balance, held amounts, hide balance, 5 actions, favorites, recent. */
 export default function Home() {

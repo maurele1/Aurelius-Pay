@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { formatAccountNumber } from '../../src/lib/account-number';
+import { formatAccountNumber } from '@aurelius/ui/src/account-number';
 import { useServices } from '../../src/services';
 import { useAccount } from '../../src/state/account';
-import { Body, Button, Heading, Screen } from '../../src/ui/components';
-import { StateView } from '../../src/ui/state';
+import { Body, Button, Heading, Screen } from '@aurelius/ui/src/components';
+import { StateView } from '@aurelius/ui/src/state';
 
 /** Account (spec ch. 3): number, devices, security, limits, sign out. */
 export default function AccountScreen() {

@@ -1,4 +1,4 @@
-import { isValidAccountNumber, normalizeAccountNumber } from './account-number';
+import { isValidAccountNumber, normalizeAccountNumber } from '@aurelius/ui/src/account-number';
 
 /**
  * Receive QR (ADR-0004 / Phase 4 plan): "aurelius:pay?v=1&acct=APCM…". It carries no amount and

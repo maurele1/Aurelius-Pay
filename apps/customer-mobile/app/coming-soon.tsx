@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Body, Button, Screen } from '../src/ui/components';
+import { Body, Button, Screen } from '@aurelius/ui/src/components';
 
 /** Pay (Phase 5), Deposit and Withdraw (Phase 6) are not built yet. */
 export default function ComingSoon() {

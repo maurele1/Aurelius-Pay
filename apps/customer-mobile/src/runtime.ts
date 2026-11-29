@@ -2,10 +2,10 @@ import Constants from 'expo-constants';
 import { getRandomBytes } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { Api } from './api/client';
-import { SessionStore } from './api/session-store';
-import { NativePasskey } from './auth/native-passkey';
-import type { PasskeyProvider } from './auth/passkey';
-import { SimulatedPasskey } from './auth/simulated-passkey';
+import { SessionStore } from '@aurelius/ui/src/api/session-store';
+import { NativePasskey } from '@aurelius/security/src/native-passkey';
+import type { PasskeyProvider } from '@aurelius/security/src/passkey';
+import { SimulatedPasskey } from '@aurelius/security/src/simulated-passkey';
 import type { Services, Settings } from './services';
 
 const secure = {

@@ -1,12 +1,6 @@
 import type { components } from '@aurelius/contracts/api';
-import type {
-  AuthenticationJSON,
-  CreationOptionsJSON,
-  RegistrationJSON,
-  RequestOptionsJSON,
-} from '../auth/passkey';
-import { AppError } from './errors';
-import type { SessionStore } from './session-store';
+import { ApiClient } from '@aurelius/ui/src/api/client-base';
+import type { AuthenticationJSON, RequestOptionsJSON } from '@aurelius/security/src/passkey';
 
 export type Schemas = components['schemas'];
 export type Account = Schemas['Account'];
@@ -24,7 +18,6 @@ export type Lookup = Schemas['BeneficiaryLookup'];
 export type Biller = Schemas['Biller'];
 export type InvoiceLookup = Schemas['InvoiceLookup'];
 export type PublicInvoice = Schemas['PublicInvoice'];
-type SessionTokens = Schemas['SessionTokens'];
 
 export interface TransactionProof {
   order_id: string;
@@ -44,94 +37,9 @@ export interface ActivityFilter {
   limit?: number;
 }
 
-type Auth = 'session' | 'none' | { bearer: string };
-
-interface RequestOptions {
-  body?: unknown;
-  auth?: Auth;
-  idempotencyKey?: string;
-  query?: Record<string, string | number | undefined>;
-}
-
-/**
- * The API seen from the phone (packages/contracts/openapi.yaml). Every amount stays a string; the
- * PIN only travels in a request body, over HTTPS, and is never stored or logged here.
- */
-export class Api {
-  private refreshing: Promise<boolean> | null = null;
-
-  constructor(
-    private readonly baseUrl: string,
-    readonly session: SessionStore,
-    private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
-
-  private async send<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
-    const query = Object.entries(opts.query ?? {})
-      .filter(([, v]) => v !== undefined)
-      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
-      .join('&');
-    const url = `${this.baseUrl}/v1${path}${query ? `?${query}` : ''}`;
-    const auth = opts.auth ?? 'session';
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
-    if (auth === 'session' && this.session.accessToken) {
-      headers['Authorization'] = `Bearer ${this.session.accessToken}`;
-    } else if (typeof auth === 'object') {
-      headers['Authorization'] = `Bearer ${auth.bearer}`;
-    }
-
-    let res: Response;
-    try {
-      res = await this.fetchImpl(url, {
-        method,
-        headers,
-        ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
-      });
-    } catch {
-      throw new AppError('OFFLINE', 0);
-    }
-    if (res.status === 204) return undefined as T;
-    const json = (await res.json().catch(() => null)) as {
-      error?: { code: string; details?: Record<string, unknown> };
-    } | null;
-    if (res.ok) return json as T;
-    const code = json?.error?.code ?? 'INTERNAL_ERROR';
-    if (res.status === 401 && auth === 'session' && code === 'AUTHENTICATION_REQUIRED') {
-      if (await this.refresh()) return this.send<T>(method, path, opts);
-      await this.session.clear();
-    }
-    throw new AppError(code, res.status, json?.error?.details ?? {});
-  }
-
-  /** One refresh at a time; a refused refresh ends the session. */
-  private refresh(): Promise<boolean> {
-    this.refreshing ??= (async () => {
-      try {
-        const token = await this.session.refreshToken();
-        if (!token) return false;
-        const tokens = await this.send<SessionTokens>('POST', '/auth/refresh', {
-          auth: 'none',
-          body: { refresh_token: token },
-        });
-        await this.session.save(tokens);
-        return true;
-      } catch {
-        return false;
-      } finally {
-        this.refreshing = null;
-      }
-    })();
-    return this.refreshing;
-  }
-
-  /** At start-up: a stored refresh token gives a new session without asking for the passkey. */
-  async resume(): Promise<boolean> {
-    return (await this.session.refreshToken()) ? this.refresh() : false;
-  }
-
-  // ---- signup and login (spec ch. 5, 6) ----
+/** The customer app's routes; the session and the passkey login live in ApiClient. */
+export class Api extends ApiClient {
+  // ---- signup (spec ch. 5, 6) ----
   createRegistration(language: 'fr' | 'en', termsVersion: string) {
     return this.send<{ registration_id: string; registration_token: string }>(
       'POST',
@@ -141,48 +49,6 @@ export class Api {
         body: { language, country: 'CM', terms_version: termsVersion },
       },
     );
-  }
-  registrationOptions(token: string | null) {
-    return this.send<{ challenge_id: string; options: CreationOptionsJSON }>(
-      'POST',
-      '/auth/passkeys/registration-options',
-      token ? { auth: { bearer: token } } : {},
-    );
-  }
-  async registerPasskey(token: string | null, challengeId: string, credential: RegistrationJSON) {
-    const res = await this.send<{ credential_id: string; session?: SessionTokens }>(
-      'POST',
-      '/auth/passkeys/register',
-      {
-        ...(token ? { auth: { bearer: token } } : {}),
-        body: { challenge_id: challengeId, credential, device_name: 'AURELIUS PAY' },
-      },
-    );
-    if (res.session) await this.session.save(res.session);
-    return res;
-  }
-  loginOptions() {
-    return this.send<{ challenge_id: string; options: RequestOptionsJSON }>(
-      'POST',
-      '/auth/passkeys/login-options',
-      {
-        auth: 'none',
-      },
-    );
-  }
-  async login(challengeId: string, credential: AuthenticationJSON) {
-    const tokens = await this.send<SessionTokens>('POST', '/auth/passkeys/login', {
-      auth: 'none',
-      body: { challenge_id: challengeId, credential },
-    });
-    await this.session.save(tokens);
-  }
-  async logout() {
-    try {
-      await this.send<void>('POST', '/auth/logout');
-    } finally {
-      await this.session.clear();
-    }
   }
   submitIdentity(registrationId: string, identity: Record<string, string>) {
     return this.send<RegistrationStatus>('POST', `/registrations/${registrationId}/identity`, {
@@ -215,14 +81,14 @@ export class Api {
   devices() {
     return this.send<{ devices: Device[] }>('GET', '/devices');
   }
-  /** One-time code for the Business portal; needs a recent passkey check. */
-  createDeviceLink() {
+  /** One-time code for the Business portal or the agent app; needs a recent passkey check. */
+  createDeviceLink(audience: 'BUSINESS' | 'AGENT' = 'BUSINESS') {
     return this.send<{
       device_link_id: string;
       code: string;
-      audience: 'BUSINESS';
+      audience: 'BUSINESS' | 'AGENT';
       expires_at: string;
-    }>('POST', '/auth/device-links');
+    }>('POST', '/auth/device-links', { body: { audience } });
   }
   revokeDevice(id: string) {
     return this.send<void>('DELETE', `/devices/${id}`);

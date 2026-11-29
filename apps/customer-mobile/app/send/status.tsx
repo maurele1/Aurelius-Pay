@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Order } from '../../src/api/client';
 import { errorKey } from '../../src/i18n';
-import { formatMinor } from '../../src/lib/money';
+import { formatMinor } from '@aurelius/ui/src/money';
 import { useServices } from '../../src/services';
 import { useSendFlow } from '../../src/state/send-flow';
-import { Body, Button, Notice, Screen } from '../../src/ui/components';
-import { useErrorText } from '../../src/ui/state';
+import { Body, Button, Notice, Screen } from '@aurelius/ui/src/components';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 type View = 'COMPLETED' | 'PENDING' | 'FAILED' | 'CANCELLED' | 'UNKNOWN';
 

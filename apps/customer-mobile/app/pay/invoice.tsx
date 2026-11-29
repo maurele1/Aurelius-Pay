@@ -1,8 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { formatMinor } from '../../src/lib/money';
+import { formatMinor } from '@aurelius/ui/src/money';
 import { useSendFlow } from '../../src/state/send-flow';
-import { Body, Button, Heading, Notice, Row, Screen } from '../../src/ui/components';
+import { Body, Button, Heading, Notice, Row, Screen } from '@aurelius/ui/src/components';
 
 /**
  * A bill or a payment request, as any payer sees it (spec ch. 9): issuer, reference, label and

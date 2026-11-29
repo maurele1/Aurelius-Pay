@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isValidAccountNumber, normalizeAccountNumber } from '../src/lib/account-number';
-import { PasskeyCancelled } from '../src/auth/passkey';
+import { isValidAccountNumber, normalizeAccountNumber } from '@aurelius/ui/src/account-number';
+import { PasskeyCancelled } from '@aurelius/security/src/passkey';
 import { useServices } from '../src/services';
-import { Button, Field, Notice, Screen } from '../src/ui/components';
-import { useErrorText } from '../src/ui/state';
+import { Button, Field, Notice, Screen } from '@aurelius/ui/src/components';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 /** Lost phone (spec ch. 6): account number + backup code, then a new passkey on this phone. */
 export default function Recovery() {

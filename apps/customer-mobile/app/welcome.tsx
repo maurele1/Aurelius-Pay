@@ -2,11 +2,11 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
-import { PasskeyCancelled } from '../src/auth/passkey';
+import { PasskeyCancelled } from '@aurelius/security/src/passkey';
 import type { Language } from '../src/i18n';
 import { useServices } from '../src/services';
-import { Body, Button, Heading, Notice, Screen } from '../src/ui/components';
-import { useErrorText } from '../src/ui/state';
+import { Body, Button, Heading, Notice, Screen } from '@aurelius/ui/src/components';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 /** Entry (spec ch. 3 and 5): language, fees and terms, consent, then the device passkey. */
 export default function Welcome() {

@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatMinor } from '../../src/lib/money';
+import { formatMinor } from '@aurelius/ui/src/money';
 import { useServices } from '../../src/services';
 import { useSendFlow } from '../../src/state/send-flow';
-import { Button, Heading, Notice, Row, Screen } from '../../src/ui/components';
-import { useErrorText } from '../../src/ui/state';
+import { Button, Heading, Notice, Row, Screen } from '@aurelius/ui/src/components';
+import { useErrorText } from '@aurelius/ui/src/state';
 
 /** Review (spec ch. 7): recipient, amount, fee, each tax, total, quote expiry, then the PIN. */
 export default function Review() {
