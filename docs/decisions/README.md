@@ -73,6 +73,12 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Agent limits XAF (Phase 6 decision 6): 500 000 per operation, 5 000 000 per point and day, 2 000 000 per till, 2 000 000 per operator and day. Not regulatory values | `agents.policy.ts` | DEC-07, DEC-08 | 2026-11-29 |
 | Till variance above 5 000 XAF either way is reviewed by a second owner or supervisor | `agents.policy.ts` | Product, finance | 2026-11-29 |
 | Deposit quote valid 5 min; 60 deposit quotes per operator per hour (each shows a customer's short name) | `agents.policy.ts` | Spec ch. 27 (durations), security team | 2026-11-29 |
+| Cash withdrawals: FICTIONAL rules `FICTIONAL_CASH_WITHDRAWAL_FEE` (1 % paid by the customer) and `FICTIONAL_TAX_ON_CASH_WITHDRAWAL_FEE` (10 % of the fee) (Phase 6 decision 3) | `database/seeds/placeholder_pricing.sql` | DEC-08, DEC-09 | 2026-11-29 |
+| Agent commission on withdrawals: FICTIONAL 0.5 % of the withdrawal, cap 2 500 XAF, paid by the platform on its own ledger transaction (Phase 6 decision 3) | `database/seeds/placeholder_pricing.sql` | DEC-08 | 2026-11-29 |
+| Withdrawal code: 8 digits, valid 10 min before acceptance, 5 attempts per withdrawal, 20 wrong codes per operator and hour; withdrawal quote valid 5 min, 20 quotes per customer and hour (Phase 6 decision 5) | `services/api/src/agents/agents.policy.ts` | Spec ch. 27 (durations), security team | 2026-11-29 |
+| A delivery left in progress for 30 min becomes DISPUTED with a case (no refund, no new delivery) | `services/workers/src/cash-timeouts.ts` | Spec ch. 27 (temporisations), operations | 2026-11-29 |
+| Customer limits are consumed when a withdrawal reserves its funds and not given back on expiry or cancellation; a risk REVIEW refuses a withdrawal (ADR-0009) | `services/api/src/agents/withdrawals.service.ts` | DEC-07, DEC-10 | 2026-11-29 |
+| Dispute categories limited to cash (deposit not credited, cash not received, incorrect amount, uncertain delivery); no resolution delay promised, resolution by operations in Phase 8 | `database/migrations/0009_cash_withdrawals_disputes.sql` | Spec ch. 23, operations | 2026-11-29 |
 | Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
@@ -100,3 +106,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0006 — Invoices, SIMULATED billers, payment requests, links and QR](ADR-0006-invoices.md)
 - [ADR-0007 — Refunds](ADR-0007-refunds.md)
 - [ADR-0008 — Agents, liquidity, tills and cash deposits](ADR-0008-agents.md)
+- [ADR-0009 — Cash withdrawals, uncertain delivery and disputes](ADR-0009-withdrawals-disputes.md)
