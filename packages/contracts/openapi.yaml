@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.14.0
+  version: 0.15.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -394,7 +394,9 @@ paths:
       operationId: createRecoveryCase
       summary: >
         Start recovery. With a valid backup code the case is APPROVED and returns a short-lived token
-        that only allows registering a replacement passkey. Without one, the case needs a human review.
+        that only allows registering a replacement passkey. Without one, the case needs a human review
+        (support prepares, compliance approves, ADR-0014) and the answer carries a case secret, shown
+        once, to collect the token afterwards.
       security: []
       requestBody:
         required: true
@@ -421,9 +423,48 @@ paths:
                   recovery_token: { type: string }
                   recovery_token_expires_at: { type: string, format: date-time }
                   next_step: { type: string, enum: [REGISTER_PASSKEY] }
+                  case_secret:
+                    type: string
+                    description: REVIEW_REQUIRED only. Keep it apart; never sent to staff.
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+  /v1/recovery-cases/{id}/token:
+    post:
+      operationId: collectRecoveryToken
+      summary: >
+        After two staff members approved an identity review: the recovery token, once, to the holder
+        of the case secret. Before the approval, after the first collection or with a wrong secret,
+        the same 404.
+      security: []
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [case_secret]
+              properties:
+                case_secret: { type: string, writeOnly: true }
+      responses:
+        '201':
+          description: Recovery token
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [recovery_case_id, status, recovery_token, recovery_token_expires_at, next_step]
+                properties:
+                  recovery_case_id: { type: string, format: uuid }
+                  status: { type: string, enum: [APPROVED] }
+                  recovery_token: { type: string }
+                  recovery_token_expires_at: { type: string, format: date-time }
+                  next_step: { type: string, enum: [REGISTER_PASSKEY] }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /v1/recovery-cases/{id}/evidence:
     post:
       operationId: addRecoveryEvidence
@@ -3066,7 +3107,9 @@ paths:
         second ACCESS_ADMIN must approve it. Needs a passkey check in the last 5 minutes. Refusals use
         details.reason: SELF_REQUEST (about oneself), ROLE_CONFLICT (AUDITOR holds no other role,
         ACCESS_ADMIN never FINANCE or FRAUD), ROLE_ALREADY_HELD, ROLE_NOT_HELD, STAFF_SUSPENDED,
-        CUSTOMER_NOT_FOUND, CUSTOMER_ALREADY_LINKED.
+        CUSTOMER_NOT_FOUND, CUSTOMER_ALREADY_LINKED, and for a case REQUEST_PENDING, CASE_NOT_TAKEN,
+        CASE_DECIDED, CREDIT_TOO_HIGH, ACCOUNT_UNAVAILABLE, OWN_ACCOUNT. Case requests are prepared
+        by support (RECOVERY_APPROVAL, DISPUTE_CREDIT).
       requestBody:
         required: true
         content:
@@ -3105,6 +3148,25 @@ paths:
                     kind: { type: string, enum: [STAFF_SUSPEND] }
                     reason: { type: string, minLength: 5, maxLength: 500 }
                     staff_user_id: { type: string, format: uuid }
+                - type: object
+                  description: Support prepares; compliance approves (ADR-0014).
+                  additionalProperties: false
+                  required: [kind, reason, recovery_case_id]
+                  properties:
+                    kind: { type: string, enum: [RECOVERY_APPROVAL] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    recovery_case_id: { type: string, format: uuid }
+                - type: object
+                  description: >
+                    Support prepares on a case it took; finance approves. At most the amount in
+                    dispute (400 CREDIT_TOO_HIGH), from the Losses and returns account.
+                  additionalProperties: false
+                  required: [kind, reason, dispute_id, amount_minor]
+                  properties:
+                    kind: { type: string, enum: [DISPUTE_CREDIT] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    dispute_id: { type: string, format: uuid }
+                    amount_minor: { type: string, pattern: '^[1-9][0-9]{0,15}$' }
       responses:
         '201':
           description: Pending request
@@ -3183,6 +3245,113 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/ops/queues/{type}:
+    get:
+      operationId: opsQueue
+      summary: >
+        What waits in a queue, oldest first, without the customer's name or number (a case must be
+        opened to see them). risk-review: FRAUD; recovery: SUPPORT, COMPLIANCE; kyc and kyb:
+        COMPLIANCE; dispute: SUPPORT, FINANCE; AUDITOR reads all.
+      parameters: [{ $ref: '#/components/parameters/CaseType' }]
+      responses:
+        '200':
+          description: Queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [case_type, items]
+                properties:
+                  case_type: { $ref: '#/components/schemas/CaseType' }
+                  items: { type: array, items: { $ref: '#/components/schemas/QueueItem' } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/ops/search:
+    get:
+      operationId: opsSearch
+      summary: >
+        Open cases by case reference (DS-…) or AURELIUS account number only, never by a name
+        (400 otherwise). Same rows as the queues the caller may read. Every search is audited.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 4, maxLength: 40 }
+      responses:
+        '200':
+          description: Matching open cases
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/QueueItem' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/cases/{type}/{id}:
+    get:
+      operationId: openOpsCase
+      summary: >
+        Opens a case: the customer's data for this case only, logged in the staff access log with the
+        case and a purpose (CASE_REVIEW, or AUDIT for an auditor). Never on one's own customer account
+        (403 OWN_ACCOUNT).
+      parameters:
+        - { $ref: '#/components/parameters/CaseType' }
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Case
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpsCase' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/ops/cases/{type}/{id}/decisions:
+    post:
+      operationId: decideOpsCase
+      summary: >
+        A one-person decision, after a passkey check in the last 5 minutes, with a note.
+        risk-review CAPTURE (the order is paid with the money held, limits consumed now; outcome
+        COMPLETED or FAILED:reason) or RELEASE (the money returns); kyc and kyb APPROVE or REJECT;
+        recovery REJECT (approval is a two-person request); dispute TAKE, NOTE, then REJECT or
+        CLOSE_NO_CREDIT (a credit is a two-person request). 409 CASE_DECIDED, CASE_TAKEN,
+        CASE_NOT_TAKEN or REQUEST_PENDING.
+      parameters:
+        - { $ref: '#/components/parameters/CaseType' }
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, note]
+              properties:
+                decision:
+                  type: string
+                  enum: [CAPTURE, RELEASE, APPROVE, REJECT, TAKE, NOTE, CLOSE_NO_CREDIT]
+                note: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        '201':
+          description: The case after the decision
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OpsCase'
+                  - type: object
+                    properties:
+                      outcome: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearer:
@@ -3213,6 +3382,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    CaseType:
+      name: type
+      in: path
+      required: true
+      schema: { type: string, enum: [risk-review, recovery, kyc, kyb, dispute] }
     LocationId:
       name: locationId
       in: path
@@ -4948,6 +5122,7 @@ components:
           reason,
           payload,
           subject,
+          case,
           initiated_by,
           decided_by,
           decided_at,
@@ -4960,12 +5135,30 @@ components:
         ]
       properties:
         request_id: { type: string, format: uuid }
-        kind: { type: string, enum: [STAFF_ENROLLMENT, ROLE_GRANT, ROLE_REVOKE, STAFF_SUSPEND] }
+        kind:
+          type: string
+          enum:
+            [
+              STAFF_ENROLLMENT,
+              ROLE_GRANT,
+              ROLE_REVOKE,
+              STAFF_SUSPEND,
+              RECOVERY_APPROVAL,
+              DISPUTE_CREDIT,
+            ]
         status: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED] }
         reason: { type: string }
         payload: { type: object, additionalProperties: true }
         subject:
           oneOf: [{ $ref: '#/components/schemas/StaffRef' }, { type: 'null' }]
+        case:
+          oneOf:
+            - type: object
+              required: [case_type, case_id]
+              properties:
+                case_type: { type: string, enum: [RECOVERY, DISPUTE] }
+                case_id: { type: string, format: uuid }
+            - type: 'null'
         initiated_by: { $ref: '#/components/schemas/StaffRef' }
         decided_by:
           oneOf: [{ $ref: '#/components/schemas/StaffRef' }, { type: 'null' }]
@@ -4976,3 +5169,77 @@ components:
         can_cancel: { type: boolean }
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+    CaseType:
+      type: string
+      enum: [RISK_REVIEW, RECOVERY, KYC, KYB, DISPUTE]
+    QueueItem:
+      type: object
+      required:
+        [
+          case_type,
+          case_id,
+          reference,
+          status,
+          label,
+          currency,
+          amount_minor,
+          assigned_to,
+          pending_request_id,
+          created_at,
+        ]
+      properties:
+        case_type: { $ref: '#/components/schemas/CaseType' }
+        case_id: { type: string, format: uuid }
+        reference: { type: [string, 'null'] }
+        status: { type: string }
+        label:
+          type: [string, 'null']
+          description: Operation type, document type, country or dispute category.
+        currency: { type: [string, 'null'] }
+        amount_minor: { type: [string, 'null'] }
+        assigned_to: { type: [string, 'null'] }
+        pending_request_id: { type: [string, 'null'], format: uuid }
+        created_at: { type: string, format: date-time }
+    OpsCase:
+      type: object
+      required:
+        [
+          case_type,
+          case_id,
+          status,
+          open,
+          details,
+          decisions,
+          pending_request_id,
+          allowed_decisions,
+          can_request,
+          max_credit_minor,
+          simulation,
+        ]
+      properties:
+        case_type: { $ref: '#/components/schemas/CaseType' }
+        case_id: { type: string, format: uuid }
+        status: { type: string }
+        open: { type: boolean }
+        details:
+          type: object
+          additionalProperties: true
+          description: >
+            The data needed for this kind of case only: amounts and accounts of a held payment;
+            names, birth date, document type and last 4 for an identity; the business's register
+            data; a dispute's facts, operation and evidence.
+        decisions:
+          type: array
+          items:
+            type: object
+            required: [decision, note, at, by]
+            properties:
+              decision: { type: string }
+              note: { type: string }
+              at: { type: string, format: date-time }
+              by: { $ref: '#/components/schemas/StaffRef' }
+        pending_request_id: { type: [string, 'null'], format: uuid }
+        allowed_decisions: { type: array, items: { type: string } }
+        can_request: { type: [string, 'null'], enum: [RECOVERY_APPROVAL, DISPUTE_CREDIT, null] }
+        max_credit_minor: { type: [string, 'null'] }
+        simulation: { type: boolean }

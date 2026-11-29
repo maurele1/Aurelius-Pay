@@ -26,6 +26,13 @@ const requestSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('ROLE_GRANT'), reason, staff_user_id: uuid, role }),
   z.strictObject({ kind: z.literal('ROLE_REVOKE'), reason, staff_user_id: uuid, role }),
   z.strictObject({ kind: z.literal('STAFF_SUSPEND'), reason, staff_user_id: uuid }),
+  z.strictObject({ kind: z.literal('RECOVERY_APPROVAL'), reason, recovery_case_id: uuid }),
+  z.strictObject({
+    kind: z.literal('DISPUTE_CREDIT'),
+    reason,
+    dispute_id: uuid,
+    amount_minor: z.string().regex(/^[1-9][0-9]{0,15}$/),
+  }),
 ]);
 const decisionSchema = z.strictObject({
   decision: z.enum(['APPROVE', 'REJECT']),

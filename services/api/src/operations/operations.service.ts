@@ -3,12 +3,19 @@ import type pg from 'pg';
 import { SessionService } from '../access/session.service.js';
 import { ApiError } from '../common/api-error.js';
 import { AuditService, type Queryable } from '../common/audit.service.js';
-import { inTransaction } from '../common/db.js';
+import { inTransaction, isUniqueViolation } from '../common/db.js';
 import { PG_POOL } from '../tokens.js';
+import { CasesService, type CaseRequestInput } from './cases.service.js';
 import { OPERATIONS_POLICY } from './operations.policy.js';
 import { createStaffLink, createStaffMember, roleConflict, type StaffRole } from './staff.js';
 
-export type RequestKind = 'STAFF_ENROLLMENT' | 'ROLE_GRANT' | 'ROLE_REVOKE' | 'STAFF_SUSPEND';
+export type RequestKind =
+  | 'STAFF_ENROLLMENT'
+  | 'ROLE_GRANT'
+  | 'ROLE_REVOKE'
+  | 'STAFF_SUSPEND'
+  | 'RECOVERY_APPROVAL'
+  | 'DISPUTE_CREDIT';
 
 export type RequestInput =
   | {
@@ -20,7 +27,8 @@ export type RequestInput =
       customer_account_number?: string | undefined;
     }
   | { kind: 'ROLE_GRANT' | 'ROLE_REVOKE'; reason: string; staff_user_id: string; role: StaffRole }
-  | { kind: 'STAFF_SUSPEND'; reason: string; staff_user_id: string };
+  | { kind: 'STAFF_SUSPEND'; reason: string; staff_user_id: string }
+  | CaseRequestInput;
 
 interface Staff {
   user_id: string;
@@ -36,6 +44,8 @@ interface RequestRow {
   reason: string;
   initiated_by: string;
   subject_user_id: string | null;
+  case_id: string | null;
+  customer_user_id: string | null;
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'EXPIRED';
   decided_by: string | null;
   decided_at: Date | null;
@@ -44,15 +54,34 @@ interface RequestRow {
   created_at: Date;
 }
 
-/** Who prepares and approves each kind of request (same table as app.ops_request_role). */
+/** Who approves each kind of request (same table as app.ops_request_role). */
 const REQUEST_ROLE: Record<RequestKind, StaffRole> = {
   STAFF_ENROLLMENT: 'ACCESS_ADMIN',
   ROLE_GRANT: 'ACCESS_ADMIN',
   ROLE_REVOKE: 'ACCESS_ADMIN',
   STAFF_SUSPEND: 'ACCESS_ADMIN',
+  RECOVERY_APPROVAL: 'COMPLIANCE',
+  DISPUTE_CREDIT: 'FINANCE',
 };
-/** Who may read the staff list and the requests: access administrators and auditors. */
+/** Who prepares each kind (same table as app.ops_request_initiator_role). */
+const INITIATOR_ROLE: Record<RequestKind, StaffRole> = {
+  ...REQUEST_ROLE,
+  RECOVERY_APPROVAL: 'SUPPORT',
+  DISPUTE_CREDIT: 'SUPPORT',
+};
+const CASE_KINDS: readonly RequestKind[] = ['RECOVERY_APPROVAL', 'DISPUTE_CREDIT'];
+/** Who may read the staff list: access administrators and auditors. */
 const READERS: readonly StaffRole[] = ['ACCESS_ADMIN', 'AUDITOR'];
+
+/** The kinds of request a staff member sees: those they prepare or approve; auditors see all. */
+function visibleKinds(roles: readonly StaffRole[]): RequestKind[] {
+  return (Object.keys(REQUEST_ROLE) as RequestKind[]).filter(
+    (k) =>
+      roles.includes('AUDITOR') ||
+      roles.includes(REQUEST_ROLE[k]) ||
+      roles.includes(INITIATOR_ROLE[k]),
+  );
+}
 
 /**
  * The operations staff and the two-person requests that change their access (spec ch. 4,
@@ -65,6 +94,7 @@ export class OperationsService {
     @Inject(PG_POOL) private readonly pool: pg.Pool,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly cases: CasesService,
   ) {}
 
   async me(userId: string) {
@@ -113,10 +143,14 @@ export class OperationsService {
   async createRequest(userId: string, input: RequestInput, correlationId: string | null) {
     await this.expireStale();
     return inTransaction(this.pool, async (db) => {
-      await this.requireRole(db, userId, [REQUEST_ROLE[input.kind]]);
-      let subject: string;
+      await this.requireRole(db, userId, [INITIATOR_ROLE[input.kind]]);
+      let subject: string | null = null;
       let payload: Record<string, unknown>;
-      if (input.kind === 'STAFF_ENROLLMENT') {
+      let caseId: string | null = null;
+      let customerUserId: string | null = null;
+      if (input.kind === 'RECOVERY_APPROVAL' || input.kind === 'DISPUTE_CREDIT') {
+        ({ caseId, customerUserId, payload } = await this.cases.prepareRequest(db, userId, input));
+      } else if (input.kind === 'STAFF_ENROLLMENT') {
         const roles = [...new Set(input.roles)];
         const conflict = roleConflict(roles);
         if (conflict) throw roleConflictError(conflict);
@@ -161,19 +195,31 @@ export class OperationsService {
           payload = {};
         }
       }
-      const { rows } = await db.query<RequestRow>(
-        `INSERT INTO app.ops_requests (kind, payload, reason, initiated_by, subject_user_id, expires_at)
-         VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))
-         RETURNING *`,
-        [
-          input.kind,
-          JSON.stringify(payload),
-          input.reason,
-          userId,
-          subject,
-          OPERATIONS_POLICY.requestTtlSeconds,
-        ],
-      );
+      const { rows } = await db
+        .query<RequestRow>(
+          `INSERT INTO app.ops_requests (kind, payload, reason, initiated_by, subject_user_id, expires_at,
+                                         case_id, customer_user_id)
+           VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6), $7, $8)
+           RETURNING *`,
+          [
+            input.kind,
+            JSON.stringify(payload),
+            input.reason,
+            userId,
+            subject,
+            OPERATIONS_POLICY.requestTtlSeconds,
+            caseId,
+            customerUserId,
+          ],
+        )
+        .catch((err: unknown) => {
+          if (isUniqueViolation(err, 'ops_requests_one_pending_per_case')) {
+            throw new ApiError('CONFLICT', 'A request is already pending on this case', {
+              reason: 'REQUEST_PENDING',
+            });
+          }
+          throw err;
+        });
       const request = rows[0]!;
       await this.audit.record(
         {
@@ -192,11 +238,11 @@ export class OperationsService {
 
   async listRequests(userId: string, status?: RequestRow['status']) {
     await this.expireStale();
-    await this.requireRole(this.pool, userId, READERS);
+    const kinds = await this.visibleKinds(userId);
     const { rows } = await this.pool.query<RequestRow>(
-      `SELECT * FROM app.ops_requests WHERE ($1::text IS NULL OR status = $1)
+      `SELECT * FROM app.ops_requests WHERE ($1::text IS NULL OR status = $1) AND kind = ANY($2)
         ORDER BY created_at DESC LIMIT 200`,
-      [status ?? null],
+      [status ?? null, kinds],
     );
     const out = [];
     for (const r of rows) out.push(await this.view(this.pool, r, userId));
@@ -205,11 +251,11 @@ export class OperationsService {
 
   async getRequest(userId: string, id: string) {
     await this.expireStale();
-    await this.requireRole(this.pool, userId, READERS);
+    const kinds = await this.visibleKinds(userId);
     const r = await this.pool.query<RequestRow>('SELECT * FROM app.ops_requests WHERE id = $1', [
       id,
     ]);
-    if (!r.rows[0]) throw new ApiError('NOT_FOUND', 'Not found');
+    if (!r.rows[0] || !kinds.includes(r.rows[0].kind)) throw new ApiError('NOT_FOUND', 'Not found');
     return this.view(this.pool, r.rows[0], userId);
   }
 
@@ -244,6 +290,11 @@ export class OperationsService {
       if (r.initiated_by === userId || r.subject_user_id === userId) {
         throw new ApiError('PERMISSION_DENIED', 'You cannot decide this request', {
           reason: 'SELF_APPROVAL',
+        });
+      }
+      if (await this.ownCustomer(db, userId, r.customer_user_id)) {
+        throw new ApiError('PERMISSION_DENIED', 'Not your own customer account', {
+          reason: 'OWN_ACCOUNT',
         });
       }
       let code: { code: string; expires_at: string } | undefined;
@@ -318,6 +369,7 @@ export class OperationsService {
     db: Queryable,
     r: RequestRow,
   ): Promise<{ result: Record<string, unknown>; code?: { code: string; expires_at: string } }> {
+    if (CASE_KINDS.includes(r.kind)) return { result: await this.cases.applyRequest(db, r) };
     const subject = r.subject_user_id!;
     const target = await this.staff(db, subject, true);
     if (r.kind === 'STAFF_ENROLLMENT') {
@@ -462,6 +514,22 @@ export class OperationsService {
     return { ...rows[0], roles: roles.rows.map((x) => x.role) };
   }
 
+  private async visibleKinds(userId: string): Promise<RequestKind[]> {
+    const me = await this.staff(this.pool, userId);
+    const kinds = me?.status === 'ACTIVE' ? visibleKinds(me.roles) : [];
+    if (kinds.length === 0) throw new ApiError('PERMISSION_DENIED', 'Permission denied');
+    return kinds;
+  }
+
+  private async ownCustomer(db: Queryable, userId: string, customer: string | null) {
+    if (!customer) return false;
+    const { rowCount } = await db.query(
+      'SELECT 1 FROM app.staff_members WHERE user_id = $1 AND customer_user_id = $2',
+      [userId, customer],
+    );
+    return rowCount === 1;
+  }
+
   private async requireRole(db: Queryable, userId: string, roles: readonly StaffRole[]) {
     const me = await this.staff(db, userId);
     if (!me || me.status !== 'ACTIVE' || !me.roles.some((r) => roles.includes(r))) {
@@ -506,7 +574,8 @@ export class OperationsService {
       r.status === 'PENDING' &&
       r.initiated_by !== userId &&
       r.subject_user_id !== userId &&
-      (await this.staff(db, userId))?.roles.includes(approver) === true;
+      (await this.staff(db, userId))?.roles.includes(approver) === true &&
+      !(await this.ownCustomer(db, userId, r.customer_user_id));
     return {
       request_id: r.id,
       kind: r.kind,
@@ -514,6 +583,13 @@ export class OperationsService {
       reason: r.reason,
       payload: r.payload,
       subject: person(r.subject_user_id),
+      case:
+        r.case_id === null
+          ? null
+          : {
+              case_type: r.kind === 'RECOVERY_APPROVAL' ? 'RECOVERY' : 'DISPUTE',
+              case_id: r.case_id,
+            },
       initiated_by: person(r.initiated_by)!,
       decided_by: person(r.decided_by),
       decided_at: r.decided_at?.toISOString() ?? null,

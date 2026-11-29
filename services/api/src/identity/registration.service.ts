@@ -141,6 +141,7 @@ export class RegistrationService {
         country: account.country,
         documentType: input.documentType,
         birthDate: input.birthDate,
+        documentNumber: normalized,
       });
       await db.query(
         `UPDATE app.payment_accounts SET status = 'VERIFICATION_PENDING', kyc_status = $2 WHERE user_id = $1`,

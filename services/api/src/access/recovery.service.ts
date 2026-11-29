@@ -4,7 +4,7 @@ import { isValidAccountNumber } from '../accounts/account-number.js';
 import { ApiError } from '../common/api-error.js';
 import { AuditService } from '../common/audit.service.js';
 import { inTransaction } from '../common/db.js';
-import { newToken } from '../common/tokens.js';
+import { hashToken, newToken, tokenKind } from '../common/tokens.js';
 import { PG_POOL } from '../tokens.js';
 import { ACCESS_POLICY } from './access.policy.js';
 import { BackupCodesService } from './backup-codes.service.js';
@@ -12,7 +12,9 @@ import { BackupCodesService } from './backup-codes.service.js';
 /**
  * Account recovery (spec ch. 6). With a backup code: an approved case whose short-lived token only
  * allows registering a replacement passkey. Without: the case waits for a human identity review
- * (operations portal, Phase 8). Responses never reveal whether an account number exists.
+ * (operations portal, ADR-0014): support prepares, compliance approves, then the customer collects
+ * the token once with the case secret they received when opening the case. Responses never reveal
+ * whether an account number exists.
  */
 @Injectable()
 export class RecoveryService {
@@ -47,12 +49,19 @@ export class RecoveryService {
       : undefined;
 
     if (!input.backupCode) {
+      const secret = newToken('rcs');
       const { rows } = await this.pool.query<{ id: string }>(
-        `INSERT INTO app.recovery_cases (user_id, method, status) VALUES ($1, 'IDENTITY_REVIEW', 'REVIEW_REQUIRED')
+        `INSERT INTO app.recovery_cases (user_id, method, status, case_secret_hash)
+         VALUES ($1, 'IDENTITY_REVIEW', 'REVIEW_REQUIRED', $2)
          RETURNING id`,
-        [owner ?? null],
+        [owner ?? null, secret.hash],
       );
-      return { recovery_case_id: rows[0]!.id, status: 'REVIEW_REQUIRED' as const };
+      // Shown once; the same answer whether or not the number exists.
+      return {
+        recovery_case_id: rows[0]!.id,
+        status: 'REVIEW_REQUIRED' as const,
+        case_secret: secret.token,
+      };
     }
 
     const approved = owner
@@ -97,6 +106,40 @@ export class RecoveryService {
       status: 'APPROVED' as const,
       recovery_token: approved.token,
       recovery_token_expires_at: approved.expiresAt.toISOString(),
+      next_step: 'REGISTER_PASSKEY' as const,
+    };
+  }
+
+  /**
+   * After two staff members approved the identity review: the recovery token, once, to the holder
+   * of the case secret. Before that, or with a wrong secret, the same 404.
+   */
+  async collectToken(caseId: string, caseSecret: string, correlationId: string | null) {
+    if (tokenKind(caseSecret) !== 'rcs') throw new ApiError('NOT_FOUND', 'Not found');
+    const token = newToken('rec');
+    const expiresAt = new Date(Date.now() + ACCESS_POLICY.recoveryTokenTtlSeconds * 1000);
+    const { rows } = await this.pool.query<{ id: string; user_id: string }>(
+      `UPDATE app.recovery_cases
+          SET token_hash = $3, token_expires_at = $4, token_issued_at = now()
+        WHERE id = $1 AND case_secret_hash = $2 AND method = 'IDENTITY_REVIEW'
+          AND status = 'APPROVED' AND token_issued_at IS NULL
+        RETURNING id, user_id`,
+      [caseId, hashToken(caseSecret), token.hash, expiresAt],
+    );
+    if (!rows[0]) throw new ApiError('NOT_FOUND', 'Not found');
+    await this.audit.record({
+      actorUserId: rows[0].user_id,
+      action: 'RECOVERY_APPROVED',
+      objectType: 'recovery_case',
+      objectId: caseId,
+      correlationId,
+      details: { method: 'IDENTITY_REVIEW' },
+    });
+    return {
+      recovery_case_id: caseId,
+      status: 'APPROVED' as const,
+      recovery_token: token.token,
+      recovery_token_expires_at: expiresAt.toISOString(),
       next_step: 'REGISTER_PASSKEY' as const,
     };
   }

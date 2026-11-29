@@ -1,4 +1,5 @@
 import type { AppConfig } from '../config.js';
+import { SIMULATED_REVIEW_SUFFIX } from '../identity/kyc.connector.js';
 
 export interface KybSubmission {
   legalName: string;
@@ -19,7 +20,8 @@ export abstract class KybConnector {
 
 /**
  * SIMULATION: no business-verification (KYB) provider exists yet (DEC-07). Approves every complete
- * submission. Refuses to start in production; every result carries simulation: true.
+ * submission, except a registration number ending in REVIEW, left PENDING for the compliance
+ * queue (ADR-0014). Refuses to start in production; every result carries simulation: true.
  */
 export class SimulatedKybConnector extends KybConnector {
   readonly simulation = true;
@@ -33,6 +35,11 @@ export class SimulatedKybConnector extends KybConnector {
 
   check(s: KybSubmission): Promise<KybResult> {
     const complete = Boolean(s.legalName && s.registrationNumber && s.country && s.address);
-    return Promise.resolve({ status: complete ? 'VERIFIED' : 'REJECTED', simulation: true });
+    if (!complete) return Promise.resolve({ status: 'REJECTED', simulation: true });
+    const review = s.registrationNumber
+      .toUpperCase()
+      .replace(/[^0-9A-Z]/g, '')
+      .endsWith(SIMULATED_REVIEW_SUFFIX);
+    return Promise.resolve({ status: review ? 'PENDING' : 'VERIFIED', simulation: true });
   }
 }

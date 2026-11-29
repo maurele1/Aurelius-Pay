@@ -1,13 +1,19 @@
 import { Module } from '@nestjs/common';
 import { AccessModule } from '../access/access.module.js';
+import { AccountsModule } from '../accounts/accounts.module.js';
+import { LedgerModule } from '../ledger/ledger.module.js';
+import { OrganizationsModule } from '../organizations/organizations.module.js';
+import { PaymentsModule } from '../payments/payments.module.js';
+import { CasesController } from './cases.controller.js';
+import { CasesService } from './cases.service.js';
 import { OperationsController } from './operations.controller.js';
 import { OperationsService } from './operations.service.js';
 import { StaffAccessService } from './staff-access.service.js';
 
 @Module({
-  imports: [AccessModule],
-  controllers: [OperationsController],
-  providers: [OperationsService, StaffAccessService],
+  imports: [AccessModule, AccountsModule, LedgerModule, OrganizationsModule, PaymentsModule],
+  controllers: [OperationsController, CasesController],
+  providers: [OperationsService, CasesService, StaffAccessService],
   exports: [StaffAccessService],
 })
 export class OperationsModule {}

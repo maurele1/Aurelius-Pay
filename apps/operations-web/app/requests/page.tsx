@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import type { OpsRequest, OpsRequestStatus } from '../../src/api/client';
 import { useI18n } from '../../src/i18n';
@@ -13,6 +14,7 @@ import {
   useSignedIn,
   useStepUp,
 } from '../../src/ui/components';
+import { caseHref, useAmountText } from '../../src/ui/cases';
 import { StateView } from '../../src/ui/state';
 import { useResource } from '../../src/ui/use-resource';
 
@@ -102,6 +104,7 @@ function RequestCard({
   const stepUp = useStepUp();
   const errorText = useErrorText();
   const date = useDateText();
+  const amount = useAmountText();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,6 +122,8 @@ function RequestCard({
   };
   const roles = r.payload['roles'];
   const role = r.payload['role'];
+  const credit = r.payload['amount_minor'];
+  const currency = r.payload['currency'];
 
   return (
     <section className="card" data-testid={`request-${r.request_id}`}>
@@ -136,6 +141,18 @@ function RequestCard({
       ) : null}
       {typeof role === 'string' ? (
         <p>{t('requests.payloadRole', { role: t(`roles.${role}`) })}</p>
+      ) : null}
+      {typeof credit === 'string' ? (
+        <p data-testid="request-amount">
+          {t('requests.payloadAmount', {
+            amount: amount(credit, typeof currency === 'string' ? currency : null),
+          })}
+        </p>
+      ) : null}
+      {r.case ? (
+        <p>
+          <Link href={caseHref(r.case.case_type, r.case.case_id)}>{t('requests.openCase')}</Link>
+        </p>
       ) : null}
       <p>{t('requests.reason', { reason: r.reason })}</p>
       <p className="notice info">

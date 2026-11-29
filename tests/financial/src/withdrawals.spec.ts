@@ -210,7 +210,8 @@ describe('the database guards withdrawals and disputes (TC-F05, TC-F06)', () => 
       await refuse(
         'UPDATE app.disputes SET status = $2 WHERE id = $1',
         [dispute.body.dispute_id, 'RESOLVED'],
-        /permission denied/,
+        // The app may now record a decision (ADR-0014), never an outcome without one.
+        /disputes_resolution|APPROVAL_REQUIRED/,
       );
       await refuse(
         'UPDATE app.cash_withdrawal_quotes SET principal_minor = 1',

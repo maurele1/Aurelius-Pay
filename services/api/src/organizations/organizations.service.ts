@@ -113,23 +113,7 @@ export class OrganizationsService {
          VALUES ($1, $2, 'OWNER', $2)`,
         [orgId, userId],
       );
-      if (kyb.status === 'VERIFIED') {
-        await this.accounts.openBusinessAccount(
-          db,
-          {
-            organizationId: orgId,
-            country: input.country,
-            currency: opening.currency,
-            legalEntity: SIMULATED_LEGAL_ENTITY,
-            actorUserId: userId,
-          },
-          correlationId,
-        );
-        await db.query(
-          `UPDATE app.organizations SET status = 'ACTIVE', activated_at = now() WHERE id = $1`,
-          [orgId],
-        );
-      }
+      if (kyb.status === 'VERIFIED') await this.activate(db, orgId, userId, correlationId);
       await this.audit.record(
         {
           actorUserId: userId,
@@ -143,6 +127,35 @@ export class OrganizationsService {
       );
       return this.view(db, orgId, 'OWNER');
     });
+  }
+
+  /**
+   * A verified business gets its account and becomes ACTIVE: right after a VERIFIED check, or when
+   * compliance approves a check left PENDING (ADR-0014). The caller holds the organization row.
+   */
+  async activate(db: Queryable, orgId: string, actorUserId: string, correlationId: string | null) {
+    const org = (
+      await db.query<{ country: string }>('SELECT country FROM app.organizations WHERE id = $1', [
+        orgId,
+      ])
+    ).rows[0]!;
+    const opening = OPENING_COUNTRIES[org.country];
+    if (!opening) throw new ApiError('CONFLICT', 'Organizations cannot be opened in this country');
+    await this.accounts.openBusinessAccount(
+      db,
+      {
+        organizationId: orgId,
+        country: org.country,
+        currency: opening.currency,
+        legalEntity: SIMULATED_LEGAL_ENTITY,
+        actorUserId,
+      },
+      correlationId,
+    );
+    await db.query(
+      `UPDATE app.organizations SET status = 'ACTIVE', activated_at = now() WHERE id = $1`,
+      [orgId],
+    );
   }
 
   async listMine(userId: string) {

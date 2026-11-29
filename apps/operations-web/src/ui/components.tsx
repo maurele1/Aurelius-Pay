@@ -41,6 +41,7 @@ export function Page({
         {nav ? (
           <nav className="menu">
             <Link href="/home">{t('nav.home')}</Link>
+            <Link href="/search">{t('nav.search')}</Link>
             <Link href="/staff">{t('nav.staff')}</Link>
             <Link href="/requests">{t('nav.requests')}</Link>
           </nav>
