@@ -13,6 +13,10 @@ export type PaymentRequest = Schemas['PaymentRequest'];
 export type Collection = Schemas['Collection'];
 export type RefundQuote = Schemas['RefundQuote'];
 export type RefundOrder = Schemas['RefundOrder'];
+export type FundingRequest = Schemas['FundingRequest'];
+export type PayrollBatch = Schemas['PayrollBatch'];
+export type PayrollVersion = NonNullable<PayrollBatch['version']>;
+export type PayrollItem = Schemas['PayrollItem'];
 type SessionTokens = Schemas['SessionTokens'];
 
 /** WebAuthn JSON as produced and consumed by @simplewebauthn/browser. */
@@ -21,6 +25,10 @@ export type PasskeyResponse = Record<string, unknown>;
 
 interface Options {
   body?: unknown;
+  /** A non-JSON body, such as a payroll file (text/csv), sent as is. */
+  text?: { type: string; content: string };
+  /** Read the answer as text (a CSV download) instead of JSON. */
+  asText?: boolean;
   auth?: 'session' | 'none' | { bearer: string };
   idempotencyKey?: string;
 }
@@ -55,8 +63,11 @@ export class Api {
   }
 
   async send<T>(method: string, path: string, opts: Options = {}, retried = false): Promise<T> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = {
+      Accept: opts.asText ? 'text/csv' : 'application/json',
+    };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (opts.text) headers['Content-Type'] = opts.text.type;
     if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
     const auth = opts.auth ?? 'session';
     if (auth === 'session' && this.access) headers['Authorization'] = `Bearer ${this.access}`;
@@ -68,11 +79,13 @@ export class Api {
         method,
         headers,
         ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+        ...(opts.text ? { body: opts.text.content } : {}),
       });
     } catch {
       throw AppError.offline();
     }
     if (res.status === 204) return undefined as T;
+    if (res.ok && opts.asText) return (await res.text()) as T;
     const body = (await res.json().catch(() => ({}))) as {
       error?: { code?: string; message?: string; details?: Record<string, unknown> };
     };
@@ -272,6 +285,90 @@ export class Api {
     key: string,
   ) {
     return this.send<RefundOrder>('POST', `/refund-orders/${refundId}/authorizations`, {
+      body,
+      idempotencyKey: key,
+    });
+  }
+  // ---- payroll (spec ch. 8, 18; ADR-0011) ----
+  /** Asks for a SIMULATED bank transfer; nothing is credited until the bank confirms it. */
+  requestFunding(id: string, amountMinor: string, key: string) {
+    return this.send<FundingRequest>('POST', `/organizations/${id}/funding-requests`, {
+      body: { amount_minor: amountMinor },
+      idempotencyKey: key,
+    });
+  }
+  fundingRequests(id: string) {
+    return this.send<{ funding_requests: FundingRequest[] }>(
+      'GET',
+      `/organizations/${id}/funding-requests`,
+    );
+  }
+  payrollBatches(id: string) {
+    return this.send<{ payroll_batches: PayrollBatch[] }>(
+      'GET',
+      `/organizations/${id}/payroll-batches`,
+    );
+  }
+  createPayrollBatch(
+    input: { organization_id: string; period: string; label?: string },
+    key: string,
+  ) {
+    return this.send<PayrollBatch>('POST', '/payroll-batches', {
+      body: input,
+      idempotencyKey: key,
+    });
+  }
+  payrollBatch(batchId: string) {
+    return this.send<PayrollBatch>('GET', `/payroll-batches/${batchId}`);
+  }
+  /** The file goes as text/csv, read by the server as data only; it becomes the next version. */
+  uploadPayroll(batchId: string, csv: string, key: string) {
+    return this.send<PayrollBatch>('POST', `/payroll-batches/${batchId}/versions`, {
+      text: { type: 'text/csv', content: csv },
+      idempotencyKey: key,
+    });
+  }
+  validatePayroll(batchId: string) {
+    return this.send<PayrollBatch>('POST', `/payroll-batches/${batchId}/validate`);
+  }
+  /** Approves exactly the version that was shown: its number and its content hash. */
+  approvePayroll(batchId: string, version: { version_no: number; content_hash: string }) {
+    return this.send<PayrollBatch>('POST', `/payroll-batches/${batchId}/approve`, {
+      body: version,
+    });
+  }
+  payrollItems(batchId: string) {
+    return this.send<{ version_no: number | null; items: PayrollItem[] }>(
+      'GET',
+      `/payroll-batches/${batchId}/items`,
+    );
+  }
+  payrollExport(batchId: string) {
+    return this.send<string>('GET', `/payroll-batches/${batchId}/export`, { asText: true });
+  }
+  payrollTemplate() {
+    return this.send<string>('GET', '/payroll-template', { asText: true });
+  }
+  /** The approver's PIN for this line only: sent once over TLS, never kept by the portal. */
+  verifyPayrollPin(itemId: string, pin: string) {
+    return this.send<{
+      item_hash: string;
+      challenge_id: string;
+      pin_verification_token: string;
+      options: PasskeyOptions;
+    }>('POST', `/payroll-items/${itemId}/pin-verifications`, { body: { pin } });
+  }
+  authorizePayrollItem(
+    itemId: string,
+    body: {
+      item_hash: string;
+      challenge_id: string;
+      pin_verification_token: string;
+      device_assertion: PasskeyResponse;
+    },
+    key: string,
+  ) {
+    return this.send<PayrollItem>('POST', `/payroll-items/${itemId}/authorizations`, {
       body,
       idempotencyKey: key,
     });

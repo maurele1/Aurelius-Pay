@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import {
@@ -12,6 +13,7 @@ import {
 import { useI18n } from '../../../src/i18n';
 import { useServices } from '../../../src/services';
 import { Field, Notice, Page, useErrorText, useStepUp } from '../../../src/ui/components';
+import { payrollRights } from '../../../src/ui/payroll';
 import { StateView } from '../../../src/ui/state';
 import { Till } from '../../../src/ui/till';
 import { useResource } from '../../../src/ui/use-resource';
@@ -37,6 +39,9 @@ export default function OrganizationPage() {
 function OrganizationView({ org }: { org: Organization }) {
   const { t } = useI18n();
   const manager = org.my_role === 'OWNER' || org.my_role === 'MANAGER';
+  // Payroll roles see the profile and the payroll only, never the sales side (spec ch. 4).
+  const sales = manager || org.my_role === 'CASHIER';
+  const payroll = payrollRights(org.my_role).view;
   return (
     <>
       <section className="card">
@@ -48,8 +53,17 @@ function OrganizationView({ org }: { org: Organization }) {
           <AccountView orgId={org.organization_id} number={org.account.account_number_display} />
         ) : null}
       </section>
-      {org.status === 'ACTIVE' ? <Till orgId={org.organization_id} /> : null}
-      <Locations orgId={org.organization_id} canManage={manager} />
+      {payroll ? (
+        <section className="card">
+          <h2>{t('payroll.title')}</h2>
+          <p>{t('payroll.intro')}</p>
+          <Link href={`/organizations/${org.organization_id}/payroll`} data-testid="payroll-link">
+            {t('payroll.open')}
+          </Link>
+        </section>
+      ) : null}
+      {sales && org.status === 'ACTIVE' ? <Till orgId={org.organization_id} /> : null}
+      {sales ? <Locations orgId={org.organization_id} canManage={manager} /> : null}
       {manager ? <Members orgId={org.organization_id} myRole={org.my_role} /> : null}
     </>
   );
@@ -255,7 +269,10 @@ function Members({ orgId, myRole }: { orgId: string; myRole: OrgRole }) {
   const stepUp = useStepUp();
   const { res, reload } = useResource(() => api.members(orgId), [api, orgId]);
   const locations = useResource(() => api.locations(orgId), [api, orgId]);
-  const roles: OrgRole[] = myRole === 'OWNER' ? ['CASHIER', 'MANAGER', 'OWNER'] : ['CASHIER'];
+  const roles: OrgRole[] =
+    myRole === 'OWNER'
+      ? ['CASHIER', 'MANAGER', 'OWNER', 'PAYROLL_PREPARER', 'PAYROLL_APPROVER']
+      : ['CASHIER'];
   const [form, setForm] = useState<{ number: string; role: OrgRole; location: string }>({
     number: '',
     role: 'CASHIER',

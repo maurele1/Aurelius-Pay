@@ -6,7 +6,7 @@ import type { Passkey } from '../auth/passkey';
 import type { Language } from '../i18n';
 import { Providers } from '../services';
 
-type Reply = { status: number; body?: unknown } | 'offline';
+type Reply = { status: number; body?: unknown; text?: string } | 'offline';
 type Handler = (body: unknown) => Reply;
 
 /** A scripted API: "METHOD /path" → reply. Unlisted routes answer 404. */
@@ -15,13 +15,27 @@ export function fakeApi(routes: Record<string, Handler>) {
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const key = `${init?.method ?? 'GET'} ${url.replace(/^.*\/v1/, '')}`;
-    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined;
-    calls.push({ key, body, headers: (init?.headers ?? {}) as Record<string, string> });
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    const raw = typeof init?.body === 'string' ? init.body : undefined;
+    // JSON bodies are parsed; a text/csv file is kept as the text that was sent.
+    const body =
+      raw === undefined
+        ? undefined
+        : headers['Content-Type'] === 'application/json'
+          ? (JSON.parse(raw) as unknown)
+          : raw;
+    calls.push({ key, body, headers });
     const reply = routes[key]?.(body) ?? {
       status: 404,
       body: { error: { code: 'NOT_FOUND', message: 'Not found' } },
     };
     if (reply === 'offline') throw new TypeError('Failed to fetch');
+    if (reply.text !== undefined) {
+      return new Response(reply.text, {
+        status: reply.status,
+        headers: { 'Content-Type': 'text/csv' },
+      });
+    }
     return new Response(reply.status === 204 ? null : JSON.stringify(reply.body ?? {}), {
       status: reply.status,
       headers: { 'Content-Type': 'application/json' },
