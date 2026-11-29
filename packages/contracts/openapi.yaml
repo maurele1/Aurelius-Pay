@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.10.0
+  version: 0.11.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -1763,7 +1763,8 @@ paths:
         SIMULATION only (refused in production, disabled without SIMULATED_BANK_KEY): the simulated
         bank's notice that a transfer arrived, signed in X-Simulated-Bank-Signature ("v1=" + hex
         HMAC-SHA256 of the canonical JSON). Every notice is kept; only an exact match of a request
-        awaiting settlement credits the float, once. A resent notice is answered as before.
+        awaiting settlement credits the float (LQ-) or the employer's account (FD-), once. A resent
+        notice is answered as before.
       security: []
       parameters:
         - { name: X-Simulated-Bank-Signature, in: header, required: true, schema: { type: string } }
@@ -1777,25 +1778,400 @@ paths:
               required: [settlement_reference, transfer_reference, currency, amount_minor]
               properties:
                 settlement_reference: { type: string, pattern: '^[A-Za-z0-9_-]{3,64}$' }
-                transfer_reference: { type: string, pattern: '^LQ-[0-9A-Z]{10}$' }
+                transfer_reference:
+                  type: string
+                  pattern: '^(LQ|FD)-[0-9A-Z]{10}$'
+                  description: LQ- = agent liquidity request, FD- = employer funding request.
                 currency: { type: string, pattern: '^[A-Z]{3}$' }
                 amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
       responses:
         '200':
-          description: What was done with the notice
+          description: >
+            What was done with the notice: liquidity_request_id for an LQ- reference,
+            funding_request_id for an FD- reference.
           content:
             application/json:
               schema:
                 type: object
-                required: [outcome, liquidity_request_id, replayed, simulation]
+                required: [outcome, replayed, simulation]
                 properties:
                   outcome: { type: string, enum: [CREDITED, UNMATCHED, MISMATCH] }
                   liquidity_request_id: { type: [string, 'null'], format: uuid }
+                  funding_request_id: { type: [string, 'null'], format: uuid }
                   replayed: { type: boolean }
                   simulation: { type: boolean, const: true }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/organizations/{id}/funding-requests:
+    post:
+      operationId: createFundingRequest
+      summary: >
+        Owner only: announces a bank transfer to the organization's account (SIMULATED bank). It
+        credits nothing (spec ch. 8: announced is not available); only the bank's signed settlement
+        notice quoting the returned FD- reference with the exact amount credits it, once.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_minor]
+              properties:
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+      responses:
+        '201':
+          description: Funding request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FundingRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listFundingRequests
+      summary: The organization's funding requests, newest first (owner only).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: Funding requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [funding_requests]
+                properties:
+                  funding_requests:
+                    type: array
+                    items: { $ref: '#/components/schemas/FundingRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/funding-requests/{id}:
+    get:
+      operationId: getFundingRequest
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Funding request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FundingRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/payroll-template:
+    get:
+      operationId: getPayrollTemplate
+      summary: >
+        The documented payroll file format as an empty CSV template: header
+        reference_ligne,numero_aurelius,montant,devise[,motif]. UTF-8, comma or semicolon; montant is
+        the net in minor units of the currency, digits only (XAF: 150000 = 150 000 FCFA); motif is
+        the reason of an explicit regularization, which uses its own reference.
+      responses:
+        '200':
+          description: CSV template
+          content:
+            text/csv:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/payroll-batches:
+    post:
+      operationId: createPayrollBatch
+      summary: >
+        Owner or payroll preparer: a payroll batch of the employer for one period (YYYY-MM), paid
+        from the organization's account in its currency. Lines come with a file (versions).
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [organization_id, period]
+              properties:
+                organization_id: { type: string, format: uuid }
+                period: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+                label: { type: string, minLength: 2, maxLength: 80 }
+      responses:
+        '201':
+          description: Payroll batch
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayrollBatch' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/organizations/{id}/payroll-batches:
+    get:
+      operationId: listPayrollBatches
+      summary: The employer's payroll batches, newest first. Payroll roles and owners only (TC-D11).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: Payroll batches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payroll_batches]
+                properties:
+                  payroll_batches:
+                    type: array
+                    items: { $ref: '#/components/schemas/PayrollBatch' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/payroll-batches/{id}:
+    get:
+      operationId: getPayrollBatch
+      summary: >
+        A batch and its live version. Owners and payroll roles only: managers and cashiers get 403,
+        people outside the organization 404 (TC-D11).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Payroll batch
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayrollBatch' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/payroll-batches/{id}/versions:
+    post:
+      operationId: uploadPayrollVersion
+      summary: >
+        Owner or payroll preparer: a payroll file (text/csv, at most 1 MB and 500 lines, see
+        getPayrollTemplate) becomes the next version and supersedes the live one, including its
+        approval (TC-D07). A malformed file is refused whole (400, details.file_error or
+        details.lines with each line's errors).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string }
+      responses:
+        '201':
+          description: Payroll batch with its new DRAFT version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayrollBatch' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/payroll-batches/{id}/validate:
+    post:
+      operationId: validatePayrollBatch
+      summary: >
+        Checks and prices every line of the live version before anything is paid: duplicate
+        reference, unknown, inactive or non-person account, currency, reference already paid for
+        this employer and period (an identical paid line is SKIPPED), fee and tax rules. Without
+        errors the version becomes VALIDATED with its content_hash; funds_sufficient says whether
+        the account covers what remains to pay.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Payroll batch with the checked version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayrollBatch' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/payroll-batches/{id}/approve:
+    post:
+      operationId: approvePayrollBatch
+      summary: >
+        Owner or payroll approver who did not prepare the version (403 SECOND_APPROVER_REQUIRED):
+        approves the content_hash they were shown. Another version or hash gives 409
+        QUOTE_CHANGED. From then on the database refuses any change to its lines.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version_no, content_hash]
+              properties:
+                version_no: { type: integer, minimum: 1 }
+                content_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '200':
+          description: Payroll batch with the approved version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayrollBatch' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/payroll-batches/{id}/items:
+    get:
+      operationId: listPayrollItems
+      summary: The lines of the live version, or of an earlier one (version), with their state.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: version, in: query, schema: { type: integer, minimum: 1 } }
+        - {
+            name: status,
+            in: query,
+            schema: { type: string, enum: [PENDING, SKIPPED, PAID, FAILED] },
+          }
+      responses:
+        '200':
+          description: Payroll lines
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version_no, items]
+                properties:
+                  version_no: { type: [integer, 'null'] }
+                  version_status: { type: string, enum: [DRAFT, VALIDATED, APPROVED, SUPERSEDED] }
+                  items: { type: array, items: { $ref: '#/components/schemas/PayrollItem' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/payroll-batches/{id}/export:
+    get:
+      operationId: exportPayrollBatch
+      summary: >
+        The lines and their results as CSV. Every cell is quoted, and a cell a spreadsheet would
+        read as a formula (= + - @, tab, carriage return) is prefixed with a single quote.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: version, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: CSV export
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/payroll-items/{id}/pin-verifications:
+    post:
+      operationId: verifyPayrollPin
+      summary: >
+        Pays one line, step 1 (DEC-03 default: one PIN per order, never kept): the PIN of an owner or
+        payroll approver who did not prepare the version (403 SECOND_APPROVER_REQUIRED, checked
+        before the PIN). Only a PENDING line of an APPROVED version (409 otherwise, details.reason
+        ALREADY_PAID for a paid or skipped line). Returns the passkey challenge to sign with the
+        portal's passkey.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pin]
+              properties:
+                pin: { type: string, pattern: '^\d{6}$', writeOnly: true }
+      responses:
+        '201':
+          description: Proofs for one payment attempt
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    payroll_item_id,
+                    item_hash,
+                    challenge_id,
+                    pin_verification_token,
+                    expires_at,
+                    options,
+                  ]
+                properties:
+                  payroll_item_id: { type: string, format: uuid }
+                  item_hash: { type: string }
+                  challenge_id: { type: string, format: uuid }
+                  pin_verification_token: { type: string }
+                  expires_at: { type: string, format: date-time }
+                  options: { type: object, description: 'PublicKeyCredentialRequestOptions JSON' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/payroll-items/{id}/authorizations:
+    post:
+      operationId: authorizePayrollItem
+      summary: >
+        Pays one line, step 2: burns the proofs, verifies the portal passkey, then in one
+        transaction re-checks the payer, the version (approved, not superseded, payable_until), the
+        line, the rules and the accounts, and posts it: the employer pays net + fee + tax, the
+        employee receives the exact net (TC-D12). A reference is paid at most once per employer and
+        period (409 ALREADY_PAID, TC-D06). INSUFFICIENT_FUNDS leaves the line to pay; a closed
+        employee account refuses it (FAILED, BENEFICIARY_UNAVAILABLE).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [item_hash, challenge_id, pin_verification_token, device_assertion]
+              properties:
+                item_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+                challenge_id: { type: string, format: uuid }
+                pin_verification_token: { type: string }
+                device_assertion: { type: object }
+      responses:
+        '201':
+          description: Line paid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayrollItem' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /v1/cash-deposit-quotes:
     post:
       operationId: createCashDepositQuote
@@ -2324,6 +2700,10 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
   responses:
     Error:
       description: Error envelope
@@ -2778,10 +3158,13 @@ components:
         created_at: { type: string, format: date-time }
     OrgRole:
       type: string
-      enum: [OWNER, MANAGER, CASHIER]
+      enum: [OWNER, MANAGER, CASHIER, PAYROLL_PREPARER, PAYROLL_APPROVER]
       description: >
         OWNER sets up the organization; MANAGER runs locations, tills and cashiers; CASHIER works at one
-        location and never sees the balance or the other members.
+        location and never sees the balance or the other members. PAYROLL_PREPARER uploads and
+        corrects payroll files; PAYROLL_APPROVER approves and pays a version someone else prepared.
+        Payroll roles see the organization's profile and payroll only (never sales, customers or the
+        balance); managers and cashiers never see a salary. Only an owner grants payroll roles.
     Organization:
       type: object
       required:
@@ -3308,6 +3691,167 @@ components:
         counts: { type: array, items: { $ref: '#/components/schemas/TillCount' } }
         opened_at: { type: string, format: date-time }
         closed_at: { type: [string, 'null'], format: date-time }
+    FundingRequest:
+      type: object
+      required:
+        [
+          funding_request_id,
+          organization_id,
+          currency,
+          amount_minor,
+          status,
+          bank_transfer,
+          credited,
+          settled_at,
+          created_at,
+          simulation,
+        ]
+      properties:
+        funding_request_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        currency: { type: string }
+        amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+        status: { type: string, enum: [AWAITING_SETTLEMENT, SETTLED] }
+        bank_transfer:
+          type: object
+          required: [transfer_reference, beneficiary, simulation]
+          properties:
+            transfer_reference: { type: string, pattern: '^FD-[0-9A-Z]{10}$' }
+            beneficiary: { type: string }
+            simulation: { type: boolean }
+        credited: { type: boolean, description: 'true only after a verified settlement' }
+        settled_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        simulation: { type: boolean }
+    PayrollBatch:
+      type: object
+      required: [payroll_batch_id, organization_id, period, currency, label, created_at, version]
+      properties:
+        payroll_batch_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        period: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+        currency: { type: string }
+        label: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        version:
+          description: The live version (null before the first file).
+          oneOf:
+            - type: 'null'
+            - type: object
+              required:
+                [
+                  version_no,
+                  status,
+                  line_count,
+                  checked,
+                  error_count,
+                  payable_count,
+                  counts,
+                  total_net_minor,
+                  total_debit_minor,
+                  remaining_debit_minor,
+                  funds_sufficient,
+                  content_hash,
+                  prepared_by_me,
+                  approved_by_me,
+                  can_approve,
+                  can_pay,
+                  approved_at,
+                  payable_until,
+                  simulation,
+                ]
+              properties:
+                version_no: { type: integer }
+                status: { type: string, enum: [DRAFT, VALIDATED, APPROVED, SUPERSEDED] }
+                line_count: { type: integer }
+                checked: { type: boolean }
+                error_count: { type: [integer, 'null'] }
+                payable_count: { type: [integer, 'null'] }
+                counts:
+                  type: object
+                  required: [pending, skipped, paid, failed, with_errors]
+                  properties:
+                    pending: { type: integer }
+                    skipped: { type: integer }
+                    paid: { type: integer }
+                    failed: { type: integer }
+                    with_errors: { type: integer }
+                total_net_minor: { type: [string, 'null'] }
+                total_debit_minor: { type: [string, 'null'] }
+                remaining_debit_minor: { type: [string, 'null'] }
+                funds_sufficient: { type: [boolean, 'null'] }
+                content_hash:
+                  type: [string, 'null']
+                  description: What the approver agrees to (VALIDATED or APPROVED versions).
+                prepared_by_me: { type: boolean }
+                approved_by_me: { type: boolean }
+                can_approve: { type: boolean }
+                can_pay: { type: boolean }
+                approved_at: { type: [string, 'null'], format: date-time }
+                payable_until: { type: [string, 'null'], format: date-time }
+                simulation: { type: boolean }
+    PayrollItem:
+      type: object
+      required:
+        [
+          payroll_item_id,
+          line_no,
+          line_reference,
+          account_number,
+          holder_display_name,
+          currency,
+          net_minor,
+          fee_minor,
+          tax_total_minor,
+          taxes,
+          total_debit_minor,
+          adjustment_reason,
+          errors,
+          status,
+          status_reason,
+          can_pay,
+          paid_at,
+          version_no,
+          simulation,
+        ]
+      properties:
+        payroll_item_id: { type: string, format: uuid }
+        line_no: { type: integer }
+        line_reference: { type: string }
+        account_number: { type: string }
+        holder_display_name:
+          type: [string, 'null']
+          description: Short name of the account holder, shown for control before approval.
+        currency: { type: string }
+        net_minor: { $ref: '#/components/schemas/PositiveAmount' }
+        fee_minor: { type: [string, 'null'] }
+        tax_total_minor: { type: [string, 'null'] }
+        taxes:
+          oneOf:
+            - type: 'null'
+            - { type: array, items: { $ref: '#/components/schemas/TaxLine' } }
+        total_debit_minor: { type: [string, 'null'] }
+        adjustment_reason: { type: [string, 'null'] }
+        errors:
+          type: array
+          items:
+            type: string
+            enum:
+              [
+                DUPLICATE_REFERENCE,
+                ACCOUNT_UNKNOWN,
+                BENEFICIARY_INACTIVE,
+                BENEFICIARY_NOT_PERSON,
+                CURRENCY_MISMATCH,
+                REFERENCE_ALREADY_PAID,
+                PRICING_NOT_CONFIGURED,
+              ]
+        status: { type: string, enum: [PENDING, SKIPPED, PAID, FAILED] }
+        status_reason: { type: [string, 'null'] }
+        can_pay: { type: boolean }
+        paid_at: { type: [string, 'null'], format: date-time }
+        version_no: { type: integer }
+        simulation: { type: boolean }
     LiquidityRequest:
       type: object
       required:

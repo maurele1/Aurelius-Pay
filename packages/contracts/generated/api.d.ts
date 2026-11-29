@@ -1103,8 +1103,229 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** SIMULATION only (refused in production, disabled without SIMULATED_BANK_KEY): the simulated bank's notice that a transfer arrived, signed in X-Simulated-Bank-Signature ("v1=" + hex HMAC-SHA256 of the canonical JSON). Every notice is kept; only an exact match of a request awaiting settlement credits the float, once. A resent notice is answered as before. */
+        /** SIMULATION only (refused in production, disabled without SIMULATED_BANK_KEY): the simulated bank's notice that a transfer arrived, signed in X-Simulated-Bank-Signature ("v1=" + hex HMAC-SHA256 of the canonical JSON). Every notice is kept; only an exact match of a request awaiting settlement credits the float (LQ-) or the employer's account (FD-), once. A resent notice is answered as before. */
         post: operations["simulatedBankSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{id}/funding-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The organization's funding requests, newest first (owner only). */
+        get: operations["listFundingRequests"];
+        put?: never;
+        /** Owner only: announces a bank transfer to the organization's account (SIMULATED bank). It credits nothing (spec ch. 8: announced is not available); only the bank's signed settlement notice quoting the returned FD- reference with the exact amount credits it, once. */
+        post: operations["createFundingRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/funding-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFundingRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payroll-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The documented payroll file format as an empty CSV template: header reference_ligne,numero_aurelius,montant,devise[,motif]. UTF-8, comma or semicolon; montant is the net in minor units of the currency, digits only (XAF: 150000 = 150 000 FCFA); motif is the reason of an explicit regularization, which uses its own reference. */
+        get: operations["getPayrollTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payroll-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Owner or payroll preparer: a payroll batch of the employer for one period (YYYY-MM), paid from the organization's account in its currency. Lines come with a file (versions). */
+        post: operations["createPayrollBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{id}/payroll-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The employer's payroll batches, newest first. Payroll roles and owners only (TC-D11). */
+        get: operations["listPayrollBatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payroll-batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A batch and its live version. Owners and payroll roles only: managers and cashiers get 403, people outside the organization 404 (TC-D11). */
+        get: operations["getPayrollBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payroll-batches/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Owner or payroll preparer: a payroll file (text/csv, at most 1 MB and 500 lines, see getPayrollTemplate) becomes the next version and supersedes the live one, including its approval (TC-D07). A malformed file is refused whole (400, details.file_error or details.lines with each line's errors). */
+        post: operations["uploadPayrollVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payroll-batches/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks and prices every line of the live version before anything is paid: duplicate reference, unknown, inactive or non-person account, currency, reference already paid for this employer and period (an identical paid line is SKIPPED), fee and tax rules. Without errors the version becomes VALIDATED with its content_hash; funds_sufficient says whether the account covers what remains to pay. */
+        post: operations["validatePayrollBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payroll-batches/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Owner or payroll approver who did not prepare the version (403 SECOND_APPROVER_REQUIRED): approves the content_hash they were shown. Another version or hash gives 409 QUOTE_CHANGED. From then on the database refuses any change to its lines. */
+        post: operations["approvePayrollBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payroll-batches/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The lines of the live version, or of an earlier one (version), with their state. */
+        get: operations["listPayrollItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payroll-batches/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The lines and their results as CSV. Every cell is quoted, and a cell a spreadsheet would read as a formula (= + - @, tab, carriage return) is prefixed with a single quote. */
+        get: operations["exportPayrollBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payroll-items/{id}/pin-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pays one line, step 1 (DEC-03 default: one PIN per order, never kept): the PIN of an owner or payroll approver who did not prepare the version (403 SECOND_APPROVER_REQUIRED, checked before the PIN). Only a PENDING line of an APPROVED version (409 otherwise, details.reason ALREADY_PAID for a paid or skipped line). Returns the passkey challenge to sign with the portal's passkey. */
+        post: operations["verifyPayrollPin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payroll-items/{id}/authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pays one line, step 2: burns the proofs, verifies the portal passkey, then in one transaction re-checks the payer, the version (approved, not superseded, payable_until), the line, the rules and the accounts, and posts it: the employer pays net + fee + tax, the employee receives the exact net (TC-D12). A reference is paid at most once per employer and period (409 ALREADY_PAID, TC-D06). INSUFFICIENT_FUNDS leaves the line to pay; a closed employee account refuses it (FAILED, BENEFICIARY_UNAVAILABLE). */
+        post: operations["authorizePayrollItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1636,10 +1857,10 @@ export interface components {
             created_at: string;
         };
         /**
-         * @description OWNER sets up the organization; MANAGER runs locations, tills and cashiers; CASHIER works at one location and never sees the balance or the other members.
+         * @description OWNER sets up the organization; MANAGER runs locations, tills and cashiers; CASHIER works at one location and never sees the balance or the other members. PAYROLL_PREPARER uploads and corrects payroll files; PAYROLL_APPROVER approves and pays a version someone else prepared. Payroll roles see the organization's profile and payroll only (never sales, customers or the balance); managers and cashiers never see a salary. Only an owner grants payroll roles.
          * @enum {string}
          */
-        OrgRole: "OWNER" | "MANAGER" | "CASHIER";
+        OrgRole: "OWNER" | "MANAGER" | "CASHIER" | "PAYROLL_PREPARER" | "PAYROLL_APPROVER";
         Organization: {
             /** Format: uuid */
             organization_id: string;
@@ -1998,6 +2219,96 @@ export interface components {
             /** Format: date-time */
             closed_at: string | null;
         };
+        FundingRequest: {
+            /** Format: uuid */
+            funding_request_id: string;
+            /** Format: uuid */
+            organization_id: string;
+            currency: string;
+            amount_minor: components["schemas"]["PositiveAmount"];
+            /** @enum {string} */
+            status: "AWAITING_SETTLEMENT" | "SETTLED";
+            bank_transfer: {
+                transfer_reference: string;
+                beneficiary: string;
+                simulation: boolean;
+            };
+            /** @description true only after a verified settlement */
+            credited: boolean;
+            /** Format: date-time */
+            settled_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            simulation: boolean;
+        };
+        PayrollBatch: {
+            /** Format: uuid */
+            payroll_batch_id: string;
+            /** Format: uuid */
+            organization_id: string;
+            period: string;
+            currency: string;
+            label: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The live version (null before the first file). */
+            version: null | {
+                version_no: number;
+                /** @enum {string} */
+                status: "DRAFT" | "VALIDATED" | "APPROVED" | "SUPERSEDED";
+                line_count: number;
+                checked: boolean;
+                error_count: number | null;
+                payable_count: number | null;
+                counts: {
+                    pending: number;
+                    skipped: number;
+                    paid: number;
+                    failed: number;
+                    with_errors: number;
+                };
+                total_net_minor: string | null;
+                total_debit_minor: string | null;
+                remaining_debit_minor: string | null;
+                funds_sufficient: boolean | null;
+                /** @description What the approver agrees to (VALIDATED or APPROVED versions). */
+                content_hash: string | null;
+                prepared_by_me: boolean;
+                approved_by_me: boolean;
+                can_approve: boolean;
+                can_pay: boolean;
+                /** Format: date-time */
+                approved_at: string | null;
+                /** Format: date-time */
+                payable_until: string | null;
+                simulation: boolean;
+            };
+        };
+        PayrollItem: {
+            /** Format: uuid */
+            payroll_item_id: string;
+            line_no: number;
+            line_reference: string;
+            account_number: string;
+            /** @description Short name of the account holder, shown for control before approval. */
+            holder_display_name: string | null;
+            currency: string;
+            net_minor: components["schemas"]["PositiveAmount"];
+            fee_minor: string | null;
+            tax_total_minor: string | null;
+            taxes: null | components["schemas"]["TaxLine"][];
+            total_debit_minor: string | null;
+            adjustment_reason: string | null;
+            errors: ("DUPLICATE_REFERENCE" | "ACCOUNT_UNKNOWN" | "BENEFICIARY_INACTIVE" | "BENEFICIARY_NOT_PERSON" | "CURRENCY_MISMATCH" | "REFERENCE_ALREADY_PAID" | "PRICING_NOT_CONFIGURED")[];
+            /** @enum {string} */
+            status: "PENDING" | "SKIPPED" | "PAID" | "FAILED";
+            status_reason: string | null;
+            can_pay: boolean;
+            /** Format: date-time */
+            paid_at: string | null;
+            version_no: number;
+            simulation: boolean;
+        };
         LiquidityRequest: {
             /** Format: uuid */
             liquidity_request_id: string;
@@ -2224,6 +2535,7 @@ export interface components {
         IdempotencyKey: string;
         Id: string;
         LocationId: string;
+        Limit: number;
     };
     requestBodies: never;
     headers: {
@@ -4486,6 +4798,7 @@ export interface operations {
             content: {
                 "application/json": {
                     settlement_reference: string;
+                    /** @description LQ- = agent liquidity request, FD- = employer funding request. */
                     transfer_reference: string;
                     currency: string;
                     amount_minor: components["schemas"]["PositiveAmount"];
@@ -4493,7 +4806,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description What was done with the notice */
+            /** @description What was done with the notice: liquidity_request_id for an LQ- reference, funding_request_id for an FD- reference. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4503,7 +4816,9 @@ export interface operations {
                         /** @enum {string} */
                         outcome: "CREDITED" | "UNMATCHED" | "MISMATCH";
                         /** Format: uuid */
-                        liquidity_request_id: string | null;
+                        liquidity_request_id?: string | null;
+                        /** Format: uuid */
+                        funding_request_id?: string | null;
                         replayed: boolean;
                         /** @constant */
                         simulation: true;
@@ -4513,6 +4828,460 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listFundingRequests: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Funding requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        funding_requests: components["schemas"]["FundingRequest"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createFundingRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                };
+            };
+        };
+        responses: {
+            /** @description Funding request */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundingRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getFundingRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Funding request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundingRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getPayrollTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createPayrollBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    organization_id: string;
+                    period: string;
+                    label?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Payroll batch */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBatch"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listPayrollBatches: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payroll batches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        payroll_batches: components["schemas"]["PayrollBatch"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getPayrollBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payroll batch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBatch"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    uploadPayrollVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description Payroll batch with its new DRAFT version */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBatch"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    validatePayrollBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payroll batch with the checked version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBatch"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    approvePayrollBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version_no: number;
+                    content_hash: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Payroll batch with the approved version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBatch"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listPayrollItems: {
+        parameters: {
+            query?: {
+                version?: number;
+                status?: "PENDING" | "SKIPPED" | "PAID" | "FAILED";
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payroll lines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        version_no: number | null;
+                        /** @enum {string} */
+                        version_status?: "DRAFT" | "VALIDATED" | "APPROVED" | "SUPERSEDED";
+                        items: components["schemas"]["PayrollItem"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    exportPayrollBatch: {
+        parameters: {
+            query?: {
+                version?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    verifyPayrollPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pin: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Proofs for one payment attempt */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        payroll_item_id: string;
+                        item_hash: string;
+                        /** Format: uuid */
+                        challenge_id: string;
+                        pin_verification_token: string;
+                        /** Format: date-time */
+                        expires_at: string;
+                        /** @description PublicKeyCredentialRequestOptions JSON */
+                        options: Record<string, never>;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    authorizePayrollItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    item_hash: string;
+                    /** Format: uuid */
+                    challenge_id: string;
+                    pin_verification_token: string;
+                    device_assertion: Record<string, never>;
+                };
+            };
+        };
+        responses: {
+            /** @description Line paid */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollItem"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     createCashDepositQuote: {
