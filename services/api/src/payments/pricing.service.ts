@@ -33,20 +33,24 @@ export class PricingService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
+    if (this.config.appEnv !== 'production') {
+      // Outside production, fictional rules are allowed; every quote they price says simulation.
+      this.logger.warn(
+        'SIMULATION: fictional placeholder pricing rules are allowed in this environment',
+      );
+      return;
+    }
     const { rows } = await this.pool.query<{ n: string }>(
       `SELECT (SELECT count(*) FROM app.fee_rules WHERE placeholder AND approved_by IS NOT NULL
                  AND (effective_to IS NULL OR effective_to > now()))
             + (SELECT count(*) FROM app.tax_rules WHERE placeholder AND approved_by IS NOT NULL
                  AND (effective_to IS NULL OR effective_to > now())) AS n`,
     );
-    const active = Number(rows[0]!.n);
-    if (active === 0) return;
-    if (this.config.appEnv === 'production') {
+    if (Number(rows[0]!.n) > 0) {
       throw new Error(
         'Placeholder (fictional) pricing rules are active: refusing to start in production',
       );
     }
-    this.logger.warn(`SIMULATION: ${active} fictional placeholder fee/tax rule(s) active`);
   }
 
   async resolve(ctx: PricingContext, db: Queryable = this.pool): Promise<ApplicableRules> {

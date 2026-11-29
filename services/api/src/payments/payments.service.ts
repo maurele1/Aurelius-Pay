@@ -298,7 +298,7 @@ export class PaymentsService {
     const rows = await listOrderViews(this.pool, userId, after, limit + 1);
     const page = rows.slice(0, limit);
     return {
-      orders: page.map(({ cursor: _c, ...v }) => v),
+      orders: page.map((r) => r.view),
       next_cursor: rows.length > limit ? page[page.length - 1]!.cursor : null,
     };
   }

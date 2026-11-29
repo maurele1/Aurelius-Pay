@@ -139,7 +139,7 @@ export async function listOrderViews(
   userId: string,
   after: { createdUs: string; id: string } | undefined,
   limit: number,
-): Promise<Array<OrderView & { cursor: string }>> {
+): Promise<Array<{ view: OrderView; cursor: string }>> {
   const { rows } = await db.query<OrderViewRow & { created_us: string }>(
     `${VIEW_SELECT.replace('SELECT o.*', 'SELECT (extract(epoch FROM o.created_at) * 1000000)::bigint AS created_us, o.*')}
       WHERE o.user_id = $1
@@ -150,7 +150,7 @@ export async function listOrderViews(
     [userId, after?.createdUs ?? null, after?.id ?? null, limit],
   );
   return rows.map((r) => ({
-    ...orderView(r),
+    view: orderView(r),
     cursor: Buffer.from(JSON.stringify({ c: r.created_us, i: r.id })).toString('base64url'),
   }));
 }

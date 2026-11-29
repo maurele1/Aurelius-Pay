@@ -95,7 +95,7 @@ export async function order(http: Http, payer: SignedUpUser, quoteId: string) {
   return res.body.order_id as string;
 }
 
-export async function verifyPin(http: Http, payer: SignedUpUser, orderId: string, pin = GOOD_PIN) {
+export function verifyPin(http: Http, payer: SignedUpUser, orderId: string, pin = GOOD_PIN) {
   return http()
     .post('/v1/security/pin/verify-transaction')
     .set(bearer(payer.accessToken))

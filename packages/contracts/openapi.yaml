@@ -1,12 +1,15 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.2.0
+  version: 0.3.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
     Amounts are integer strings in minor units with a currency code. Every response carries an
     X-Correlation-Id header. Errors use the Error envelope. No route accepts a phone number or SMS code.
+    Every financial create requires an Idempotency-Key header (same key + different request =
+    IDEMPOTENCY_CONFLICT). The server computes all fees, taxes and totals; while pricing comes from
+    fictional placeholder rules, quotes and orders carry "simulation": true.
 servers:
   - url: /
 security:
@@ -434,6 +437,240 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
+  /v1/beneficiary-lookups:
+    post:
+      operationId: lookupBeneficiary
+      summary: >
+        Verified short name and masked number of an AURELIUS account. The same error is returned
+        whether the number is unknown, closed, restricted or in another currency. Rate limited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account_number]
+              properties:
+                account_number:
+                  { type: string, maxLength: 40, examples: ['APCM 1234 5678 9012 3456'] }
+      responses:
+        '201':
+          description: Beneficiary found; use the lookup id in a quote before it expires
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BeneficiaryLookup' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/payment-quotes:
+    post:
+      operationId: createPaymentQuote
+      summary: Server-computed quote (fee, each tax, total debited), valid for a short time.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [payer_account_id, beneficiary_lookup_id, amount_minor, currency]
+              properties:
+                payer_account_id: { type: string, format: uuid }
+                beneficiary_lookup_id: { type: string, format: uuid }
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+      responses:
+        '201':
+          description: Quote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentQuote' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/payment-orders:
+    post:
+      operationId: createPaymentOrder
+      summary: Payment order from a valid quote, waiting for the payer's authorization. No debit yet.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quote_id]
+              properties:
+                quote_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrder' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listPaymentOrders
+      summary: The caller's orders, newest first, cursor pagination.
+      parameters:
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 512 } }
+        - {
+            name: limit,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        '200':
+          description: Page of orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders, next_cursor]
+                properties:
+                  orders:
+                    type: array
+                    items: { $ref: '#/components/schemas/PaymentOrder' }
+                  next_cursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/payment-orders/{id}:
+    get:
+      operationId: getPaymentOrder
+      summary: Server status of the order. HTTP 200 does not mean paid; read status.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Order (another user's order is reported as 404)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrder' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/payment-orders/{id}/receipt:
+    get:
+      operationId: getPaymentReceipt
+      summary: Receipt; only a COMPLETED order gives a FINAL receipt.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/payment-orders/{id}/authorizations:
+    post:
+      operationId: authorizePaymentOrder
+      summary: >
+        Consumes the single-use PIN verification token and the passkey assertion over the challenge
+        from /security/pin/verify-transaction, re-checks quote, rules, accounts, risk and limits, and
+        posts debit, credit, fee and taxes in one transaction. 201 = COMPLETED, 202 = AWAITING_REVIEW
+        (funds held). A failed attempt spends the proofs.
+      parameters:
+        [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quote_hash, challenge_id, pin_verification_token, device_assertion]
+              properties:
+                quote_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+                challenge_id: { type: string, format: uuid }
+                pin_verification_token: { type: string, writeOnly: true }
+                device_assertion:
+                  {
+                    type: object,
+                    description: 'WebAuthn assertion (PublicKeyCredential JSON) for the challenge',
+                  }
+      responses:
+        '201':
+          description: Payment completed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrder' }
+        '202':
+          description: Accepted for risk review; funds are held and the order is AWAITING_REVIEW
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrder' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/payment-orders/{id}/cancel:
+    post:
+      operationId: cancelPaymentOrder
+      summary: Cancels before execution and releases any held funds. Idempotent.
+      parameters:
+        [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      responses:
+        '200':
+          description: Cancelled order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrder' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/security/pin/verify-transaction:
+    post:
+      operationId: verifyTransactionPin
+      summary: >
+        Checks the PIN for one order (counted toward the lockout) and returns a single-use token
+        bound to that order, its quote hash, the session and its device, plus the passkey challenge
+        to sign. The PIN is never stored, logged or returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [order_id, pin]
+              properties:
+                order_id: { type: string, format: uuid }
+                pin: { type: string, pattern: '^\d{6}$', writeOnly: true }
+      responses:
+        '201':
+          description: Proofs for one authorization attempt
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [order_id, quote_hash, challenge_id, pin_verification_token, expires_at, options]
+                properties:
+                  order_id: { type: string, format: uuid }
+                  quote_hash: { type: string }
+                  challenge_id: { type: string, format: uuid }
+                  pin_verification_token: { type: string }
+                  expires_at: { type: string, format: date-time }
+                  options: { type: object, description: 'PublicKeyCredentialRequestOptions JSON' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearer:
@@ -446,6 +683,12 @@ components:
       schema:
         type: string
   parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -).
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' }
     Id:
       name: id
       in: path
@@ -503,6 +746,7 @@ components:
                 - PROVIDER_UNKNOWN
                 - AGENT_UNAVAILABLE
                 - CASH_DELIVERY_UNCERTAIN
+                - PRICING_NOT_CONFIGURED
                 - VALIDATION_FAILED
                 - AUTHENTICATION_REQUIRED
                 - PERMISSION_DENIED
@@ -625,3 +869,176 @@ components:
       properties:
         recovery_case_id: { type: string, format: uuid }
         status: { type: string, enum: [APPROVED, REVIEW_REQUIRED, COMPLETED, REJECTED] }
+    PositiveAmount:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+      description: Integer amount in minor units, as a string (XAF has no decimals).
+    Amount:
+      type: string
+      pattern: '^-?[0-9]{1,19}$'
+    Recipient:
+      type: object
+      required: [display_name, account_number_masked]
+      properties:
+        display_name:
+          { type: string, description: 'Verified given name and initial, e.g. "Awa N."' }
+        account_number_masked: { type: string, examples: ['APCM •••• 4821'] }
+    TaxLine:
+      type: object
+      required: [tax_code, rule_version, base, amount_minor]
+      properties:
+        tax_code: { type: string }
+        rule_version: { type: integer }
+        base: { type: string, enum: [PRINCIPAL, FEE] }
+        amount_minor: { $ref: '#/components/schemas/Amount' }
+    BeneficiaryLookup:
+      type: object
+      required: [beneficiary_lookup_id, display_name, account_number_masked, currency, expires_at]
+      properties:
+        beneficiary_lookup_id: { type: string, format: uuid }
+        display_name: { type: string }
+        account_number_masked: { type: string }
+        currency: { type: string }
+        expires_at: { type: string, format: date-time }
+    PaymentQuote:
+      type: object
+      required:
+        [
+          quote_id,
+          operation_type,
+          currency,
+          payer_account_id,
+          recipient,
+          principal_minor,
+          fee_minor,
+          fee_rule_version,
+          taxes,
+          tax_total_minor,
+          total_debit_minor,
+          recipient_credit_minor,
+          estimated_available_after_minor,
+          quote_hash,
+          expires_at,
+          simulation,
+        ]
+      properties:
+        quote_id: { type: string, format: uuid }
+        operation_type: { type: string, enum: [INTERNAL_TRANSFER] }
+        currency: { type: string }
+        payer_account_id: { type: string, format: uuid }
+        recipient: { $ref: '#/components/schemas/Recipient' }
+        principal_minor: { $ref: '#/components/schemas/Amount' }
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        fee_rule_version: { type: string }
+        taxes: { type: array, items: { $ref: '#/components/schemas/TaxLine' } }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+        total_debit_minor: { $ref: '#/components/schemas/Amount' }
+        recipient_credit_minor: { $ref: '#/components/schemas/Amount' }
+        estimated_available_after_minor: { $ref: '#/components/schemas/Amount' }
+        quote_hash: { type: string }
+        expires_at: { type: string, format: date-time }
+        simulation: { type: boolean, description: 'True while pricing comes from fictional rules' }
+    OrderStatus:
+      type: string
+      enum:
+        [
+          AWAITING_AUTHORIZATION,
+          AWAITING_REVIEW,
+          AUTHORIZED,
+          PROCESSING,
+          COMPLETED,
+          FAILED,
+          CANCELLED,
+          EXPIRED,
+        ]
+    PaymentOrder:
+      type: object
+      required:
+        [
+          order_id,
+          status,
+          status_reason,
+          operation_type,
+          currency,
+          payer_account_id,
+          recipient,
+          principal_minor,
+          fee_minor,
+          taxes,
+          tax_total_minor,
+          total_debit_minor,
+          recipient_credit_minor,
+          quote_id,
+          quote_hash,
+          quote_expires_at,
+          created_at,
+          authorized_at,
+          completed_at,
+          simulation,
+        ]
+      properties:
+        order_id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        status_reason: { type: [string, 'null'] }
+        operation_type: { type: string }
+        currency: { type: string }
+        payer_account_id: { type: string, format: uuid }
+        recipient: { $ref: '#/components/schemas/Recipient' }
+        principal_minor: { $ref: '#/components/schemas/Amount' }
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        taxes: { type: array, items: { $ref: '#/components/schemas/TaxLine' } }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+        total_debit_minor: { $ref: '#/components/schemas/Amount' }
+        recipient_credit_minor: { $ref: '#/components/schemas/Amount' }
+        quote_id: { type: string, format: uuid }
+        quote_hash: { type: string }
+        quote_expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        authorized_at: { type: [string, 'null'], format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        simulation: { type: boolean }
+    Receipt:
+      type: object
+      required:
+        [
+          receipt_type,
+          notice_key,
+          reference,
+          status,
+          date,
+          payer,
+          recipient,
+          currency,
+          principal_minor,
+          fee_minor,
+          taxes,
+          tax_total_minor,
+          total_debit_minor,
+          recipient_credit_minor,
+          channel,
+          support_reference,
+          simulation,
+        ]
+      properties:
+        receipt_type: { type: string, enum: [FINAL, NOT_FINAL] }
+        notice_key:
+          { type: string, description: 'i18n key; a NOT_FINAL receipt is not a proof of payment' }
+        reference: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        date: { type: string, format: date-time }
+        payer:
+          type: object
+          required: [account_number_masked]
+          properties:
+            account_number_masked: { type: string }
+        recipient: { $ref: '#/components/schemas/Recipient' }
+        currency: { type: string }
+        principal_minor: { $ref: '#/components/schemas/Amount' }
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        taxes: { type: array, items: { $ref: '#/components/schemas/TaxLine' } }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+        total_debit_minor: { $ref: '#/components/schemas/Amount' }
+        recipient_credit_minor: { $ref: '#/components/schemas/Amount' }
+        channel: { type: string, enum: [APP] }
+        support_reference: { type: string }
+        simulation: { type: boolean }

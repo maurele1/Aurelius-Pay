@@ -21,8 +21,10 @@ pnpm install                 # installe toutes les dépendances du monorepo
 cp .env.example .env         # valeurs de développement, jamais de vrais secrets
 # puis remplir PIN_PEPPER dans .env avec : openssl rand -base64 32
 docker compose up -d --wait  # PostgreSQL 17 (port 5432) + Redis 7 (port 6379)
-pnpm db:migrate              # crée les tables du registre comptable
+pnpm db:migrate              # crée les tables (registre, identité, paiements)
+pnpm db:seed                 # barème FICTIF de frais et taxe (refusé en production)
 pnpm dev:api                 # API NestJS sur http://localhost:3000
+pnpm --filter @aurelius/workers dev   # worker des notifications (SIMULATION)
 ```
 
 Vérifier que l'API répond :
@@ -104,3 +106,21 @@ registre. Les modules de paiement l'utiliseront à partir de la Phase 3.
 
 Détails : `docs/decisions/ADR-0002-identity-access.md`. Les valeurs provisoires (durées, verrouillage)
 sont listées dans `docs/decisions/README.md`.
+
+## 8. Paiements entre comptes AURELIUS (Phase 3)
+
+Parcours : recherche du bénéficiaire, devis calculé par le serveur, ordre, PIN, passkey, puis
+débit, crédit, frais et taxes écrits ensemble dans le registre.
+
+- Frais et taxes : règles versionnées en base, validées par deux personnes différentes, jamais
+  modifiables après création. Sans règle applicable, l'opération est refusée
+  (`PRICING_NOT_CONFIGURED`), jamais facturée à zéro par défaut.
+- Le barème actuel est **fictif** (1 % de frais, taxe de 10 % sur les frais) : marqué `simulation`,
+  ignoré en production, et l'API refuse d'y démarrer tant qu'il est actif.
+- Chaque débit exige le PIN et une passkey, liés à ce devis précis et utilisables une seule fois.
+- `Idempotency-Key` obligatoire sur chaque création financière.
+- Limites cumulées et règles de risque simples (renforcer, examiner avec fonds réservés), valeurs
+  provisoires.
+- Les notifications passent par une table outbox ; le worker est **simulé** et n'envoie rien.
+
+Détails : `docs/decisions/ADR-0003-payments.md`. Valeurs provisoires : `docs/decisions/README.md`.

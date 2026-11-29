@@ -217,7 +217,7 @@ export class AuthorizationService {
         id: cred.credential_id,
         publicKey: new Uint8Array(cred.public_key),
         counter: Number(cred.sign_count),
-        transports: cred.transports as never,
+        transports: cred.transports,
       },
     }).catch(() => ({ verified: false as const }));
     if (!verification.verified) throw authorizationRequired();
@@ -251,16 +251,16 @@ export class AuthorizationService {
         [order.quote_id],
       )
     ).rows[0]!;
-    if (recomputeHash(q) !== q.quote_hash || q.quote_hash !== proofQuoteHash) {
-      // Stored quote altered behind the API's back: refuse, never pay a different quote.
-      throw new ApiError('QUOTE_CHANGED', 'The quote changed; request a new quote');
-    }
     if (q.expired) {
       await transition(db, order, 'EXPIRED', 'QUOTE_EXPIRED', {
         ...actor,
         reason: 'QUOTE_EXPIRED',
       });
       return { error: new ApiError('QUOTE_EXPIRED', 'This quote has expired; request a new one') };
+    }
+    if (recomputeHash(q) !== q.quote_hash || q.quote_hash !== proofQuoteHash) {
+      // Stored quote altered behind the API's back: refuse, never pay a different quote.
+      throw new ApiError('QUOTE_CHANGED', 'The quote changed; request a new quote');
     }
 
     const accounts = await db.query<{
