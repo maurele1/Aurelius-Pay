@@ -8,6 +8,9 @@ export type MerchantTill = Schemas['MerchantTill'];
 export type Membership = Schemas['Membership'];
 export type OrgRole = Schemas['OrgRole'];
 export type Balance = Schemas['Balance'];
+export type BusinessInvoice = Schemas['BusinessInvoice'];
+export type PaymentRequest = Schemas['PaymentRequest'];
+export type Collection = Schemas['Collection'];
 type SessionTokens = Schemas['SessionTokens'];
 
 /** WebAuthn JSON as produced and consumed by @simplewebauthn/browser. */
@@ -199,11 +202,45 @@ export class Api {
       body: input,
     });
   }
+  // ---- till (spec ch. 8, 9) ----
+  /** Payment requests still waiting for money (or every status), scoped by the server to the role. */
+  invoices(id: string, q: { location_id?: string; status?: BusinessInvoice['status'] } = {}) {
+    return this.send<{ invoices: BusinessInvoice[] }>(
+      'GET',
+      `/organizations/${id}/invoices${query(q)}`,
+    );
+  }
+  /** Money received and settled, with the biller's own confirmation shown separately. */
+  collections(id: string, q: { location_id?: string } = {}) {
+    return this.send<{ collections: Collection[] }>(
+      'GET',
+      `/organizations/${id}/collections${query(q)}`,
+    );
+  }
+  createPaymentRequest(
+    input: {
+      organization_id: string;
+      location_id: string;
+      till_id?: string;
+      amount_minor: string;
+      currency: string;
+      label: string;
+      allow_partial: boolean;
+    },
+    idempotencyKey: string,
+  ) {
+    return this.send<PaymentRequest>('POST', '/invoices', { body: input, idempotencyKey });
+  }
   revoke(id: string, membershipId: string, reason: string) {
     return this.send<void>('DELETE', `/organizations/${id}/memberships/${membershipId}`, {
       body: { reason },
     });
   }
+}
+
+function query(q: Record<string, string | undefined>): string {
+  const entries = Object.entries(q).filter((e): e is [string, string] => e[1] !== undefined);
+  return entries.length ? `?${new URLSearchParams(entries).toString()}` : '';
 }
 
 /** A fresh random key per creation intent (spec ch. 14), reused only when retrying that intent. */

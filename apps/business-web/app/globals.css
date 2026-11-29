@@ -105,3 +105,15 @@ th {
   padding: 6px 4px;
   border-bottom: 1px solid var(--line);
 }
+.qr {
+  margin: 8px 0;
+}
+.qr img {
+  display: block;
+  background: #fff;
+}
+.qr code {
+  font-size: 12px;
+  word-break: break-all;
+  color: var(--muted);
+}

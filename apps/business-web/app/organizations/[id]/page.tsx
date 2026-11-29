@@ -13,6 +13,7 @@ import { useI18n } from '../../../src/i18n';
 import { useServices } from '../../../src/services';
 import { Field, Notice, Page, useErrorText, useStepUp } from '../../../src/ui/components';
 import { StateView } from '../../../src/ui/state';
+import { Till } from '../../../src/ui/till';
 import { useResource } from '../../../src/ui/use-resource';
 
 /**
@@ -47,6 +48,7 @@ function OrganizationView({ org }: { org: Organization }) {
           <AccountView orgId={org.organization_id} number={org.account.account_number_display} />
         ) : null}
       </section>
+      {org.status === 'ACTIVE' ? <Till orgId={org.organization_id} /> : null}
       <Locations orgId={org.organization_id} canManage={manager} />
       {manager ? <Members orgId={org.organization_id} myRole={org.my_role} /> : null}
     </>

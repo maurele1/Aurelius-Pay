@@ -46,7 +46,30 @@ const location = {
   status: 'ACTIVE',
   created_at: '2026-11-29T10:00:00Z',
   closed_at: null,
+  qr_uri: `aurelius:pay?v=1&loc=${LOC}`,
 };
+const LINK = `pl1_${'A'.repeat(22)}.${'b'.repeat(43)}`;
+const sale = (patch: Record<string, unknown> = {}) => ({
+  invoice_id: '33333333-3333-4333-8333-333333333333',
+  kind: 'SALE',
+  category: 'SALE',
+  reference: 'S-ABC123',
+  label: 'Vente comptoir',
+  location_id: LOC,
+  till_id: null,
+  currency: 'XAF',
+  amount_minor: '5000',
+  paid_minor: '0',
+  remaining_minor: '5000',
+  allow_partial: false,
+  status: 'OPEN',
+  payable: true,
+  expires_at: '2026-11-29T10:15:00Z',
+  created_at: '2026-11-29T10:00:00Z',
+  private_details: null,
+  payments: [],
+  ...patch,
+});
 
 function orgRoutes(role: 'OWNER' | 'MANAGER' | 'CASHIER') {
   return {
@@ -69,6 +92,41 @@ function orgRoutes(role: 'OWNER' | 'MANAGER' | 'CASHIER') {
     [`GET /organizations/${ORG}/locations/${LOC}/tills`]: () => ({
       status: 200,
       body: { tills: [] },
+    }),
+    [`GET /organizations/${ORG}/invoices?location_id=${LOC}`]: () => ({
+      status: 200,
+      body: {
+        invoices: [
+          sale(),
+          sale({
+            invoice_id: '44444444-4444-4444-8444-444444444444',
+            reference: 'S-PAID01',
+            status: 'PAID',
+            paid_minor: '5000',
+            remaining_minor: '0',
+            payable: false,
+          }),
+        ],
+      },
+    }),
+    [`GET /organizations/${ORG}/collections?location_id=${LOC}`]: () => ({
+      status: 200,
+      body: {
+        collections: [
+          {
+            payment_reference: '55555555-5555-4555-8555-555555555555',
+            operation_type: 'MERCHANT_PAYMENT',
+            currency: 'XAF',
+            amount_minor: '5000',
+            completed_at: '2026-11-29T10:05:00Z',
+            location_id: LOC,
+            invoice_id: '44444444-4444-4444-8444-444444444444',
+            invoice_reference: 'S-PAID01',
+            payer: { display_name: 'Awa N.', account_number_masked: 'APCM •••• 2314' },
+            biller_confirmation: 'NOT_REQUIRED',
+          },
+        ],
+      },
     }),
     [`GET /organizations/${ORG}/memberships`]: () => ({
       status: 200,
@@ -235,6 +293,103 @@ describe('organizations', () => {
     params.id = ORG;
     renderPage(<OrganizationPage />, api);
     expect(await screen.findByTestId('state-denied')).toBeTruthy();
+  });
+});
+
+describe('till', () => {
+  it('shows the static QR, what is expected and what was received', async () => {
+    const { api } = fakeApi(orgRoutes('CASHIER'));
+    await signIn(api);
+    params.id = ORG;
+    renderPage(<OrganizationPage />, api, { language: 'en' });
+    const uris = await screen.findAllByTestId('qr-uri');
+    expect(uris[0]!.textContent).toBe(`aurelius:pay?v=1&loc=${LOC}`);
+    const expected = await screen.findByTestId('expected');
+    // A paid request is not expected any more; it shows among the payments received.
+    expect(expected.textContent).toContain('S-ABC123');
+    expect(expected.textContent).not.toContain('S-PAID01');
+    const received = await screen.findByTestId('received');
+    expect(received.textContent).toContain('5,000 FCFA');
+    expect(received.textContent).toContain('S-PAID01');
+    expect(received.textContent).toContain(en.till.confirmation.NOT_REQUIRED);
+  });
+
+  it('asks for an exact amount with an Idempotency-Key and shows the signed link', async () => {
+    let attempts = 0;
+    const routes = {
+      ...orgRoutes('CASHIER'),
+      'POST /invoices': () =>
+        ++attempts === 1
+          ? ('offline' as const)
+          : {
+              status: 201,
+              body: {
+                ...sale({ amount_minor: '7500', remaining_minor: '7500' }),
+                payment_link: {
+                  token: LINK,
+                  uri: `aurelius:pay?v=1&link=${LINK}`,
+                  expires_at: '2026-11-29T10:15:00Z',
+                },
+              },
+            },
+    };
+    const { api, calls } = fakeApi(routes);
+    await signIn(api);
+    params.id = ORG;
+    renderPage(<OrganizationPage />, api);
+    await screen.findByTestId('till');
+    fireEvent.click(await screen.findByTestId('create-request'));
+    expect(await screen.findByText(fr.till.invalid)).toBeTruthy();
+    expect(calls.some((c) => c.key === 'POST /invoices')).toBe(false);
+
+    fireEvent.change(screen.getByLabelText(fr.till.amount), { target: { value: '7 500' } });
+    fireEvent.change(screen.getByLabelText(fr.till.label), { target: { value: 'Table 4' } });
+    fireEvent.click(screen.getByTestId('create-request'));
+    expect(await screen.findByText(fr.errors.OFFLINE)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('create-request'));
+    const created = await screen.findByTestId('created-request');
+    expect(created.textContent).toContain(`aurelius:pay?v=1&link=${LINK}`);
+
+    const posts = calls.filter((c) => c.key === 'POST /invoices');
+    expect(posts).toHaveLength(2);
+    // Retrying the same form is the same intent: same key.
+    expect(posts[1]!.headers['Idempotency-Key']).toBe(posts[0]!.headers['Idempotency-Key']);
+    expect(posts[0]!.body).toEqual({
+      organization_id: ORG,
+      location_id: LOC,
+      amount_minor: '7500',
+      currency: 'XAF',
+      label: 'Table 4',
+      allow_partial: false,
+    });
+  });
+
+  it.each([
+    ['offline', 'state-offline'],
+    [errorReply('PERMISSION_DENIED', 403), 'state-denied'],
+  ] as const)('shows the %s state for the payments', async (reply, testId) => {
+    const { api } = fakeApi({
+      ...orgRoutes('CASHIER'),
+      [`GET /organizations/${ORG}/collections?location_id=${LOC}`]: () => reply,
+    });
+    await signIn(api);
+    params.id = ORG;
+    renderPage(<OrganizationPage />, api);
+    expect(await screen.findByTestId(testId)).toBeTruthy();
+  });
+
+  it('has no till without a location that sells', async () => {
+    const { api } = fakeApi({
+      ...orgRoutes('MANAGER'),
+      [`GET /organizations/${ORG}/locations`]: () => ({
+        status: 200,
+        body: { locations: [{ ...location, services: ['INVOICES'] }] },
+      }),
+    });
+    await signIn(api);
+    params.id = ORG;
+    renderPage(<OrganizationPage />, api);
+    expect(await screen.findByText(fr.till.noSalesLocation)).toBeTruthy();
   });
 });
 
