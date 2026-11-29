@@ -695,7 +695,7 @@ function recomputeHash(q: QuoteRow): string {
   });
 }
 
-async function businessDate(db: Queryable): Promise<string> {
+export async function businessDate(db: Queryable): Promise<string> {
   const { rows } = await db.query<{ d: string }>(
     `SELECT to_char(now() AT TIME ZONE $1, 'YYYY-MM-DD') AS d`,
     [PAYMENTS_POLICY.timeZone],
