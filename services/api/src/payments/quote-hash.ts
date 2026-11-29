@@ -21,6 +21,8 @@ export interface QuoteHashInput {
   /** What is paid besides the payee: an invoice or a merchant location (absent for transfers). */
   invoiceId?: string | null;
   merchantLocationId?: string | null;
+  /** A refund names the payment it returns (absent for payments). */
+  originalOrderId?: string | null;
 }
 
 /**
@@ -52,6 +54,7 @@ export function quoteHash(q: QuoteHashInput): string {
       // Only present when set, so the hash of a plain transfer is unchanged.
       ...(q.invoiceId ? { invoice_id: q.invoiceId } : {}),
       ...(q.merchantLocationId ? { merchant_location_id: q.merchantLocationId } : {}),
+      ...(q.originalOrderId ? { original_order_id: q.originalOrderId } : {}),
     }),
   );
 }

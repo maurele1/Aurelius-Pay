@@ -16,6 +16,15 @@ describe('business roles', () => {
     }
   });
 
+  it('let every role prepare a refund, and only owners and managers approve one', () => {
+    for (const role of ['OWNER', 'MANAGER', 'CASHIER'] as const) {
+      expect(can(role, 'refunds.prepare')).toBe(true);
+    }
+    expect(can('OWNER', 'refunds.approve')).toBe(true);
+    expect(can('MANAGER', 'refunds.approve')).toBe(true);
+    expect(can('CASHIER', 'refunds.approve')).toBe(false);
+  });
+
   it('let owners manage every role and managers only cashiers', () => {
     expect(canManageRole('OWNER', 'OWNER')).toBe(true);
     expect(canManageRole('MANAGER', 'CASHIER')).toBe(true);

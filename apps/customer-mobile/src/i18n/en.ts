@@ -218,6 +218,8 @@ export const en: Messages = {
     out: 'Sent',
     allStates: 'All statuses',
     sentTo: 'To {{name}}',
+    refundFrom: 'Refund from {{name}}',
+    refundNotice: 'The amount paid is refunded. The fee and taxes of the original payment are not.',
     receivedFrom: 'From {{name}}',
     more: 'Show more',
     feesAndTaxes: 'Fee {{fee}} · taxes {{tax}}',

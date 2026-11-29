@@ -124,10 +124,12 @@ function orgRoutes(role: 'OWNER' | 'MANAGER' | 'CASHIER') {
             invoice_reference: 'S-PAID01',
             payer: { display_name: 'Awa N.', account_number_masked: 'APCM •••• 2314' },
             biller_confirmation: 'NOT_REQUIRED',
+            refunded_minor: '0',
           },
         ],
       },
     }),
+    [`GET /organizations/${ORG}/refund-orders`]: () => ({ status: 200, body: { refunds: [] } }),
     [`GET /organizations/${ORG}/memberships`]: () => ({
       status: 200,
       body: {
@@ -390,6 +392,175 @@ describe('till', () => {
     params.id = ORG;
     renderPage(<OrganizationPage />, api);
     expect(await screen.findByText(fr.till.noSalesLocation)).toBeTruthy();
+  });
+});
+
+const PAYMENT = '55555555-5555-4555-8555-555555555555';
+const REFUND = '66666666-6666-4666-8666-666666666666';
+const refundQuote = {
+  refund_quote_id: '77777777-7777-4777-8777-777777777777',
+  original_order_id: PAYMENT,
+  organization_id: ORG,
+  currency: 'XAF',
+  recipient: { display_name: 'Awa N.', account_number_masked: 'APCM •••• 2314' },
+  original: {
+    order_id: PAYMENT,
+    principal_minor: '5000',
+    fee_minor: '50',
+    tax_total_minor: '5',
+    refunded_minor: '0',
+    refundable_minor: '5000',
+  },
+  principal_minor: '2000',
+  fee_minor: '0',
+  fee_rule_version: 'FICTIONAL_REFUND_FEE@1',
+  taxes: [],
+  tax_total_minor: '0',
+  total_debit_minor: '2000',
+  recipient_credit_minor: '2000',
+  not_refunded: { fee_minor: '50', tax_total_minor: '5' },
+  requires_second_approver: false,
+  reason: 'Article retourné',
+  quote_hash: 'a'.repeat(64),
+  expires_at: '2026-11-29T10:15:00Z',
+  simulation: true,
+};
+const refundOrder = (patch: Record<string, unknown> = {}) => ({
+  ...refundQuote,
+  refund_order_id: REFUND,
+  status: 'AWAITING_AUTHORIZATION',
+  status_reason: null,
+  notice_key: 'refund.principal_only',
+  prepared_by_me: true,
+  approved_by_me: false,
+  can_approve: true,
+  created_at: '2026-11-29T10:00:00Z',
+  completed_at: null,
+  ...patch,
+});
+const proof = {
+  status: 201,
+  body: {
+    refund_order_id: REFUND,
+    quote_hash: 'a'.repeat(64),
+    challenge_id: '88888888-8888-4888-8888-888888888888',
+    pin_verification_token: 'apvt_x',
+    expires_at: '2026-11-29T10:02:00Z',
+    options: { challenge: 'c' },
+  },
+};
+
+describe('refunds', () => {
+  it('an owner refunds part of a payment: amount, reason, what is not refunded, PIN and passkey', async () => {
+    const { api, calls } = fakeApi({
+      ...orgRoutes('OWNER'),
+      [`POST /payment-orders/${PAYMENT}/refund-quotes`]: () => ({ status: 201, body: refundQuote }),
+      'POST /refund-orders': () => ({ status: 201, body: refundOrder() }),
+      [`POST /refund-orders/${REFUND}/pin-verifications`]: () => proof,
+      [`POST /refund-orders/${REFUND}/authorizations`]: () => ({
+        status: 201,
+        body: refundOrder({ status: 'COMPLETED', approved_by_me: true, can_approve: false }),
+      }),
+    });
+    const passkey = fakePasskey();
+    await signIn(api);
+    params.id = ORG;
+    renderPage(<OrganizationPage />, api, { passkey });
+    fireEvent.click(await screen.findByTestId(`refund-${PAYMENT}`));
+    fireEvent.change(screen.getByLabelText(fr.refunds.amountField), { target: { value: '2000' } });
+    fireEvent.change(screen.getByLabelText(fr.refunds.reason), {
+      target: { value: 'Article retourné' },
+    });
+    fireEvent.click(screen.getByTestId('refund-prepare'));
+    const summary = await screen.findByTestId('refund-summary');
+    expect(summary.textContent).toContain('Awa N.');
+    expect(summary.textContent).toContain('50 FCFA');
+    fireEvent.click(screen.getByTestId('refund-confirm'));
+    fireEvent.change(await screen.findByLabelText(fr.refunds.pin), { target: { value: '483920' } });
+    fireEvent.click(screen.getByTestId(`approve-${REFUND}`));
+    expect(await screen.findByText(fr.refunds.done)).toBeTruthy();
+    expect(passkey.get).toHaveBeenCalledWith({ challenge: 'c' });
+
+    const quoteCall = calls.find((c) => c.key.endsWith('/refund-quotes'))!;
+    expect(quoteCall.body).toEqual({ amount_minor: '2000', reason: 'Article retourné' });
+    expect(quoteCall.headers['Idempotency-Key']).toBeTruthy();
+    // The PIN goes to its own check only, never with the authorization.
+    const auth = calls.find((c) => c.key.endsWith('/authorizations'))!;
+    expect(auth.headers['Idempotency-Key']).toBeTruthy();
+    expect(JSON.stringify(auth.body)).not.toContain('483920');
+    expect(auth.body).toMatchObject({ challenge_id: proof.body.challenge_id });
+  });
+
+  it('a cashier prepares a refund that waits for an owner or a manager', async () => {
+    const { api, calls } = fakeApi({
+      ...orgRoutes('CASHIER'),
+      [`POST /payment-orders/${PAYMENT}/refund-quotes`]: () => ({ status: 201, body: refundQuote }),
+      'POST /refund-orders': () => ({ status: 201, body: refundOrder({ can_approve: false }) }),
+    });
+    await signIn(api);
+    params.id = ORG;
+    renderPage(<OrganizationPage />, api);
+    fireEvent.click(await screen.findByTestId(`refund-${PAYMENT}`));
+    fireEvent.change(screen.getByLabelText(fr.refunds.reason), { target: { value: 'Erreur' } });
+    fireEvent.click(screen.getByTestId('refund-prepare'));
+    fireEvent.click(await screen.findByTestId('refund-confirm'));
+    expect(await screen.findByText(fr.refunds.waiting)).toBeTruthy();
+    expect(calls.some((c) => c.key.includes('pin-verifications'))).toBe(false);
+    // The whole remaining amount is proposed by default.
+    expect(calls.find((c) => c.key.endsWith('/refund-quotes'))!.body).toMatchObject({
+      amount_minor: '5000',
+    });
+  });
+
+  it('says why an approval is refused: second person required, beyond what is refundable', async () => {
+    let attempt = 0;
+    const { api } = fakeApi({
+      ...orgRoutes('MANAGER'),
+      [`GET /organizations/${ORG}/refund-orders`]: () => ({
+        status: 200,
+        body: { refunds: [refundOrder({ prepared_by_me: false })] },
+      }),
+      [`POST /refund-orders/${REFUND}/pin-verifications`]: () =>
+        ++attempt === 1
+          ? {
+              status: 403,
+              body: {
+                error: {
+                  code: 'PERMISSION_DENIED',
+                  message: 'x',
+                  correlation_id: 't',
+                  details: { reason: 'SECOND_APPROVER_REQUIRED' },
+                },
+              },
+            }
+          : proof,
+      [`POST /refund-orders/${REFUND}/authorizations`]: () => ({
+        status: 400,
+        body: {
+          error: {
+            code: 'VALIDATION_FAILED',
+            message: 'x',
+            correlation_id: 't',
+            details: { fields: ['amount_minor'], refundable_minor: '1000' },
+          },
+        },
+      }),
+    });
+    await signIn(api);
+    params.id = ORG;
+    renderPage(<OrganizationPage />, api, { language: 'en' });
+    const list = await screen.findByTestId('refunds');
+    expect(list.textContent).toContain(en.refunds.status.AWAITING_AUTHORIZATION);
+    fireEvent.change(screen.getByLabelText(en.refunds.pin), { target: { value: '483920' } });
+    fireEvent.click(screen.getByTestId(`approve-${REFUND}`));
+    expect(await screen.findByText(en.refunds.secondApprover)).toBeTruthy();
+    // The PIN field is cleared after every attempt.
+    expect(screen.getByLabelText<HTMLInputElement>(en.refunds.pin).value).toBe('');
+    fireEvent.change(screen.getByLabelText(en.refunds.pin), { target: { value: '483920' } });
+    fireEvent.click(screen.getByTestId(`approve-${REFUND}`));
+    expect(
+      await screen.findByText('This amount is more than what remains refundable (1,000 FCFA).'),
+    ).toBeTruthy();
   });
 });
 

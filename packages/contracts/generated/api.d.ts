@@ -821,6 +821,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/payment-orders/{id}/refund-quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Business portal: what a refund of this completed payment would return, to the account that paid it and to no other. The principal only: the original fee and taxes stay collected (not_refunded). Never more than what remains refundable. Any role of the organization that was paid (a cashier for its own location); others get 404. */
+        post: operations["createRefundQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/refund-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The preparer turns a refund quote into an order awaiting approval. Nothing is debited yet. */
+        post: operations["createRefundOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/refund-orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A refund of the caller's organization, with what it does not refund (receipt). */
+        get: operations["getRefundOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/refund-orders/{id}/pin-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The approver's own PIN for this refund (counted toward the lockout). Only an owner or a manager; above the threshold never the preparer (403, details.reason SECOND_APPROVER_REQUIRED, checked before the PIN). Returns the passkey challenge to sign with the portal's passkey. */
+        post: operations["verifyRefundPin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/refund-orders/{id}/authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Burns the proofs, verifies the portal passkey, then in one transaction re-checks the approver, the refundable amount (under lock on the original payment), the accounts and the rules, and posts the refund. A refund beyond what remains fails (400, refundable_minor). */
+        post: operations["authorizeRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{id}/refund-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The organization's refunds, newest first. Cashiers see their own location only. */
+        get: operations["listRefundOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1054,7 +1156,7 @@ export interface components {
             /** @enum {string} */
             direction: "IN" | "OUT";
             /** @enum {string} */
-            kind: "PAYMENT";
+            kind: "PAYMENT" | "REFUND";
             state: components["schemas"]["ActivityState"];
             status_reason: string | null;
             /** Format: uuid */
@@ -1299,6 +1401,90 @@ export interface components {
                 account_number_masked: string;
             };
             biller_confirmation: components["schemas"]["BillerConfirmation"];
+            /** @description Principal refunded so far */
+            refunded_minor: components["schemas"]["Amount"];
+        };
+        /** @description Always the account that paid the original payment. */
+        RefundRecipient: {
+            display_name: string | null;
+            account_number_masked: string;
+        };
+        RefundOriginal: {
+            /** Format: uuid */
+            order_id: string;
+            principal_minor: components["schemas"]["Amount"];
+            fee_minor: components["schemas"]["Amount"];
+            tax_total_minor: components["schemas"]["Amount"];
+            refunded_minor: components["schemas"]["Amount"];
+            refundable_minor: components["schemas"]["Amount"];
+        };
+        /** @description The original fee and taxes, which a refund does not return (TC-E05). */
+        NotRefunded: {
+            fee_minor: components["schemas"]["Amount"];
+            tax_total_minor: components["schemas"]["Amount"];
+        };
+        RefundQuote: {
+            /** Format: uuid */
+            refund_quote_id: string;
+            /** Format: uuid */
+            original_order_id: string;
+            /** Format: uuid */
+            organization_id: string;
+            currency: string;
+            recipient: components["schemas"]["RefundRecipient"];
+            original: components["schemas"]["RefundOriginal"];
+            principal_minor: components["schemas"]["Amount"];
+            fee_minor: components["schemas"]["Amount"];
+            fee_rule_version: string;
+            taxes: components["schemas"]["TaxLine"][];
+            tax_total_minor: components["schemas"]["Amount"];
+            total_debit_minor: components["schemas"]["Amount"];
+            recipient_credit_minor: components["schemas"]["Amount"];
+            not_refunded: components["schemas"]["NotRefunded"];
+            /** @description Above the threshold (placeholder 100 000 XAF), the preparer cannot approve. */
+            requires_second_approver: boolean;
+            reason: string;
+            quote_hash: string;
+            /** Format: date-time */
+            expires_at: string;
+            simulation: boolean;
+        };
+        RefundOrder: {
+            /** Format: uuid */
+            refund_order_id: string;
+            /** Format: uuid */
+            refund_quote_id: string;
+            /** Format: uuid */
+            original_order_id: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** @enum {string} */
+            status: "AWAITING_AUTHORIZATION" | "COMPLETED" | "FAILED" | "CANCELLED" | "EXPIRED";
+            status_reason: string | null;
+            currency: string;
+            principal_minor: components["schemas"]["Amount"];
+            fee_minor: components["schemas"]["Amount"];
+            tax_total_minor: components["schemas"]["Amount"];
+            total_debit_minor: components["schemas"]["Amount"];
+            recipient: components["schemas"]["RefundRecipient"];
+            original: components["schemas"]["RefundOriginal"];
+            not_refunded: components["schemas"]["NotRefunded"];
+            /** @enum {string} */
+            notice_key: "refund.principal_only";
+            reason: string;
+            requires_second_approver: boolean;
+            prepared_by_me: boolean;
+            approved_by_me: boolean;
+            /** @description A hint for the portal; the server checks again on every approval. */
+            can_approve: boolean;
+            quote_hash: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at: string | null;
+            simulation: boolean;
         };
     };
     responses: {
@@ -2973,6 +3159,225 @@ export interface operations {
                 content: {
                     "application/json": {
                         collections: components["schemas"]["Collection"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createRefundQuote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Refund quote */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundQuote"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    createRefundOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    refund_quote_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Refund order */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundOrder"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getRefundOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refund order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundOrder"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    verifyRefundPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pin: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Proofs for one approval attempt */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        refund_order_id: string;
+                        quote_hash: string;
+                        /** Format: uuid */
+                        challenge_id: string;
+                        pin_verification_token: string;
+                        /** Format: date-time */
+                        expires_at: string;
+                        /** @description PublicKeyCredentialRequestOptions JSON */
+                        options: Record<string, never>;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    authorizeRefund: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    quote_hash: string;
+                    /** Format: uuid */
+                    challenge_id: string;
+                    pin_verification_token: string;
+                    device_assertion: Record<string, never>;
+                };
+            };
+        };
+        responses: {
+            /** @description Refund completed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundOrder"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listRefundOrders: {
+        parameters: {
+            query?: {
+                status?: "AWAITING_AUTHORIZATION" | "COMPLETED" | "FAILED" | "CANCELLED" | "EXPIRED";
+                original_order_id?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refund orders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        refunds: components["schemas"]["RefundOrder"][];
                     };
                 };
             };

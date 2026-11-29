@@ -54,3 +54,24 @@ VALUES
    'PAYER', 'FICTIONAL_COLLECTOR', 'FEE', 0, 1000, 0, NULL, 'DOWN', '2026-01-01T00:00:00Z', true,
    'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
 ON CONFLICT (tax_code, version) DO NOTHING;
+
+-- Phase 5 part 3 (approved by Marc on 2026-11-29, decision 2 of the Phase 5 plan): a refund returns
+-- the principal only and costs nothing. That is an explicit FICTIONAL rule at 0, never a missing
+-- rule read as zero. The original payment's fee and taxes stay collected. DEC-19 remains open.
+INSERT INTO app.fee_rules (rule_code, version, operation_type, country, currency, channel,
+  min_amount_minor, max_amount_minor, fixed_minor, rate_bp, floor_minor, cap_minor, rounding,
+  effective_from, placeholder, justification, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_REFUND_FEE', 1, 'REFUND', 'CM', 'XAF', 'APP',
+  1, NULL, 0, 0, 0, 0, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'PLACEHOLDER (simulation): a refund is free and returns the principal only. Not a real rule (DEC-19).',
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
+ON CONFLICT (rule_code, version) DO NOTHING;
+
+INSERT INTO app.tax_rules (tax_code, version, jurisdiction, operation_type, currency, legal_basis,
+  liable_party, collector, base, fixed_minor, rate_bp, threshold_minor, cap_minor, rounding,
+  effective_from, placeholder, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_TAX_ON_REFUND_FEE', 1, 'CM', 'REFUND', 'XAF',
+  'PLACEHOLDER (simulation): fictional 10 % tax on the refund fee (which is 0). The tax of the original payment is not refunded. No legal basis (DEC-09, DEC-19).',
+  'PAYER', 'FICTIONAL_COLLECTOR', 'FEE', 0, 1000, 0, NULL, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
+ON CONFLICT (tax_code, version) DO NOTHING;

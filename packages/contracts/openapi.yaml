@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.6.0
+  version: 0.7.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -1289,6 +1289,202 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /v1/payment-orders/{id}/refund-quotes:
+    post:
+      operationId: createRefundQuote
+      summary: >
+        Business portal: what a refund of this completed payment would return, to the account that
+        paid it and to no other. The principal only: the original fee and taxes stay collected
+        (not_refunded). Never more than what remains refundable. Any role of the organization that
+        was paid (a cashier for its own location); others get 404.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_minor, reason]
+              properties:
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+                reason: { type: string, minLength: 3, maxLength: 200 }
+      responses:
+        '201':
+          description: Refund quote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefundQuote' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/refund-orders:
+    post:
+      operationId: createRefundOrder
+      summary: >
+        The preparer turns a refund quote into an order awaiting approval. Nothing is debited yet.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refund_quote_id]
+              properties:
+                refund_quote_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Refund order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefundOrder' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/refund-orders/{id}:
+    get:
+      operationId: getRefundOrder
+      summary: A refund of the caller's organization, with what it does not refund (receipt).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Refund order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefundOrder' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/refund-orders/{id}/pin-verifications:
+    post:
+      operationId: verifyRefundPin
+      summary: >
+        The approver's own PIN for this refund (counted toward the lockout). Only an owner or a
+        manager; above the threshold never the preparer (403, details.reason
+        SECOND_APPROVER_REQUIRED, checked before the PIN). Returns the passkey challenge to sign
+        with the portal's passkey.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pin]
+              properties:
+                pin: { type: string, pattern: '^\d{6}$', writeOnly: true }
+      responses:
+        '201':
+          description: Proofs for one approval attempt
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    refund_order_id,
+                    quote_hash,
+                    challenge_id,
+                    pin_verification_token,
+                    expires_at,
+                    options,
+                  ]
+                properties:
+                  refund_order_id: { type: string, format: uuid }
+                  quote_hash: { type: string }
+                  challenge_id: { type: string, format: uuid }
+                  pin_verification_token: { type: string }
+                  expires_at: { type: string, format: date-time }
+                  options: { type: object, description: 'PublicKeyCredentialRequestOptions JSON' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/refund-orders/{id}/authorizations:
+    post:
+      operationId: authorizeRefund
+      summary: >
+        Burns the proofs, verifies the portal passkey, then in one transaction re-checks the
+        approver, the refundable amount (under lock on the original payment), the accounts and the
+        rules, and posts the refund. A refund beyond what remains fails (400, refundable_minor).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quote_hash, challenge_id, pin_verification_token, device_assertion]
+              properties:
+                quote_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+                challenge_id: { type: string, format: uuid }
+                pin_verification_token: { type: string }
+                device_assertion: { type: object }
+      responses:
+        '201':
+          description: Refund completed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefundOrder' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/organizations/{id}/refund-orders:
+    get:
+      operationId: listRefundOrders
+      summary: The organization's refunds, newest first. Cashiers see their own location only.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - {
+            name: status,
+            in: query,
+            schema:
+              {
+                type: string,
+                enum: [AWAITING_AUTHORIZATION, COMPLETED, FAILED, CANCELLED, EXPIRED],
+              },
+          }
+        - { name: original_order_id, in: query, schema: { type: string, format: uuid } }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 50 },
+          }
+      responses:
+        '200':
+          description: Refund orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [refunds]
+                properties:
+                  refunds: { type: array, items: { $ref: '#/components/schemas/RefundOrder' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearer:
@@ -1708,7 +1904,7 @@ components:
       properties:
         activity_id: { type: string }
         direction: { type: string, enum: [IN, OUT] }
-        kind: { type: string, enum: [PAYMENT] }
+        kind: { type: string, enum: [PAYMENT, REFUND] }
         state: { $ref: '#/components/schemas/ActivityState' }
         status_reason: { type: [string, 'null'] }
         order_id: { type: [string, 'null'], format: uuid }
@@ -2015,6 +2211,7 @@ components:
           invoice_reference,
           payer,
           biller_confirmation,
+          refunded_minor,
         ]
       properties:
         payment_reference: { type: string, format: uuid }
@@ -2032,3 +2229,135 @@ components:
             display_name: { type: [string, 'null'] }
             account_number_masked: { type: string }
         biller_confirmation: { $ref: '#/components/schemas/BillerConfirmation' }
+        refunded_minor:
+          { $ref: '#/components/schemas/Amount', description: 'Principal refunded so far' }
+    RefundRecipient:
+      type: object
+      description: Always the account that paid the original payment.
+      required: [display_name, account_number_masked]
+      properties:
+        display_name: { type: [string, 'null'] }
+        account_number_masked: { type: string }
+    RefundOriginal:
+      type: object
+      required:
+        [order_id, principal_minor, fee_minor, tax_total_minor, refunded_minor, refundable_minor]
+      properties:
+        order_id: { type: string, format: uuid }
+        principal_minor: { $ref: '#/components/schemas/Amount' }
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+        refunded_minor: { $ref: '#/components/schemas/Amount' }
+        refundable_minor: { $ref: '#/components/schemas/Amount' }
+    NotRefunded:
+      type: object
+      description: The original fee and taxes, which a refund does not return (TC-E05).
+      required: [fee_minor, tax_total_minor]
+      properties:
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+    RefundQuote:
+      type: object
+      required:
+        [
+          refund_quote_id,
+          original_order_id,
+          organization_id,
+          currency,
+          recipient,
+          original,
+          principal_minor,
+          fee_minor,
+          fee_rule_version,
+          taxes,
+          tax_total_minor,
+          total_debit_minor,
+          recipient_credit_minor,
+          not_refunded,
+          requires_second_approver,
+          reason,
+          quote_hash,
+          expires_at,
+          simulation,
+        ]
+      properties:
+        refund_quote_id: { type: string, format: uuid }
+        original_order_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        currency: { type: string }
+        recipient: { $ref: '#/components/schemas/RefundRecipient' }
+        original: { $ref: '#/components/schemas/RefundOriginal' }
+        principal_minor: { $ref: '#/components/schemas/Amount' }
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        fee_rule_version: { type: string }
+        taxes: { type: array, items: { $ref: '#/components/schemas/TaxLine' } }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+        total_debit_minor: { $ref: '#/components/schemas/Amount' }
+        recipient_credit_minor: { $ref: '#/components/schemas/Amount' }
+        not_refunded: { $ref: '#/components/schemas/NotRefunded' }
+        requires_second_approver:
+          type: boolean
+          description: Above the threshold (placeholder 100 000 XAF), the preparer cannot approve.
+        reason: { type: string }
+        quote_hash: { type: string }
+        expires_at: { type: string, format: date-time }
+        simulation: { type: boolean }
+    RefundOrder:
+      type: object
+      required:
+        [
+          refund_order_id,
+          refund_quote_id,
+          original_order_id,
+          organization_id,
+          status,
+          status_reason,
+          currency,
+          principal_minor,
+          fee_minor,
+          tax_total_minor,
+          total_debit_minor,
+          recipient,
+          original,
+          not_refunded,
+          notice_key,
+          reason,
+          requires_second_approver,
+          prepared_by_me,
+          approved_by_me,
+          can_approve,
+          quote_hash,
+          expires_at,
+          created_at,
+          completed_at,
+          simulation,
+        ]
+      properties:
+        refund_order_id: { type: string, format: uuid }
+        refund_quote_id: { type: string, format: uuid }
+        original_order_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        status:
+          { type: string, enum: [AWAITING_AUTHORIZATION, COMPLETED, FAILED, CANCELLED, EXPIRED] }
+        status_reason: { type: [string, 'null'] }
+        currency: { type: string }
+        principal_minor: { $ref: '#/components/schemas/Amount' }
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+        total_debit_minor: { $ref: '#/components/schemas/Amount' }
+        recipient: { $ref: '#/components/schemas/RefundRecipient' }
+        original: { $ref: '#/components/schemas/RefundOriginal' }
+        not_refunded: { $ref: '#/components/schemas/NotRefunded' }
+        notice_key: { type: string, enum: [refund.principal_only] }
+        reason: { type: string }
+        requires_second_approver: { type: boolean }
+        prepared_by_me: { type: boolean }
+        approved_by_me: { type: boolean }
+        can_approve:
+          type: boolean
+          description: A hint for the portal; the server checks again on every approval.
+        quote_hash: { type: string }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        simulation: { type: boolean }

@@ -221,6 +221,9 @@ export const fr = {
     out: 'Envoyés',
     allStates: 'Tous les statuts',
     sentTo: 'À {{name}}',
+    refundFrom: 'Remboursement de {{name}}',
+    refundNotice:
+      'Le montant payé est remboursé. Les frais et taxes du paiement d’origine ne le sont pas.',
     receivedFrom: 'De {{name}}',
     more: 'Afficher plus',
     feesAndTaxes: 'Frais {{fee}} · taxes {{tax}}',

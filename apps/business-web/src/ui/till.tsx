@@ -13,6 +13,7 @@ import {
 import { useI18n } from '../i18n';
 import { useServices } from '../services';
 import { Field, Notice, useErrorText } from './components';
+import { RefundAction, RefundsList } from './refunds';
 import { StateView } from './state';
 import { useResource } from './use-resource';
 
@@ -102,9 +103,12 @@ function TillAt({ orgId, location }: { orgId: string; location: MerchantLocation
     () => api.collections(orgId, { location_id: id }),
     [api, orgId, id],
   );
+  // Bumped after a refund so the refunds list reloads with the collections.
+  const [refunds, setRefunds] = useState(0);
   const refresh = () => {
     invoices.reload();
     collections.reload();
+    setRefunds((n) => n + 1);
   };
   return (
     <>
@@ -133,8 +137,9 @@ function TillAt({ orgId, location }: { orgId: string; location: MerchantLocation
         isEmpty={(d) => d.collections.length === 0}
         emptyText={t('till.noReceived')}
       >
-        {(d) => <Received collections={d.collections} />}
+        {(d) => <Received collections={d.collections} onChanged={refresh} />}
       </StateView>
+      <RefundsList orgId={orgId} version={refunds} />
     </>
   );
 }
@@ -278,7 +283,13 @@ function Expected({ invoices }: { invoices: BusinessInvoice[] }) {
   );
 }
 
-function Received({ collections }: { collections: Collection[] }) {
+function Received({
+  collections,
+  onChanged,
+}: {
+  collections: Collection[];
+  onChanged: () => void;
+}) {
   const { t, lang } = useI18n();
   const time = (iso: string) =>
     new Date(iso).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', {
@@ -295,6 +306,14 @@ function Received({ collections }: { collections: Collection[] }) {
             <td>{c.payer.display_name ?? c.payer.account_number_masked}</td>
             <td>{c.invoice_reference ?? t('till.noReference')}</td>
             <td>{t(`till.confirmation.${c.biller_confirmation}`)}</td>
+            <td>
+              {c.refunded_minor !== '0'
+                ? t('refunds.refunded', { amount: formatMinor(c.refunded_minor, c.currency, lang) })
+                : null}
+            </td>
+            <td>
+              <RefundAction collection={c} onChanged={onChanged} />
+            </td>
           </tr>
         ))}
       </tbody>

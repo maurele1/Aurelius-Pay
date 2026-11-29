@@ -34,6 +34,7 @@ export interface ActivityFilter {
 
 interface ActivityRow {
   direction: 'IN' | 'OUT';
+  kind: 'PAYMENT' | 'REFUND';
   order_id: string;
   status: OrderStatus;
   status_reason: string | null;
@@ -68,7 +69,7 @@ export class ActivityService {
     const statuses = f.state ? STATES[f.state] : null;
     const { rows } = await this.pool.query<ActivityRow>(
       `SELECT * FROM (
-         SELECT 'OUT' AS direction, o.id AS order_id, o.status, o.status_reason, o.currency,
+         SELECT 'OUT' AS direction, 'PAYMENT' AS kind, o.id AS order_id, o.status, o.status_reason, o.currency,
                 o.total_debit_minor::text AS amount_minor, o.principal_minor::text AS principal_minor,
                 o.fee_minor::text AS fee_minor, o.tax_total_minor::text AS tax_total_minor,
                 l.display_name AS cp_name, l.masked_number AS cp_masked,
@@ -81,7 +82,7 @@ export class ActivityService {
             AND (o.status IN ('AWAITING_REVIEW', 'AUTHORIZED', 'PROCESSING', 'COMPLETED', 'FAILED')
                  OR (o.status IN ('CANCELLED', 'EXPIRED') AND o.hold_id IS NOT NULL))
          UNION ALL
-         SELECT 'IN', o.id, o.status, NULL, o.currency,
+         SELECT 'IN', 'PAYMENT', o.id, o.status, NULL, o.currency,
                 q.recipient_credit_minor::text, o.principal_minor::text, NULL, NULL,
                 NULL, NULL, pp.given_name, pp.family_name, pa.account_number,
                 q.placeholder_pricing, o.completed_at
@@ -90,6 +91,17 @@ export class ActivityService {
            JOIN app.payment_accounts pa ON pa.id = o.payer_account_id
            JOIN app.person_profiles pp ON pp.user_id = pa.user_id
           WHERE o.payee_account_id = $1 AND o.status = 'COMPLETED'
+         UNION ALL
+         -- A refund received: the business that refunded, its masked number, the principal only.
+         SELECT 'IN', 'REFUND', r.id, r.status, NULL, r.currency,
+                r.principal_minor::text, r.principal_minor::text, NULL, NULL,
+                coalesce(org.trade_name, org.legal_name), org_pa.account_number, NULL, NULL, NULL,
+                q.placeholder_pricing, r.completed_at
+           FROM app.refund_orders r
+           JOIN app.refund_quotes q ON q.id = r.refund_quote_id
+           JOIN app.organizations org ON org.id = r.organization_id
+           JOIN app.payment_accounts org_pa ON org_pa.id = r.payer_account_id
+          WHERE r.payee_account_id = $1 AND r.status = 'COMPLETED'
        ) a
        CROSS JOIN LATERAL (SELECT (extract(epoch FROM a.ts) * 1000000)::bigint::text AS ts_us) t
        WHERE ($2::text IS NULL OR a.direction = $2)
@@ -184,7 +196,7 @@ function itemView(r: ActivityRow) {
   return {
     activity_id: `${r.direction.toLowerCase()}:${r.order_id}`,
     direction: r.direction,
-    kind: 'PAYMENT',
+    kind: r.kind,
     state: stateOf(r.status),
     status_reason: incoming ? null : r.status_reason,
     // Only the payer can open the order and its receipt.
@@ -195,12 +207,15 @@ function itemView(r: ActivityRow) {
     principal_minor: r.principal_minor,
     fee_minor: r.fee_minor,
     tax_total_minor: r.tax_total_minor,
-    counterparty: incoming
-      ? {
-          display_name: displayName(r.cp_given!, r.cp_family!),
-          account_number_masked: maskAccountNumber(r.cp_number!),
-        }
-      : { display_name: r.cp_name, account_number_masked: r.cp_masked },
+    counterparty:
+      r.kind === 'REFUND'
+        ? { display_name: r.cp_name, account_number_masked: maskAccountNumber(r.cp_masked!) }
+        : incoming
+          ? {
+              display_name: displayName(r.cp_given!, r.cp_family!),
+              account_number_masked: maskAccountNumber(r.cp_number!),
+            }
+          : { display_name: r.cp_name, account_number_masked: r.cp_masked },
     occurred_at: r.ts.toISOString(),
     simulation: r.placeholder_pricing,
   };

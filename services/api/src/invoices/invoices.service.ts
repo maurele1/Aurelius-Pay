@@ -391,11 +391,14 @@ export class InvoicesService {
       family_name: string | null;
       payer_number: string;
       biller_status: string | null;
+      refunded_minor: string;
     }>(
       `SELECT o.id, o.operation_type, o.currency, o.principal_minor, o.completed_at,
               coalesce(o.merchant_location_id, i.location_id) AS location_id, o.invoice_id,
               i.reference, pp.given_name, pp.family_name, pa.account_number AS payer_number,
-              ip.biller_status
+              ip.biller_status,
+              (SELECT coalesce(sum(r.principal_minor), 0) FROM app.refund_orders r
+                WHERE r.original_order_id = o.id AND r.status = 'COMPLETED')::text AS refunded_minor
          FROM app.payment_orders o
          JOIN app.payment_accounts org_pa ON org_pa.id = o.payee_account_id AND org_pa.organization_id = $1
          JOIN app.payment_accounts pa ON pa.id = o.payer_account_id
@@ -424,6 +427,8 @@ export class InvoicesService {
           account_number_masked: maskAccountNumber(r.payer_number),
         },
         biller_confirmation: billerConfirmation(r.biller_status),
+        // Refunds completed so far (principal only); what remains refundable is the difference.
+        refunded_minor: r.refunded_minor,
       })),
     };
   }

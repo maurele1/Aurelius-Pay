@@ -41,6 +41,7 @@ describe('quote hash', () => {
       { expiresAt: new Date('2026-11-29T10:00:00.001Z') },
       { operationType: 'BILL_PAYMENT', invoiceId: '00000000-0000-4000-8000-00000000000a' },
       { invoiceId: '00000000-0000-4000-8000-00000000000a' },
+      { operationType: 'REFUND', originalOrderId: '00000000-0000-4000-8000-00000000000c' },
       { merchantLocationId: '00000000-0000-4000-8000-00000000000b' },
     ];
     for (const v of variants) expect(quoteHash({ ...q, ...v })).not.toBe(quoteHash(q));
@@ -49,6 +50,8 @@ describe('quote hash', () => {
 
 describe('quote hash of a transfer', () => {
   it('is the same with or without empty invoice and location fields', () => {
-    expect(quoteHash({ ...q, invoiceId: null, merchantLocationId: null })).toBe(quoteHash(q));
+    expect(
+      quoteHash({ ...q, invoiceId: null, merchantLocationId: null, originalOrderId: null }),
+    ).toBe(quoteHash(q));
   });
 });
