@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.12.0
+  version: 0.13.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -2667,6 +2667,342 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+  /v1/groups:
+    post:
+      operationId: createGroup
+      summary: >
+        Creates a rotating tontine with fixed contributions (spec ch. 10), DIRECT mode only: each
+        contribution goes to the round's beneficiary, no collective wallet (DEC-12). The creator is
+        its first responsible and joins with one of their own active accounts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, currency, payment_account_id]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                payment_account_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listGroups
+      summary: The caller's groups, as a member or an invited person.
+      responses:
+        '200':
+          description: Groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups: { type: array, items: { $ref: '#/components/schemas/Group' } }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/groups/{id}:
+    get:
+      operationId: getGroup
+      summary: >
+        The group, its rules and its members' short names and statuses; never a balance or another
+        operation of a member. An invited person sees only the responsibles. Not a member: 404.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/groups/{id}/invitations:
+    post:
+      operationId: inviteGroupMember
+      summary: >
+        A responsible invites a person by their AURELIUS number before the cycle starts (409
+        CYCLE_STARTED after). At most 50 members and 2 responsibles (PLACEHOLDER values). An
+        unknown, closed or other-currency account gives the same 422 BENEFICIARY_UNAVAILABLE.
+        Rate limited per user.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account_number]
+              properties:
+                account_number: { type: string }
+                role: { type: string, enum: [MEMBER, RESPONSIBLE], default: MEMBER }
+      responses:
+        '201':
+          description: Group with the invited person
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/groups/{id}/join:
+    post:
+      operationId: joinGroup
+      summary: The invited person joins with one of their own active accounts (they pay and receive on it).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [payment_account_id]
+              properties:
+                payment_account_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/groups/{id}/decline:
+    post:
+      operationId: declineGroup
+      summary: The invited person declines the invitation.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Declined
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [group_id, status]
+                properties:
+                  group_id: { type: string, format: uuid }
+                  status: { type: string, enum: [DECLINED] }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/groups/{id}/rule-versions:
+    post:
+      operationId: proposeGroupRules
+      summary: >
+        A responsible proposes the next rule version; it supersedes a pending one. It becomes the
+        active version only once every active member accepted it (the proposal counts as the
+        proposer's acceptance). The first one starts the cycle: one round per member in the agreed
+        order. During a cycle only contribution_minor and exit_terms may change (400
+        RULE_FIXED_DURING_CYCLE), for the rounds not yet open.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [contribution_minor, frequency, start_date, exit_terms, payout_order]
+              properties:
+                contribution_minor: { $ref: '#/components/schemas/PositiveAmount' }
+                frequency: { type: string, enum: [WEEKLY, MONTHLY] }
+                start_date: { type: string, format: date }
+                exit_terms: { type: string, minLength: 10, maxLength: 1000 }
+                payout_order:
+                  type: array
+                  description: Membership ids, every active member exactly once, round 1 first.
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Group with the pending (or newly active) rules
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/groups/{id}/consents:
+    post:
+      operationId: acceptGroupRules
+      summary: >
+        A member accepts exactly the pending rules shown (version_no and rules_hash; otherwise 409
+        QUOTE_CHANGED). Recorded once, never changed.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version_no, rules_hash]
+              properties:
+                version_no: { type: integer, minimum: 1 }
+                rules_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '201':
+          description: Group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/groups/{id}/schedules:
+    get:
+      operationId: getGroupSchedules
+      summary: >
+        Every round: dates, beneficiary, amount, what was collected and who paid (paid, due or
+        late). Only the caller's own contributions carry an id. Active members only.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Rounds
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GroupSchedules' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/groups/{id}/distribution-proposals:
+    get:
+      operationId: listDistributionProposals
+      summary: The group's proposals to change the beneficiary of a round, newest first.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Proposals
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposals]
+                properties:
+                  proposals:
+                    type: array
+                    items: { $ref: '#/components/schemas/DistributionProposal' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/contribution-quotes:
+    post:
+      operationId: createContributionQuote
+      summary: >
+        A quote for the caller's own contribution (anyone else's: 404, TC-D09), to the round's
+        current beneficiary, for the group's amount, with fees and taxes (FICTIONAL). Then POST
+        /payment-orders, the PIN and the passkey, like any payment. A contribution is paid once:
+        409 ALREADY_PAID, NOT_OPEN_YET; at authorization 409 RULES_CHANGED if the beneficiary or
+        the amount changed since the quote.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [contribution_id]
+              properties:
+                contribution_id: { type: string, format: uuid }
+                payer_account_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Quote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContributionQuote' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/distribution-proposals:
+    post:
+      operationId: proposeDistribution
+      summary: >
+        A responsible proposes to swap the beneficiaries of two rounds nobody has paid into yet
+        (409 ROUND_ALREADY_PAID). It applies once the two members concerned and a second
+        responsible (every member when the group has one responsible) approved it (TC-D10).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [group_id, round_a, round_b, reason]
+              properties:
+                group_id: { type: string, format: uuid }
+                round_a: { type: integer, minimum: 1 }
+                round_b: { type: integer, minimum: 1 }
+                reason: { type: string, minLength: 3, maxLength: 200 }
+      responses:
+        '201':
+          description: Proposal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DistributionProposal' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/distribution-proposals/{id}/approvals:
+    post:
+      operationId: answerDistributionProposal
+      summary: >
+        A required member approves or rejects, once. One rejection ends the proposal; the last
+        approval swaps the beneficiaries if both rounds are still unpaid.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVE, REJECT] }
+      responses:
+        '201':
+          description: Proposal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DistributionProposal' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearer:
@@ -3255,7 +3591,7 @@ components:
         is_me: { type: boolean }
     OperationType:
       type: string
-      enum: [INTERNAL_TRANSFER, MERCHANT_PAYMENT, BILL_PAYMENT]
+      enum: [INTERNAL_TRANSFER, MERCHANT_PAYMENT, BILL_PAYMENT, GROUP_CONTRIBUTION]
     BillerConfirmation:
       type: string
       enum: [NOT_REQUIRED, PENDING, CONFIRMED]
@@ -4176,4 +4512,207 @@ components:
               kind: { type: string, enum: [NOTE, REFERENCE] }
               content: { type: string }
               created_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    GroupRules:
+      type: object
+      required:
+        [
+          version_no,
+          status,
+          contribution_minor,
+          frequency,
+          start_date,
+          exit_terms,
+          payout_order,
+          rules_hash,
+          activated_at,
+        ]
+      properties:
+        version_no: { type: integer }
+        status: { type: string, enum: [PROPOSED, ACTIVE, SUPERSEDED] }
+        contribution_minor: { $ref: '#/components/schemas/PositiveAmount' }
+        frequency: { type: string, enum: [WEEKLY, MONTHLY] }
+        start_date: { type: string, format: date }
+        exit_terms: { type: string }
+        payout_order:
+          type: array
+          items:
+            type: object
+            required: [membership_id, display_name]
+            properties:
+              membership_id: { type: string, format: uuid }
+              display_name: { type: [string, 'null'] }
+        rules_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        activated_at: { type: [string, 'null'], format: date-time }
+        accepted_by_me: { type: boolean }
+        accepted_count: { type: integer }
+        member_count: { type: integer }
+    Group:
+      type: object
+      required:
+        [
+          group_id,
+          name,
+          kind,
+          currency,
+          holding_mode,
+          status,
+          started_at,
+          completed_at,
+          created_at,
+          my_membership,
+          members,
+          active_rules,
+          pending_rules,
+        ]
+      properties:
+        group_id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [ROTATING_FIXED] }
+        currency: { type: string }
+        holding_mode:
+          type: string
+          enum: [DIRECT]
+          description: No collective wallet (DEC-12); each contribution goes to the round's beneficiary.
+        status: { type: string, enum: [FORMING, ACTIVE, COMPLETED] }
+        started_at: { type: [string, 'null'], format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        my_membership:
+          type: object
+          required: [membership_id, role, status, is_responsible]
+          properties:
+            membership_id: { type: string, format: uuid }
+            role: { type: string, enum: [RESPONSIBLE, MEMBER] }
+            status: { type: string, enum: [INVITED, ACTIVE, DECLINED] }
+            is_responsible: { type: boolean }
+        members:
+          type: array
+          items:
+            type: object
+            required: [membership_id, display_name, role, status, is_me, accepted_pending_rules]
+            properties:
+              membership_id: { type: string, format: uuid }
+              display_name: { type: string }
+              role: { type: string, enum: [RESPONSIBLE, MEMBER] }
+              status: { type: string, enum: [INVITED, ACTIVE] }
+              is_me: { type: boolean }
+              accepted_pending_rules: { type: [boolean, 'null'] }
+        active_rules:
+          oneOf: [{ $ref: '#/components/schemas/GroupRules' }, { type: 'null' }]
+        pending_rules:
+          oneOf: [{ $ref: '#/components/schemas/GroupRules' }, { type: 'null' }]
+    GroupSchedules:
+      type: object
+      required: [group_id, currency, rounds]
+      properties:
+        group_id: { type: string, format: uuid }
+        currency: { type: string }
+        rounds:
+          type: array
+          items:
+            type: object
+            required:
+              [
+                schedule_id,
+                round_no,
+                opens_on,
+                due_on,
+                status,
+                open,
+                amount_minor,
+                beneficiary,
+                collected_minor,
+                expected_minor,
+                contributions,
+              ]
+            properties:
+              schedule_id: { type: string, format: uuid }
+              round_no: { type: integer }
+              opens_on: { type: string, format: date }
+              due_on: { type: string, format: date }
+              status: { type: string, enum: [OPEN, COMPLETED] }
+              open: { type: boolean, description: 'Payable from opens_on (Africa/Douala)' }
+              amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+              beneficiary:
+                type: object
+                required: [membership_id, display_name, is_me]
+                properties:
+                  membership_id: { type: string, format: uuid }
+                  display_name: { type: string }
+                  is_me: { type: boolean }
+              collected_minor: { $ref: '#/components/schemas/Amount' }
+              expected_minor: { $ref: '#/components/schemas/Amount' }
+              contributions:
+                type: array
+                items:
+                  type: object
+                  required: [contribution_id, member, amount_minor, status, paid_at, can_pay]
+                  properties:
+                    contribution_id:
+                      type: [string, 'null']
+                      format: uuid
+                      description: Only on the caller's own contribution.
+                    member:
+                      type: object
+                      required: [display_name, is_me]
+                      properties:
+                        display_name: { type: string }
+                        is_me: { type: boolean }
+                    amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+                    status: { type: string, enum: [DUE, LATE, PAID] }
+                    paid_at: { type: [string, 'null'], format: date-time }
+                    can_pay: { type: boolean }
+    ContributionQuote:
+      allOf:
+        - { $ref: '#/components/schemas/PaymentQuote' }
+        - type: object
+          required: [contribution_id, contribution]
+          properties:
+            contribution_id: { type: string, format: uuid }
+            contribution:
+              type: object
+              required: [contribution_id, group_id, group_name, round_no, due_on, status]
+              properties:
+                contribution_id: { type: string, format: uuid }
+                group_id: { type: string, format: uuid }
+                group_name: { type: string }
+                round_no: { type: integer }
+                due_on: { type: string, format: date }
+                status: { type: string, enum: [DUE, LATE] }
+    DistributionProposal:
+      type: object
+      required:
+        [
+          distribution_proposal_id,
+          group_id,
+          round_a,
+          round_b,
+          reason,
+          status,
+          proposed_by_me,
+          approvals,
+          can_answer,
+          decided_at,
+          created_at,
+        ]
+      properties:
+        distribution_proposal_id: { type: string, format: uuid }
+        group_id: { type: string, format: uuid }
+        round_a: { type: integer }
+        round_b: { type: integer }
+        reason: { type: string }
+        status: { type: string, enum: [PENDING, APPLIED, REJECTED] }
+        proposed_by_me: { type: boolean }
+        approvals:
+          type: array
+          items:
+            type: object
+            required: [display_name, is_me, decision]
+            properties:
+              display_name: { type: string }
+              is_me: { type: boolean }
+              decision: { type: [string, 'null'], enum: [APPROVE, REJECT, null] }
+        can_answer: { type: boolean }
+        decided_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }

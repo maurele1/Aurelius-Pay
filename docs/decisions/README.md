@@ -84,6 +84,11 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Payroll file: at most 500 lines and 1 MB; an approved version stays payable 30 days (Phase 7 plan) | `services/api/src/payroll/payroll.policy.ts` | Product, operations | 2026-11-29 |
 | Employer funding only by SIMULATED bank transfer (signed notice, same channel as agent liquidity) (Phase 7 decision 3) | `services/api/src/payroll/funding.service.ts` | DEC-05 (bank partner) | 2026-11-29 |
 | Payroll is paid line by line with a PIN per line; no batch mandate (Phase 7 decision 1) | `services/api/src/payroll/payroll.service.ts` | DEC-03 | 2026-11-29 |
+| Tontines in DIRECT mode only: each member pays the round's beneficiary, no collective wallet (Phase 7 decision 6) | `database/migrations/0011_tontines.sql`, `services/api/src/groups/` | DEC-12 | 2026-11-29 |
+| Tontine contributions: FICTIONAL rules `FICTIONAL_CONTRIBUTION_FEE` (1 %, floor 50, cap 5 000 XAF, paid by the member) and `FICTIONAL_TAX_ON_CONTRIBUTION_FEE` (10 % of the fee) (Phase 7 decision 4) | `database/seeds/placeholder_pricing.sql` | DEC-08, DEC-09 | 2026-11-29 |
+| Tontine groups: at most 50 members and 2 responsibles; weekly or monthly; first round within a year; 30 invitations per user and hour (Phase 7 plan) | `services/api/src/groups/groups.policy.ts` | Product | 2026-11-29 |
+| Tontine reminder 2 days before the due date; a contribution is LATE the day after it (Phase 7 plan) | `services/workers/src/group-schedules.ts` | Spec ch. 27 (durations), product | 2026-11-29 |
+| Tontine rules change only when every active member accepted the new version; during a cycle only the amount and exit terms change (Phase 7 decision 7) | `services/api/src/groups/groups.service.ts` | Product | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
 | Terms version `2026-11-draft` (no real terms yet) | `accounts.policy.ts` | Legal | 2026-11-29 |
@@ -113,3 +118,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0009 — Cash withdrawals, uncertain delivery and disputes](ADR-0009-withdrawals-disputes.md)
 - [ADR-0010 — The agent app and the customer's cash screens](ADR-0010-agent-app.md)
 - [ADR-0011 — Employer funding and payroll](ADR-0011-payroll.md)
+- [ADR-0012 — Rotating tontines (DIRECT mode)](ADR-0012-tontines.md)
