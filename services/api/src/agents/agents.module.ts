@@ -8,9 +8,11 @@ import { APP_CONFIG } from '../tokens.js';
 import { AgentsController } from './agents.controller.js';
 import { AgentsService } from './agents.service.js';
 import { DepositsService } from './deposits.service.js';
+import { DisputesService } from './disputes.service.js';
 import { AgentLicenceConnector, SimulatedAgentLicenceConnector } from './licence.connector.js';
 import { LiquidityService } from './liquidity.service.js';
 import { TillsService } from './tills.service.js';
+import { WithdrawalsService } from './withdrawals.service.js';
 
 @Module({
   imports: [OrganizationsModule, PaymentsModule, AccessModule, LedgerModule],
@@ -20,6 +22,8 @@ import { TillsService } from './tills.service.js';
     TillsService,
     LiquidityService,
     DepositsService,
+    WithdrawalsService,
+    DisputesService,
     {
       provide: AgentLicenceConnector,
       inject: [APP_CONFIG],

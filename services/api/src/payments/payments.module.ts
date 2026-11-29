@@ -21,6 +21,6 @@ import { PricingService } from './pricing.service.js';
     ActivityService,
     FavoritesService,
   ],
-  exports: [PricingService],
+  exports: [PricingService, AuthorizationService],
 })
 export class PaymentsModule {}

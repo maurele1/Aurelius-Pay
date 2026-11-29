@@ -109,6 +109,20 @@ export class TillsService {
       if (!till || till.operator_user_id !== userId) throw new ApiError('NOT_FOUND', 'Not found');
       await this.agents.requireMember(userId, till.organization_id, 'cash.operate', db);
       if (till.status !== 'OPEN') throw new ApiError('CONFLICT', 'This till is closed');
+      if (input.kind === 'CLOSING') {
+        // A withdrawal accepted or being handed over keeps its till open.
+        const open = await db.query(
+          `SELECT 1 FROM app.cash_operations
+            WHERE till_id = $1 AND kind = 'WITHDRAWAL'
+              AND status IN ('ACCEPTED', 'DELIVERY_IN_PROGRESS', 'DELIVERY_DECLARED') LIMIT 1`,
+          [till.id],
+        );
+        if (open.rowCount) {
+          throw new ApiError('CONFLICT', 'Finish the withdrawals in progress first', {
+            reason: 'WITHDRAWAL_IN_PROGRESS',
+          });
+        }
+      }
       const expected = await expectedCash(db, till.id);
       const variance = input.countedMinor - expected;
       const threshold = AGENTS_POLICY.tillVarianceReviewAboveMinor[till.currency];
@@ -220,6 +234,12 @@ export class TillsService {
          FROM app.cash_operations WHERE till_id = $1 AND kind = 'DEPOSIT' AND status = 'COMPLETED'`,
       [tillId],
     );
+    const withdrawals = await db.query<{ n: number; total: string }>(
+      `SELECT count(*)::int AS n, coalesce(sum(cash_out_minor), 0)::text AS total
+         FROM app.cash_operations
+        WHERE till_id = $1 AND kind = 'WITHDRAWAL' AND delivery_started_at IS NOT NULL`,
+      [tillId],
+    );
     return {
       till_id: till.id,
       organization_id: till.organization_id,
@@ -230,6 +250,8 @@ export class TillsService {
       /** Cash the till should hold by the server's records: a reference, never a bank proof. */
       expected_cash_minor: (await expectedCash(db, till.id)).toString(),
       deposits: { count: deposits.rows[0]!.n, cash_in_minor: deposits.rows[0]!.total },
+      /** Withdrawals whose delivery started (handed over, or in doubt). */
+      withdrawals: { count: withdrawals.rows[0]!.n, cash_out_minor: withdrawals.rows[0]!.total },
       counts: counts.rows.map((c) => countView(c, userId)),
       opened_at: till.opened_at.toISOString(),
       closed_at: till.closed_at?.toISOString() ?? null,
@@ -254,12 +276,17 @@ async function floatCurrency(db: Queryable, floatId: string): Promise<string> {
   return rows[0]!.currency;
 }
 
-/** Opening count, plus cash received for completed deposits on this till. */
+/**
+ * Opening count, plus cash received for completed deposits, less cash of the withdrawals whose
+ * delivery started on this till (a delivery in doubt is counted as handed over).
+ */
 export async function expectedCash(db: Queryable, tillId: string): Promise<bigint> {
   const { rows } = await db.query<{ v: string }>(
     `SELECT ((SELECT counted_minor FROM app.agent_till_counts WHERE till_id = $1 AND kind = 'OPENING')
            + (SELECT coalesce(sum(cash_in_minor), 0) FROM app.cash_operations
-               WHERE till_id = $1 AND kind = 'DEPOSIT' AND status = 'COMPLETED'))::text AS v`,
+               WHERE till_id = $1 AND kind = 'DEPOSIT' AND status = 'COMPLETED')
+           - (SELECT coalesce(sum(cash_out_minor), 0) FROM app.cash_operations
+               WHERE till_id = $1 AND kind = 'WITHDRAWAL' AND delivery_started_at IS NOT NULL))::text AS v`,
     [tillId],
   );
   return BigInt(rows[0]!.v);

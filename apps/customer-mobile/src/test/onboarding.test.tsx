@@ -212,6 +212,35 @@ describe('home', () => {
     expect(await screen.findByText('Dépôt d’espèces chez Agent Akwa — Point Akwa')).toBeTruthy();
   });
 
+  it('shows a cash withdrawal with its fee and taxes', async () => {
+    const backend = new FakeBackend().on(`GET /accounts/${ACCOUNT_ID}/activity`, () => ({
+      status: 200,
+      body: {
+        items: [
+          {
+            ...incoming,
+            activity_id: 'out:77777777-7777-4777-8777-777777777777',
+            direction: 'OUT',
+            kind: 'CASH_WITHDRAWAL',
+            amount_minor: '20220',
+            principal_minor: '20000',
+            fee_minor: '200',
+            tax_total_minor: '20',
+            cash_operation_id: '77777777-7777-4777-8777-777777777777',
+            counterparty: {
+              display_name: 'Agent Akwa — Point Akwa',
+              account_number_masked: 'APCM •••• 5678',
+            },
+          },
+        ],
+        next_cursor: null,
+      },
+    }));
+    await setup(allRoutes, '/history', { backend });
+    expect(await screen.findByText('Retrait d’espèces chez Agent Akwa — Point Akwa')).toBeTruthy();
+    expect(screen.getByText(/200/)).toBeTruthy();
+  });
+
   it('logout clears the session', async () => {
     const ctx = await setup(allRoutes, '/account');
     await fireEvent.press(await screen.findByTestId('logout'));

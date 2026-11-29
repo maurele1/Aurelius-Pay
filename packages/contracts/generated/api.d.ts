@@ -1153,7 +1153,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Agent app: a cash deposit, confirmed with the operator's single-use PIN proof and the agent app's passkey, after the operator counted the cash. One ledger transaction debits the agent float and credits the customer; the commission is posted on its own transaction. A quote makes one deposit only; the same Idempotency-Key replays it after a network loss (TC-C08). Withdrawals arrive with the next part of Phase 6. */
+        /** DEPOSIT, from the agent app: confirmed with the operator's single-use PIN proof and the agent app's passkey, after the operator counted the cash. One ledger transaction debits the agent float and credits the customer; the commission is posted on its own transaction. WITHDRAWAL, from the customer app only: confirmed with the customer's own PIN proof and the customer app's passkey; the total is reserved (not debited) and a single-use withdrawal code bound to the point, the amount and a short validity is returned once (never stored, never replayed). An agent can never start a withdrawal (403; TC-C09). A quote makes one operation only; the same Idempotency-Key replays it after a network loss (TC-C08). */
         post: operations["createCashOperation"];
         delete?: never;
         options?: never;
@@ -1168,10 +1168,180 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The agent's view (its operator, or an owner or manager), or the customer's own receipt from the customer app (without the operator, the till or the commission). */
+        /** The agent's view (its operator, or an owner or manager), or the customer's own receipt from the customer app (without the operator, the till or the commission). A customer's expired withdrawal is ended (its reservation released) before it is read. */
         get: operations["getCashOperation"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cash-operations/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Customer app: cancels a withdrawal not handed over yet (reserved or accepted); the reservation is released. Once the delivery started, 409 CASH_DELIVERY_UNCERTAIN: never an automatic refund. Repeating it answers the cancelled withdrawal. */
+        post: operations["cancelCashWithdrawal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cash-operations/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent app, at the operator's own open till of the withdrawal's point: the customer's withdrawal code (never the PIN). Another point or agent sees 404 (TC-C03). A wrong code answers 400 VALIDATION_FAILED (details.reason WITHDRAWAL_CODE_INVALID, attempts_left); the fifth cancels the withdrawal and releases the funds. An expired code: 422 QUOTE_EXPIRED. A till without enough cash engages nothing: 422 AGENT_UNAVAILABLE, details.reason AGENT_CASH (TC-C02). Agent limits apply. Repeating it answers the accepted withdrawal. */
+        post: operations["acceptCashWithdrawal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cash-operations/{id}/delivery-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent app, the operator who accepted: the server's go to hand the cash over. From then on the withdrawal never expires nor is refunded by itself. Repeating it answers the same operation; a disputed one answers 409 CASH_DELIVERY_UNCERTAIN. */
+        post: operations["startCashDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cash-operations/{id}/delivery-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent app, the operator who accepted: declares the cash handed over (kept as such), then the reservation is captured in one ledger transaction, debiting the customer by the total and crediting the agent float by the cash handed over (spec ch. 15, example C), the fee and taxes on their own lines and the commission on its own transaction. A resent confirmation replays the completed operation: the float is never credited twice. A disputed withdrawal answers 409 CASH_DELIVERY_UNCERTAIN. */
+        post: operations["confirmCashDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-points/{id}/withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent app: withdrawals reserved for this point and not expired, with the customer's short name and masked number (spec ch. 11 step 5). Never the code. */
+        get: operations["listPendingWithdrawals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cash-withdrawal-quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Customer app: a withdrawal at one agent point, priced by the server (FICTIONAL 1 % fee paid by the customer, and a FICTIONAL tax on it). A point not serving or without an open till answers 422 AGENT_UNAVAILABLE (details.reason POINT_NOT_SERVING or NO_OPEN_TILL) before any reservation. Rate limited per customer. */
+        post: operations["createCashWithdrawalQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cash-withdrawal-quotes/{id}/pin-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Customer app: the customer's own PIN for this withdrawal, counted toward the lockout. Returns the passkey challenge to sign with the customer app's passkey. 409 once confirmed. */
+        post: operations["verifyCashWithdrawalPin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/disputes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Opens a case (spec ch. 23), handled by operations and never by the agent concerned (TC-C05). Customer app: DEPOSIT_NOT_CREDITED (the point, the time and the amount; an operation and a receipt reference when there are), CASH_NOT_RECEIVED or INCORRECT_AMOUNT (an operation of the customer, once handed over). Agent app: CASH_DELIVERY_UNCERTAIN, by the operator of a delivery it started. A withdrawal whose delivery started becomes DISPUTED and keeps its reservation: no automatic refund and no new delivery. One open case per operation (409). */
+        post: operations["openDispute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/disputes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The customer concerned, or the operator who reported it; anyone else sees 404. */
+        get: operations["getDispute"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/disputes/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds a note or a reference to an open case (append-only; each party sees what it added). */
+        post: operations["addDisputeEvidence"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1411,10 +1581,10 @@ export interface components {
             /** @enum {string} */
             direction: "IN" | "OUT";
             /** @enum {string} */
-            kind: "PAYMENT" | "REFUND" | "CASH_DEPOSIT";
+            kind: "PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL";
             /**
              * Format: uuid
-             * @description CASH_DEPOSIT only; the customer's receipt is GET /v1/cash-operations/{id}.
+             * @description CASH_DEPOSIT and CASH_WITHDRAWAL only; the customer's receipt is GET /v1/cash-operations/{id}.
              */
             cash_operation_id?: string;
             state: components["schemas"]["ActivityState"];
@@ -1776,7 +1946,7 @@ export interface components {
             opening_hours: string | null;
             /** @enum {string} */
             status: "ACTIVE" | "SUSPENDED" | "CLOSED";
-            services: "CASH_DEPOSIT"[];
+            services: ("CASH_DEPOSIT" | "CASH_WITHDRAWAL")[];
             /** Format: date-time */
             updated_at: string;
             simulation: boolean;
@@ -1815,6 +1985,11 @@ export interface components {
             deposits: {
                 count: number;
                 cash_in_minor: components["schemas"]["Amount"];
+            };
+            /** @description Withdrawals whose delivery started (handed over, or in doubt). */
+            withdrawals: {
+                count: number;
+                cash_out_minor: components["schemas"]["Amount"];
             };
             counts: components["schemas"]["TillCount"][];
             /** Format: date-time */
@@ -1910,6 +2085,126 @@ export interface components {
             commission_minor?: components["schemas"]["Amount"];
             /** @description Agent view only */
             operated_by_me?: boolean;
+        };
+        CashWithdrawalQuote: {
+            /** Format: uuid */
+            cash_withdrawal_quote_id: string;
+            /** Format: uuid */
+            account_id: string;
+            agent: components["schemas"]["CashAgent"];
+            currency: string;
+            /** @description Cash the customer receives at the point. */
+            cash_out_minor: components["schemas"]["PositiveAmount"];
+            principal_minor: components["schemas"]["PositiveAmount"];
+            fee_minor: components["schemas"]["Amount"];
+            fee_rule_version: string;
+            taxes: components["schemas"]["TaxLine"][];
+            tax_total_minor: components["schemas"]["Amount"];
+            /** @description Reserved at confirmation, debited once the cash is handed over. */
+            total_debit_minor: components["schemas"]["PositiveAmount"];
+            /** @constant */
+            customer_pin_required: true;
+            quote_hash: string;
+            /** Format: date-time */
+            expires_at: string;
+            simulation: boolean;
+        };
+        CashAgent: {
+            /** Format: uuid */
+            agent_point_id: string;
+            agent_name: string;
+            point_name: string;
+        };
+        CashWithdrawal: {
+            /** Format: uuid */
+            cash_operation_id: string;
+            /** @enum {string} */
+            kind: "WITHDRAWAL";
+            /**
+             * @description Spec ch. 11 states. EXPIRED and CANCELLED only before the delivery started; a delivery in doubt is DISPUTED and keeps its reservation.
+             * @enum {string}
+             */
+            status: "FUNDS_RESERVED" | "ACCEPTED" | "DELIVERY_IN_PROGRESS" | "DELIVERY_DECLARED" | "COMPLETED" | "DISPUTED" | "EXPIRED" | "CANCELLED";
+            status_reason: string | null;
+            receipt_number: string;
+            agent: components["schemas"]["CashAgent"];
+            currency: string;
+            principal_minor: components["schemas"]["PositiveAmount"];
+            cash_out_minor: components["schemas"]["PositiveAmount"];
+            fee_minor: components["schemas"]["Amount"];
+            tax_total_minor: components["schemas"]["Amount"];
+            /** Format: date-time */
+            code_expires_at: string;
+            /** Format: date-time */
+            accepted_at: string | null;
+            /** Format: date-time */
+            delivery_started_at: string | null;
+            /** Format: date-time */
+            delivery_declared_at: string | null;
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            simulation: boolean;
+            /** @description Customer view only. */
+            total_debit_minor?: components["schemas"]["PositiveAmount"];
+            /** @description Customer view only */
+            funds_reserved?: boolean;
+            /** @description Customer view only. */
+            dispute?: {
+                /** Format: uuid */
+                dispute_id: string;
+                reference: string;
+            } | null;
+            /**
+             * Format: uuid
+             * @description Agent view only
+             */
+            till_id?: string | null;
+            customer?: components["schemas"]["Recipient"];
+            commission_minor?: components["schemas"]["Amount"];
+            /** @description Agent view only */
+            code_attempts_left?: number;
+            /** @description Agent view only */
+            operated_by_me?: boolean;
+            /** @description Agent view only; a case the operator itself reported. */
+            dispute_reference?: string | null;
+        };
+        Dispute: {
+            /** Format: uuid */
+            dispute_id: string;
+            reference: string;
+            /** @enum {string} */
+            category: "DEPOSIT_NOT_CREDITED" | "CASH_NOT_RECEIVED" | "INCORRECT_AMOUNT" | "CASH_DELIVERY_UNCERTAIN";
+            /** @enum {string} */
+            status: "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "REJECTED";
+            /** @enum {string} */
+            opened_via: "CUSTOMER" | "AGENT" | "SYSTEM";
+            /** Format: uuid */
+            cash_operation_id: string | null;
+            operation_status: string | null;
+            /** Format: uuid */
+            agent_point_id: string | null;
+            /** Format: date-time */
+            occurred_at: string | null;
+            currency: string | null;
+            amount_minor: components["schemas"]["PositiveAmount"] | null;
+            receipt_reference: string | null;
+            /** @enum {string} */
+            assigned_team: "OPERATIONS";
+            /** @description A disputed withdrawal keeps its funds reserved until the case is decided. */
+            funds_reserved: boolean;
+            /** @constant */
+            automatic_refund: false;
+            evidence: {
+                /** @enum {string} */
+                kind: "NOTE" | "REFERENCE";
+                content: string;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+            /** Format: date-time */
+            created_at: string;
         };
     };
     responses: {
@@ -4303,17 +4598,33 @@ export interface operations {
                     device_assertion: Record<string, never>;
                     /** @constant */
                     cash_counted: true;
+                } | {
+                    /** @enum {string} */
+                    kind: "WITHDRAWAL";
+                    /** Format: uuid */
+                    cash_withdrawal_quote_id: string;
+                    quote_hash: string;
+                    /** Format: uuid */
+                    challenge_id: string;
+                    pin_verification_token: string;
+                    /** @description WebAuthn AuthenticationResponseJSON */
+                    device_assertion: Record<string, never>;
                 };
             };
         };
         responses: {
-            /** @description Completed deposit */
+            /** @description Completed deposit, or withdrawal with its funds reserved */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CashOperation"];
+                    "application/json": components["schemas"]["CashOperation"] | (components["schemas"]["CashWithdrawal"] & {
+                        /** @description Shown once; null on a replay (cancel and start again). */
+                        withdrawal_code: string | null;
+                        /** @description aurelius-wd:v1:<cash_operation_id>:<code>, for the agent app */
+                        qr_payload: string | null;
+                    });
                 };
             };
             400: components["responses"]["Error"];
@@ -4341,12 +4652,362 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CashOperation"];
+                    "application/json": components["schemas"]["CashOperation"] | components["schemas"]["CashWithdrawal"];
                 };
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    cancelCashWithdrawal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawal cancelled (or already expired) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashWithdrawal"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    acceptCashWithdrawal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    till_id: string;
+                    /** @description 8 digits; spaces or dashes allowed */
+                    withdrawal_code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Withdrawal accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashWithdrawal"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    startCashDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delivery in progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashWithdrawal"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    confirmCashDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    cash_handed_over: true;
+                };
+            };
+        };
+        responses: {
+            /** @description Withdrawal completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashWithdrawal"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listPendingWithdrawals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending withdrawals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        withdrawals: components["schemas"]["CashWithdrawal"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    createCashWithdrawalQuote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    account_id: string;
+                    /** Format: uuid */
+                    agent_point_id: string;
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                };
+            };
+        };
+        responses: {
+            /** @description Withdrawal quote */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashWithdrawalQuote"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    verifyCashWithdrawalPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pin: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Proofs for one withdrawal attempt */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        cash_withdrawal_quote_id: string;
+                        quote_hash: string;
+                        /** Format: uuid */
+                        challenge_id: string;
+                        pin_verification_token: string;
+                        /** Format: date-time */
+                        expires_at: string;
+                        /** @description PublicKeyCredentialRequestOptions JSON */
+                        options: Record<string, never>;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    openDispute: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    category: "DEPOSIT_NOT_CREDITED" | "CASH_NOT_RECEIVED" | "INCORRECT_AMOUNT" | "CASH_DELIVERY_UNCERTAIN";
+                    /** Format: uuid */
+                    cash_operation_id?: string;
+                    /** Format: uuid */
+                    agent_point_id?: string;
+                    /** Format: date-time */
+                    occurred_at?: string;
+                    amount_minor?: components["schemas"]["PositiveAmount"];
+                    receipt_reference?: string;
+                    description: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Case opened */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dispute"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getDispute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Case */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dispute"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    addDisputeEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "NOTE" | "REFERENCE";
+                    content: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Case with the evidence added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dispute"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
 }

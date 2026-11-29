@@ -223,6 +223,7 @@ export const fr = {
     sentTo: 'À {{name}}',
     refundFrom: 'Remboursement de {{name}}',
     cashDepositAt: 'Dépôt d’espèces chez {{name}}',
+    cashWithdrawalAt: 'Retrait d’espèces chez {{name}}',
     refundNotice:
       'Le montant payé est remboursé. Les frais et taxes du paiement d’origine ne le sont pas.',
     receivedFrom: 'De {{name}}',

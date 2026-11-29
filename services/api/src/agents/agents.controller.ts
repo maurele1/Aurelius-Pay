@@ -8,13 +8,16 @@ import {
   type Principal,
   requireSession,
 } from '../access/access.decorators.js';
+import { ApiError } from '../common/api-error.js';
 import { IdempotencyService } from '../common/idempotency.service.js';
 import { authenticationResponse, pin, uuid } from '../common/schemas.js';
 import { parseBody, UuidParam } from '../common/validation.js';
 import { AgentsService } from './agents.service.js';
 import { DepositsService } from './deposits.service.js';
+import { DisputesService } from './disputes.service.js';
 import { LiquidityService } from './liquidity.service.js';
 import { TillsService } from './tills.service.js';
+import { WithdrawalsService } from './withdrawals.service.js';
 
 const MAX_MINOR = 9_223_372_036_854_775_807n;
 const amountMinor = z
@@ -60,15 +63,63 @@ const depositQuoteSchema = z.strictObject({
   amount_minor: amountMinor,
 });
 const pinSchema = z.strictObject({ pin });
-const operationSchema = z.strictObject({
-  kind: z.literal('DEPOSIT'),
-  cash_deposit_quote_id: uuid,
+const proofFields = {
   quote_hash: z.string().regex(/^[0-9a-f]{64}$/),
   challenge_id: uuid,
   pin_verification_token: z.string().min(1).max(128),
   device_assertion: authenticationResponse,
+};
+const depositSchema = z.strictObject({
+  kind: z.literal('DEPOSIT'),
+  cash_deposit_quote_id: uuid,
+  ...proofFields,
   /** The operator confirms it counted the cash it received (spec ch. 11, step 4). */
   cash_counted: z.literal(true),
+});
+const withdrawalSchema = z.strictObject({
+  kind: z.literal('WITHDRAWAL'),
+  cash_withdrawal_quote_id: uuid,
+  ...proofFields,
+});
+const operationSchema = z.discriminatedUnion('kind', [depositSchema, withdrawalSchema]);
+const withdrawalQuoteSchema = z.strictObject({
+  account_id: uuid,
+  agent_point_id: uuid,
+  amount_minor: amountMinor,
+});
+const acceptSchema = z.strictObject({
+  till_id: uuid,
+  withdrawal_code: z
+    .string()
+    .transform((v) => v.replace(/[\s-]+/g, ''))
+    .pipe(z.string().regex(/^\d{8}$/)),
+});
+const deliveryConfirmSchema = z.strictObject({ cash_handed_over: z.literal(true) });
+const disputeSchema = z.strictObject({
+  category: z.enum([
+    'DEPOSIT_NOT_CREDITED',
+    'CASH_NOT_RECEIVED',
+    'INCORRECT_AMOUNT',
+    'CASH_DELIVERY_UNCERTAIN',
+  ]),
+  cash_operation_id: uuid.optional(),
+  agent_point_id: uuid.optional(),
+  occurred_at: z.iso
+    .datetime({ offset: true })
+    .transform((v) => new Date(v))
+    .optional(),
+  amount_minor: amountMinor.optional(),
+  receipt_reference: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9-]{3,40}$/)
+    .optional(),
+  description: z.string().trim().min(3).max(1000),
+});
+const evidenceSchema = z.strictObject({
+  kind: z.enum(['NOTE', 'REFERENCE']),
+  content: z.string().trim().min(1).max(1000),
 });
 
 /**
@@ -82,6 +133,8 @@ export class AgentsController {
     private readonly tills: TillsService,
     private readonly liquidity: LiquidityService,
     private readonly deposits: DepositsService,
+    private readonly withdrawals: WithdrawalsService,
+    private readonly disputes: DisputesService,
     private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -279,8 +332,56 @@ export class AgentsController {
     return this.deposits.verifyPin(requireSession(principal), id, input.pin, correlationId);
   }
 
+  // ------------------------------------------------------------------------------------------
+  // Withdrawals (customer app)
+  // ------------------------------------------------------------------------------------------
+
+  @Post('cash-withdrawal-quotes')
+  @Access('session')
+  async withdrawalQuote(
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const session = requireSession(principal);
+    const input = parseBody(withdrawalQuoteSchema, body);
+    const out = await this.idempotency.run(
+      { userId: session.userId, route: 'POST /cash-withdrawal-quotes', key, fingerprint: body },
+      async () => ({
+        status: 201,
+        body: await this.withdrawals.createQuote(session.userId, {
+          accountId: input.account_id,
+          pointId: input.agent_point_id,
+          amountMinor: input.amount_minor,
+        }),
+      }),
+    );
+    res.status(out.status);
+    return out.body;
+  }
+
+  /** The customer's own PIN, for this withdrawal only; returns the passkey challenge to sign. */
+  @Post('cash-withdrawal-quotes/:id/pin-verifications')
+  @Access('session')
+  @HttpCode(201)
+  verifyWithdrawalPin(
+    @Param('id', UuidParam) id: string,
+    @Body() body: unknown,
+    @CurrentPrincipal() principal: Principal,
+    @CorrelationId() correlationId: string | null,
+  ) {
+    const input = parseBody(pinSchema, body);
+    return this.withdrawals.verifyPin(requireSession(principal), id, input.pin, correlationId);
+  }
+
+  /**
+   * A deposit from the agent app (operator's PIN and passkey), or a withdrawal from the customer
+   * app (customer's PIN and passkey). An agent can never start a withdrawal: an account number or
+   * a printed QR identifies an account, it never authorizes a debit (TC-C09).
+   */
   @Post('cash-operations')
-  @Access('agent-session')
+  @Access('agent-session', 'session')
   async operate(
     @Body() body: unknown,
     @Headers('idempotency-key') key: string | undefined,
@@ -290,18 +391,151 @@ export class AgentsController {
   ) {
     const session = requireSession(principal);
     const input = parseBody(operationSchema, body);
+    if ((input.kind === 'WITHDRAWAL') !== (session.audience === 'CUSTOMER')) {
+      throw new ApiError('PERMISSION_DENIED', 'This operation is confirmed from another app', {
+        reason: input.kind === 'WITHDRAWAL' ? 'CUSTOMER_APP_ONLY' : 'AGENT_APP_ONLY',
+      });
+    }
+    const proof = {
+      quoteHash: input.quote_hash,
+      challengeId: input.challenge_id,
+      pinVerificationToken: input.pin_verification_token,
+      deviceAssertion: input.device_assertion as never,
+    };
+    // The withdrawal code is shown once: it is never stored, so a replay does not return it.
+    let code: string | undefined;
     const out = await this.idempotency.run(
       { userId: session.userId, route: 'POST /cash-operations', key, fingerprint: body },
+      async () => {
+        if (input.kind === 'DEPOSIT') {
+          return {
+            status: 201,
+            body: await this.deposits.deposit(
+              session,
+              { quoteId: input.cash_deposit_quote_id, ...proof },
+              correlationId,
+            ),
+          };
+        }
+        const reserved = await this.withdrawals.reserve(
+          session,
+          { quoteId: input.cash_withdrawal_quote_id, ...proof },
+          correlationId,
+        );
+        code = reserved.code;
+        return { status: 201, body: { ...reserved.view, withdrawal_code: null } };
+      },
+    );
+    res.status(out.status);
+    if (input.kind === 'WITHDRAWAL') {
+      const view = out.body as { cash_operation_id: string };
+      return {
+        ...view,
+        withdrawal_code: code ?? null,
+        qr_payload: code ? `aurelius-wd:v1:${view.cash_operation_id}:${code}` : null,
+      };
+    }
+    return out.body;
+  }
+
+  @Get('cash-operations/:id')
+  @Access('agent-session', 'session')
+  async operation(@Param('id', UuidParam) id: string, @CurrentPrincipal() principal: Principal) {
+    const session = requireSession(principal);
+    return (await this.withdrawals.kindOf(id)) === 'WITHDRAWAL'
+      ? this.withdrawals.get(session, id)
+      : this.deposits.get(session, id);
+  }
+
+  /** The customer cancels a withdrawal not yet handed over; the reservation is released. */
+  @Post('cash-operations/:id/cancel')
+  @Access('session')
+  @HttpCode(200)
+  cancelWithdrawal(
+    @Param('id', UuidParam) id: string,
+    @CurrentPrincipal() principal: Principal,
+    @CorrelationId() correlationId: string | null,
+  ) {
+    return this.withdrawals.cancel(requireSession(principal), id, correlationId);
+  }
+
+  @Get('agent-points/:id/withdrawals')
+  @Access('agent-session')
+  pendingWithdrawals(@Param('id', UuidParam) id: string, @CurrentPrincipal() principal: Principal) {
+    return this.withdrawals.pendingAtPoint(requireSession(principal).userId, id);
+  }
+
+  @Post('cash-operations/:id/accept')
+  @Access('agent-session')
+  @HttpCode(200)
+  accept(
+    @Param('id', UuidParam) id: string,
+    @Body() body: unknown,
+    @CurrentPrincipal() principal: Principal,
+    @CorrelationId() correlationId: string | null,
+  ) {
+    const input = parseBody(acceptSchema, body);
+    return this.withdrawals.accept(
+      requireSession(principal).userId,
+      id,
+      { tillId: input.till_id, code: input.withdrawal_code },
+      correlationId,
+    );
+  }
+
+  @Post('cash-operations/:id/delivery-start')
+  @Access('agent-session')
+  @HttpCode(200)
+  startDelivery(
+    @Param('id', UuidParam) id: string,
+    @CurrentPrincipal() principal: Principal,
+    @CorrelationId() correlationId: string | null,
+  ) {
+    return this.withdrawals.startDelivery(requireSession(principal).userId, id, correlationId);
+  }
+
+  @Post('cash-operations/:id/delivery-confirm')
+  @Access('agent-session')
+  @HttpCode(200)
+  confirmDelivery(
+    @Param('id', UuidParam) id: string,
+    @Body() body: unknown,
+    @CurrentPrincipal() principal: Principal,
+    @CorrelationId() correlationId: string | null,
+  ) {
+    parseBody(deliveryConfirmSchema, body);
+    return this.withdrawals.confirmDelivery(requireSession(principal).userId, id, correlationId);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Disputes
+  // ------------------------------------------------------------------------------------------
+
+  @Post('disputes')
+  @Access('session', 'agent-session')
+  async openDispute(
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+    @CurrentPrincipal() principal: Principal,
+    @CorrelationId() correlationId: string | null,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const session = requireSession(principal);
+    const input = parseBody(disputeSchema, body);
+    const out = await this.idempotency.run(
+      { userId: session.userId, route: 'POST /disputes', key, fingerprint: body },
       async () => ({
         status: 201,
-        body: await this.deposits.deposit(
+        body: await this.disputes.open(
           session,
           {
-            quoteId: input.cash_deposit_quote_id,
-            quoteHash: input.quote_hash,
-            challengeId: input.challenge_id,
-            pinVerificationToken: input.pin_verification_token,
-            deviceAssertion: input.device_assertion as never,
+            category: input.category,
+            operationId: input.cash_operation_id,
+            pointId: input.agent_point_id,
+            occurredAt: input.occurred_at,
+            amountMinor: input.amount_minor,
+            receiptReference: input.receipt_reference,
+            description: input.description,
           },
           correlationId,
         ),
@@ -311,9 +545,22 @@ export class AgentsController {
     return out.body;
   }
 
-  @Get('cash-operations/:id')
-  @Access('agent-session', 'session')
-  operation(@Param('id', UuidParam) id: string, @CurrentPrincipal() principal: Principal) {
-    return this.deposits.get(requireSession(principal), id);
+  @Get('disputes/:id')
+  @Access('session', 'agent-session')
+  dispute(@Param('id', UuidParam) id: string, @CurrentPrincipal() principal: Principal) {
+    return this.disputes.get(requireSession(principal), id);
+  }
+
+  @Post('disputes/:id/evidence')
+  @Access('session', 'agent-session')
+  @HttpCode(201)
+  addEvidence(
+    @Param('id', UuidParam) id: string,
+    @Body() body: unknown,
+    @CurrentPrincipal() principal: Principal,
+    @CorrelationId() correlationId: string | null,
+  ) {
+    const input = parseBody(evidenceSchema, body);
+    return this.disputes.addEvidence(requireSession(principal), id, input, correlationId);
   }
 }

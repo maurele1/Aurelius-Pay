@@ -56,7 +56,7 @@ describe('agent sessions and points', () => {
       name: 'Point Akwa',
       opening_hours: 'Lun-Sam 8h-19h',
       status: 'ACTIVE',
-      services: ['CASH_DEPOSIT'],
+      services: ['CASH_DEPOSIT', 'CASH_WITHDRAWAL'],
       simulation: true,
     });
     const one = await http()

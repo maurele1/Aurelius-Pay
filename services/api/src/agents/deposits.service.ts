@@ -1,9 +1,8 @@
-import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type AuthenticationResponseJSON,
   generateAuthenticationOptions,
-  verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import type pg from 'pg';
 import type { SessionPrincipal } from '../access/access.decorators.js';
@@ -14,20 +13,32 @@ import { inTransaction, isUniqueViolation } from '../common/db.js';
 import { sha256Hex, stableStringify } from '../common/stable-json.js';
 import { hashToken, newToken, safeEqual } from '../common/tokens.js';
 import type { AppConfig } from '../config.js';
-import { LedgerError } from '../ledger/ledger.errors.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import type { PostingLine } from '../ledger/ledger.types.js';
 import type { Membership } from '../organizations/organizations.service.js';
 import { can } from '../organizations/roles.js';
 import { businessDate } from '../payments/authorization.service.js';
-import { displayName, maskAccountNumber } from '../payments/beneficiaries.service.js';
 import { PAYMENTS_POLICY } from '../payments/payments.policy.js';
-import { applyRate, price, type Rounding } from '../payments/pricing.js';
+import { price } from '../payments/pricing.js';
 import { PricingService } from '../payments/pricing.service.js';
 import { enqueueOutbox, type StoredTax, taxesView } from '../payments/views.js';
 import { APP_CONFIG, PG_POOL } from '../tokens.js';
-import { AGENT_LIMITS_POLICY, AGENTS_POLICY } from './agents.policy.js';
+import { AGENTS_POLICY } from './agents.policy.js';
 import { type AgentProfile, AgentsService } from './agents.service.js';
+import {
+  type CashProofRow,
+  checkAgentLimits,
+  commissionOf,
+  commissionRule,
+  CUSTOMER_SELECT,
+  type CustomerRow,
+  floatCall,
+  newReference,
+  noFloat,
+  orgCountry,
+  recipientView,
+  verifyCashAssertion,
+} from './cash-common.js';
 import type { TillRow } from './tills.service.js';
 
 interface QuoteRow {
@@ -74,41 +85,6 @@ interface OperationRow {
   completed_at: Date | null;
   created_at: Date;
 }
-
-interface CustomerRow {
-  id: string;
-  user_id: string;
-  status: string;
-  currency: string;
-  ledger_account_id: string | null;
-  account_number: string;
-  given_name: string;
-  family_name: string;
-}
-
-interface CommissionRule {
-  id: string;
-  fixed_minor: string;
-  rate_bp: number;
-  cap_minor: string | null;
-  rounding: Rounding;
-  placeholder: boolean;
-}
-
-interface ProofRow {
-  id: string;
-  deposit_quote_id: string;
-  credential_id: string;
-  quote_hash: string;
-  pin_token_hash: string;
-  pin_version: number;
-  challenge: string;
-  live: boolean;
-}
-
-const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const newReceiptNumber = () =>
-  `DP-${Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')}`;
 
 /**
  * Cash deposits at an agent (spec ch. 11 "Dépôt d'espèces", ch. 15 example B; ADR-0008).
@@ -164,10 +140,10 @@ export class DepositsService {
         },
         db,
       );
-      const commissionRule = await this.commissionRule(db, country, till.currency);
+      const rule = await commissionRule(db, this.config, 'CASH_DEPOSIT', country, till.currency);
       const b = price(input.amountMinor, rules.fee, rules.taxes);
-      const commission = commissionOf(commissionRule, b.principalMinor);
-      await this.checkLimits(db, till, b.principalMinor);
+      const commission = commissionOf(rule, b.principalMinor);
+      await checkAgentLimits(db, till, b.principalMinor);
       // Step 3 of spec ch. 11: the agent's electronic float must cover the deposit.
       const float = await this.ledger.getBalance(profile.float_ledger_account_id, db);
       if (float.availableMinor < b.totalDebitMinor) throw noFloat();
@@ -183,9 +159,7 @@ export class DepositsService {
         amount_minor: t.amountMinor.toString(),
       }));
       const placeholder =
-        rules.fee.placeholder ||
-        rules.taxes.some((t) => t.placeholder) ||
-        commissionRule.placeholder;
+        rules.fee.placeholder || rules.taxes.some((t) => t.placeholder) || rule.placeholder;
       const row: QuoteRow = {
         id,
         organization_id: till.organization_id,
@@ -202,7 +176,7 @@ export class DepositsService {
         recipient_credit_minor: b.recipientCreditMinor.toString(),
         fee_rule_id: rules.fee.id,
         taxes: storedTaxes,
-        commission_rule_id: commissionRule.id,
+        commission_rule_id: rule.id,
         commission_minor: commission.toString(),
         placeholder_pricing: placeholder,
         quote_hash: '',
@@ -349,10 +323,10 @@ export class DepositsService {
     correlationId: string | null,
   ) {
     // 1. Burn the proof first: one attempt per proof, success or not.
-    const burnt = await this.pool.query<ProofRow>(
+    const burnt = await this.pool.query<CashProofRow>(
       `UPDATE app.cash_proofs SET consumed_at = now()
         WHERE id = $1 AND user_id = $2 AND session_id = $3 AND consumed_at IS NULL
-        RETURNING id, deposit_quote_id, credential_id, quote_hash, pin_token_hash, pin_version,
+        RETURNING id, deposit_quote_id, withdrawal_quote_id, credential_id, quote_hash, pin_token_hash, pin_version,
                   challenge, expires_at > now() AS live`,
       [input.challengeId, session.userId, session.sessionId],
     );
@@ -374,7 +348,15 @@ export class DepositsService {
       throw authorizationRequired();
     }
     // 2. The passkey of this agent session signs the challenge bound to this quote.
-    await this.verifyDeviceAssertion(proof, input.deviceAssertion);
+    // Deposits are confirmed from the agent app only.
+    await verifyCashAssertion(
+      this.pool,
+      this.config,
+      proof,
+      input.deviceAssertion,
+      this.config.webauthn.agentOrigins,
+      authorizationRequired,
+    );
     // 3. Re-check everything and post, in one transaction.
     return inTransaction(this.pool, (db) =>
       this.execute(db, session.userId, input.quoteId, proof.quote_hash, correlationId),
@@ -442,7 +424,7 @@ export class DepositsService {
     if (customer.status !== 'ACTIVE' || !customer.ledger_account_id) {
       throw new ApiError('BENEFICIARY_UNAVAILABLE', 'This account cannot receive a deposit');
     }
-    await this.checkLimits(db, till, BigInt(q.principal_minor));
+    await checkAgentLimits(db, till, BigInt(q.principal_minor));
 
     const id = randomUUID();
     const legalEntity = (
@@ -530,7 +512,7 @@ export class DepositsService {
           q.commission_minor,
           posted.transactionId,
           commissionTx,
-          newReceiptNumber(),
+          newReference('DP'),
         ],
       );
     } catch (err) {
@@ -659,61 +641,6 @@ export class DepositsService {
     return { till, m, profile: fresh };
   }
 
-  /** Spec ch. 11: per operation, per point and day, per till, per operator and day. */
-  private async checkLimits(db: Queryable, till: TillRow, principal: bigint): Promise<void> {
-    const limits = AGENT_LIMITS_POLICY[till.currency];
-    if (!limits) {
-      throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
-        component: 'AGENT_LIMITS',
-      });
-    }
-    const exceeded = (limit: string, max: bigint, used: bigint) =>
-      new ApiError('LIMIT_EXCEEDED', 'This deposit exceeds an agent limit', {
-        limit,
-        max_minor: max.toString(),
-        used_minor: used.toString(),
-      });
-    if (principal > limits.perOperationMinor) {
-      throw exceeded('AGENT_PER_OPERATION', limits.perOperationMinor, 0n);
-    }
-    const { rows } = await db.query<{ point: string; till: string; operator: string }>(
-      `WITH day AS (SELECT (date_trunc('day', now() AT TIME ZONE $4) AT TIME ZONE $4) AS start)
-       SELECT
-         (SELECT coalesce(sum(principal_minor), 0) FROM app.cash_operations, day
-           WHERE location_id = $1 AND status = 'COMPLETED' AND completed_at >= day.start)::text AS point,
-         (SELECT coalesce(sum(principal_minor), 0) FROM app.cash_operations
-           WHERE till_id = $2 AND status = 'COMPLETED')::text AS till,
-         (SELECT coalesce(sum(principal_minor), 0) FROM app.cash_operations, day
-           WHERE operator_user_id = $3 AND status = 'COMPLETED' AND completed_at >= day.start)::text AS operator`,
-      [till.location_id, till.id, till.operator_user_id, PAYMENTS_POLICY.timeZone],
-    );
-    const used = rows[0]!;
-    const check = (limit: string, max: bigint, u: string) => {
-      if (BigInt(u) + principal > max) throw exceeded(limit, max, BigInt(u));
-    };
-    check('AGENT_POINT_DAILY', limits.pointDailyMinor, used.point);
-    check('AGENT_TILL', limits.tillMinor, used.till);
-    check('AGENT_OPERATOR_DAILY', limits.operatorDailyMinor, used.operator);
-  }
-
-  private async commissionRule(db: Queryable, country: string, currency: string) {
-    const { rows } = await db.query<CommissionRule>(
-      `SELECT id, fixed_minor::text, rate_bp, cap_minor::text, rounding, placeholder
-         FROM app.agent_commission_rules
-        WHERE operation_type = 'CASH_DEPOSIT' AND country = $1 AND currency = $2
-          AND approved_by IS NOT NULL
-          AND effective_from <= now() AND (effective_to IS NULL OR effective_to > now())
-          AND ($3 OR NOT placeholder)`,
-      [country, currency, this.config.appEnv !== 'production'],
-    );
-    if (rows.length !== 1) {
-      throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
-        component: 'COMMISSION',
-      });
-    }
-    return rows[0]!;
-  }
-
   private async rulesUnchanged(db: Queryable, q: QuoteRow, country: string) {
     try {
       const rules = await this.pricing.resolve(
@@ -725,7 +652,7 @@ export class DepositsService {
         },
         db,
       );
-      const commission = await this.commissionRule(db, country, q.currency);
+      const commission = await commissionRule(db, this.config, 'CASH_DEPOSIT', country, q.currency);
       const now = rules.taxes.map((t) => t.id).sort();
       const then = q.taxes.map((t) => t.tax_rule_id).sort();
       return (
@@ -738,40 +665,6 @@ export class DepositsService {
       if (err instanceof ApiError && err.code === 'PRICING_NOT_CONFIGURED') return false;
       throw err;
     }
-  }
-
-  private async verifyDeviceAssertion(proof: ProofRow, response: AuthenticationResponseJSON) {
-    const { rows } = await this.pool.query<{
-      credential_id: string;
-      public_key: Buffer;
-      sign_count: string;
-      transports: string[];
-    }>(
-      `SELECT credential_id, public_key, sign_count, transports FROM app.device_credentials
-        WHERE id = $1 AND revoked_at IS NULL`,
-      [proof.credential_id],
-    );
-    const cred = rows[0];
-    if (!cred || response.id !== cred.credential_id) throw authorizationRequired();
-    const verification = await verifyAuthenticationResponse({
-      response,
-      expectedChallenge: proof.challenge,
-      // Deposits are confirmed from the agent app only.
-      expectedOrigin: [...this.config.webauthn.agentOrigins],
-      expectedRPID: this.config.webauthn.rpId,
-      requireUserVerification: true,
-      credential: {
-        id: cred.credential_id,
-        publicKey: new Uint8Array(cred.public_key),
-        counter: Number(cred.sign_count),
-        transports: cred.transports,
-      },
-    }).catch(() => ({ verified: false as const }));
-    if (!verification.verified) throw authorizationRequired();
-    await this.pool.query(
-      'UPDATE app.device_credentials SET sign_count = GREATEST(sign_count, $2), last_used_at = now() WHERE id = $1',
-      [proof.credential_id, verification.authenticationInfo.newCounter],
-    );
   }
 
   private async quoteOf(db: Queryable, quoteId: string, userId: string): Promise<QuoteRow> {
@@ -846,25 +739,6 @@ export class DepositsService {
   }
 }
 
-const CUSTOMER_SELECT = `
-  SELECT pa.id, pa.user_id, pa.status, pa.currency, pa.ledger_account_id, pa.account_number,
-         pp.given_name, pp.family_name
-    FROM app.payment_accounts pa JOIN app.person_profiles pp ON pp.user_id = pa.user_id`;
-
-async function orgCountry(db: Queryable, orgId: string): Promise<string> {
-  const { rows } = await db.query<{ country: string }>(
-    'SELECT country FROM app.organizations WHERE id = $1',
-    [orgId],
-  );
-  return rows[0]!.country;
-}
-
-function commissionOf(rule: CommissionRule, principal: bigint): bigint {
-  let c = BigInt(rule.fixed_minor) + applyRate(principal, rule.rate_bp, rule.rounding);
-  if (rule.cap_minor !== null && c > BigInt(rule.cap_minor)) c = BigInt(rule.cap_minor);
-  return c;
-}
-
 /** Fingerprint of everything the operator agrees to; any change means a new quote. */
 function depositQuoteHash(q: QuoteRow): string {
   return sha256Hex(
@@ -898,32 +772,6 @@ function depositQuoteHash(q: QuoteRow): string {
   );
 }
 
-function recipientView(c: CustomerRow) {
-  return {
-    display_name: displayName(c.given_name, c.family_name),
-    account_number_masked: maskAccountNumber(c.account_number),
-  };
-}
-
-function noFloat(): ApiError {
-  // TC-C01: no credit without the agent's electronic float.
-  return new ApiError('INSUFFICIENT_FUNDS', "The agent's float cannot cover this deposit", {
-    reason: 'AGENT_FLOAT',
-  });
-}
-
 function authorizationRequired(): ApiError {
   return new ApiError('AUTHORIZATION_REQUIRED', 'Confirm this deposit again with your PIN');
-}
-
-async function floatCall<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (err) {
-    if (err instanceof LedgerError && err.code === 'INSUFFICIENT_FUNDS') throw noFloat();
-    if (err instanceof LedgerError && err.code === 'ACCOUNT_RESTRICTED') {
-      throw new ApiError('AGENT_UNAVAILABLE', 'This agent cannot serve operations now');
-    }
-    throw err;
-  }
 }
