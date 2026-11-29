@@ -23,6 +23,8 @@ export interface QuoteHashInput {
   merchantLocationId?: string | null;
   /** A refund names the payment it returns (absent for payments). */
   originalOrderId?: string | null;
+  /** A payroll line names the approved version it belongs to, by its content hash (ADR-0011). */
+  payrollContentHash?: string | null;
 }
 
 /**
@@ -55,6 +57,7 @@ export function quoteHash(q: QuoteHashInput): string {
       ...(q.invoiceId ? { invoice_id: q.invoiceId } : {}),
       ...(q.merchantLocationId ? { merchant_location_id: q.merchantLocationId } : {}),
       ...(q.originalOrderId ? { original_order_id: q.originalOrderId } : {}),
+      ...(q.payrollContentHash ? { payroll_content_hash: q.payrollContentHash } : {}),
     }),
   );
 }
