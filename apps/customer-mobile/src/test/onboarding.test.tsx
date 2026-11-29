@@ -187,6 +187,31 @@ describe('home', () => {
     expect(screen.getByText(/frais et taxes du paiement d’origine ne le sont pas/)).toBeTruthy();
   });
 
+  it('shows a cash deposit with the agent and its point', async () => {
+    const backend = new FakeBackend().on(`GET /accounts/${ACCOUNT_ID}/activity`, () => ({
+      status: 200,
+      body: {
+        items: [
+          {
+            ...incoming,
+            activity_id: 'in:88888888-8888-4888-8888-888888888888',
+            kind: 'CASH_DEPOSIT',
+            amount_minor: '20000',
+            principal_minor: '20000',
+            cash_operation_id: '88888888-8888-4888-8888-888888888888',
+            counterparty: {
+              display_name: 'Agent Akwa — Point Akwa',
+              account_number_masked: 'APCM •••• 5678',
+            },
+          },
+        ],
+        next_cursor: null,
+      },
+    }));
+    await setup(allRoutes, '/history', { backend });
+    expect(await screen.findByText('Dépôt d’espèces chez Agent Akwa — Point Akwa')).toBeTruthy();
+  });
+
   it('logout clears the session', async () => {
     const ctx = await setup(allRoutes, '/account');
     await fireEvent.press(await screen.findByTestId('logout'));

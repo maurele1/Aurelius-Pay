@@ -11,6 +11,7 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
   const router = useRouter();
   const incoming = item.direction === 'IN';
   const refund = item.kind === 'REFUND';
+  const cash = item.kind === 'CASH_DEPOSIT';
   const name = item.counterparty.display_name;
   const amount = `${incoming ? '+' : '−'}${formatMinor(item.amount_minor, item.currency, i18n.language)}`;
   const content = (
@@ -25,9 +26,16 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={{ color: colors.text, fontWeight: '600' }}>
-          {t(refund ? 'history.refundFrom' : incoming ? 'history.receivedFrom' : 'history.sentTo', {
-            name,
-          })}
+          {t(
+            refund
+              ? 'history.refundFrom'
+              : cash
+                ? 'history.cashDepositAt'
+                : incoming
+                  ? 'history.receivedFrom'
+                  : 'history.sentTo',
+            { name },
+          )}
         </Text>
         <Text style={{ color: incoming ? colors.success : colors.text, fontWeight: '600' }}>
           {amount}
