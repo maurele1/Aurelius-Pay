@@ -1,5 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
+import {
+  BillerConfirmationHandler,
+  SimulatedBillerConfirmationConnector,
+} from './biller-confirmation.js';
 import { stdoutLog } from './log.js';
 import { SimulatedNotificationConnector } from './notification.connector.js';
 import { processOutboxBatch } from './outbox-worker.js';
@@ -16,9 +20,15 @@ async function main(): Promise<void> {
   if (!/^[a-z_][a-z0-9_]{0,62}$/.test(role)) throw new Error('Invalid DATABASE_ROLE');
 
   // Throws in production: only simulated connectors exist at this stage.
-  const connector = new SimulatedNotificationConnector(appEnv, stdoutLog);
-  const pool = new pg.Pool({ connectionString: databaseUrl, options: `-c role=${role}`, max: 2 });
-  stdoutLog.warn('SIMULATION: notifications are recorded, never sent');
+  const notifications = new SimulatedNotificationConnector(appEnv, stdoutLog);
+  const pool = new pg.Pool({ connectionString: databaseUrl, options: `-c role=${role}`, max: 3 });
+  const connector = new BillerConfirmationHandler(
+    pool,
+    new SimulatedBillerConfirmationConnector(appEnv),
+    notifications,
+    stdoutLog,
+  );
+  stdoutLog.warn('SIMULATION: notifications are recorded, never sent; billers are simulated');
 
   let stopping = false;
   const stop = () => {
