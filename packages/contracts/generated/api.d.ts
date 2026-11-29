@@ -1803,7 +1803,9 @@ export interface components {
             /** @enum {string} */
             direction: "IN" | "OUT";
             /** @enum {string} */
-            kind: "PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL";
+            kind: "PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "SALARY";
+            /** @description SALARY only: the pay period. The employee sees the employer and the net received, never the batch, the other lines or the employer's fees. */
+            salary_period?: string;
             /**
              * Format: uuid
              * @description CASH_DEPOSIT and CASH_WITHDRAWAL only; the customer's receipt is GET /v1/cash-operations/{id}.

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.11.0
+  version: 0.12.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -3091,7 +3091,13 @@ components:
       properties:
         activity_id: { type: string }
         direction: { type: string, enum: [IN, OUT] }
-        kind: { type: string, enum: [PAYMENT, REFUND, CASH_DEPOSIT, CASH_WITHDRAWAL] }
+        kind: { type: string, enum: [PAYMENT, REFUND, CASH_DEPOSIT, CASH_WITHDRAWAL, SALARY] }
+        salary_period:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+          description: >
+            SALARY only: the pay period. The employee sees the employer and the net received, never
+            the batch, the other lines or the employer's fees.
         cash_operation_id:
           type: string
           format: uuid

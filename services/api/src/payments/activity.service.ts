@@ -34,7 +34,8 @@ export interface ActivityFilter {
 
 interface ActivityRow {
   direction: 'IN' | 'OUT';
-  kind: 'PAYMENT' | 'REFUND' | 'CASH_DEPOSIT' | 'CASH_WITHDRAWAL';
+  kind: 'PAYMENT' | 'REFUND' | 'CASH_DEPOSIT' | 'CASH_WITHDRAWAL' | 'SALARY';
+  period: string | null;
   order_id: string;
   status: OrderStatus;
   status_reason: string | null;
@@ -74,7 +75,7 @@ export class ActivityService {
                 o.fee_minor::text AS fee_minor, o.tax_total_minor::text AS tax_total_minor,
                 l.display_name AS cp_name, l.masked_number AS cp_masked,
                 NULL::text AS cp_given, NULL::text AS cp_family, NULL::text AS cp_number,
-                q.placeholder_pricing, coalesce(o.completed_at, o.created_at) AS ts
+                q.placeholder_pricing, coalesce(o.completed_at, o.created_at) AS ts, NULL::text AS period
            FROM app.payment_orders o
            JOIN app.payment_quotes q ON q.id = o.quote_id
            JOIN app.beneficiary_lookups l ON l.id = q.beneficiary_lookup_id
@@ -85,7 +86,7 @@ export class ActivityService {
          SELECT 'IN', 'PAYMENT', o.id, o.status, NULL, o.currency,
                 q.recipient_credit_minor::text, o.principal_minor::text, NULL, NULL,
                 NULL, NULL, pp.given_name, pp.family_name, pa.account_number,
-                q.placeholder_pricing, o.completed_at
+                q.placeholder_pricing, o.completed_at, NULL
            FROM app.payment_orders o
            JOIN app.payment_quotes q ON q.id = o.quote_id
            JOIN app.payment_accounts pa ON pa.id = o.payer_account_id
@@ -96,7 +97,7 @@ export class ActivityService {
          SELECT 'IN', 'REFUND', r.id, r.status, NULL, r.currency,
                 r.principal_minor::text, r.principal_minor::text, NULL, NULL,
                 coalesce(org.trade_name, org.legal_name), org_pa.account_number, NULL, NULL, NULL,
-                q.placeholder_pricing, r.completed_at
+                q.placeholder_pricing, r.completed_at, NULL
            FROM app.refund_orders r
            JOIN app.refund_quotes q ON q.id = r.refund_quote_id
            JOIN app.organizations org ON org.id = r.organization_id
@@ -107,7 +108,7 @@ export class ActivityService {
          SELECT 'IN', 'CASH_DEPOSIT', c.id, c.status, NULL, c.currency,
                 c.principal_minor::text, c.principal_minor::text, NULL, NULL,
                 coalesce(org.trade_name, org.legal_name) || ' — ' || l.name, org_pa.account_number,
-                NULL, NULL, NULL, q.placeholder_pricing, c.completed_at
+                NULL, NULL, NULL, q.placeholder_pricing, c.completed_at, NULL
            FROM app.cash_operations c
            JOIN app.cash_deposit_quotes q ON q.id = c.deposit_quote_id
            JOIN app.organizations org ON org.id = c.organization_id
@@ -120,13 +121,24 @@ export class ActivityService {
                 c.total_debit_minor::text, c.principal_minor::text, c.fee_minor::text,
                 c.tax_total_minor::text,
                 coalesce(org.trade_name, org.legal_name) || ' — ' || l.name, org_pa.account_number,
-                NULL, NULL, NULL, q.placeholder_pricing, c.completed_at
+                NULL, NULL, NULL, q.placeholder_pricing, c.completed_at, NULL
            FROM app.cash_operations c
            JOIN app.cash_withdrawal_quotes q ON q.id = c.withdrawal_quote_id
            JOIN app.organizations org ON org.id = c.organization_id
            JOIN app.payment_accounts org_pa ON org_pa.organization_id = c.organization_id
            JOIN app.merchant_locations l ON l.id = c.location_id
           WHERE c.customer_account_id = $1 AND c.kind = 'WITHDRAWAL' AND c.status = 'COMPLETED'
+         UNION ALL
+         -- A salary received (ADR-0011): the employer, its masked number, the period and the net
+         -- only. The employee never sees the batch, the other lines or the employer's fees.
+         SELECT 'IN', 'SALARY', i.id, 'COMPLETED', NULL, i.currency,
+                i.net_minor::text, i.net_minor::text, NULL, NULL,
+                coalesce(org.trade_name, org.legal_name), org_pa.account_number, NULL, NULL, NULL,
+                i.placeholder_pricing, i.paid_at, i.period
+           FROM app.payroll_items i
+           JOIN app.organizations org ON org.id = i.organization_id
+           JOIN app.payment_accounts org_pa ON org_pa.id = i.payer_account_id
+          WHERE i.payee_account_id = $1 AND i.status = 'PAID'
        ) a
        CROSS JOIN LATERAL (SELECT (extract(epoch FROM a.ts) * 1000000)::bigint::text AS ts_us) t
        WHERE ($2::text IS NULL OR a.direction = $2)
@@ -235,7 +247,7 @@ function itemView(r: ActivityRow) {
     fee_minor: r.fee_minor,
     tax_total_minor: r.tax_total_minor,
     counterparty:
-      r.kind === 'REFUND' || cash
+      r.kind === 'REFUND' || r.kind === 'SALARY' || cash
         ? { display_name: r.cp_name, account_number_masked: maskAccountNumber(r.cp_masked!) }
         : incoming
           ? {
@@ -244,6 +256,7 @@ function itemView(r: ActivityRow) {
             }
           : { display_name: r.cp_name, account_number_masked: r.cp_masked },
     occurred_at: r.ts.toISOString(),
+    ...(r.kind === 'SALARY' ? { salary_period: r.period } : {}),
     simulation: r.placeholder_pricing,
   };
 }
