@@ -18,6 +18,7 @@ Numbered SQL files (`0001_name.sql`), applied in order, each in its own transact
 | `0007_refunds.sql`                   | Refund quotes and orders linked to a completed payment, back to the original payer only, capped at what was paid, two-person rule above the threshold, single-use approval proofs (ADR-0007)                                                                                               |
 | `0008_agents.sql`                    | Agents (SIMULATED licence, float as an AGENT_LIABILITY account, CASH points), AGENT sessions, tills and counts, liquidity requests credited only on a verified settlement, cash deposits, versioned agent commissions (ADR-0008)                                                           |
 | `0009_cash_withdrawals_disputes.sql` | Cash withdrawals reserved by the customer (PIN and passkey) and debited once after the declared delivery, single-use withdrawal codes stored as hashes, guarded state transitions, uncertain deliveries kept DISPUTED with their reservation, append-only disputes and evidence (ADR-0009) |
+| `0010_payroll.sql`                   | Payroll roles, employer funding credited only on a verified settlement, payroll batches, versions (one live, frozen once approved by someone other than the preparer) and lines (each paid once per employer, period and reference), single-use payment proofs (ADR-0011)                  |
 
 `database/seeds/placeholder_pricing.sql` holds the FICTIONAL fee and tax used in development and
 tests (`pnpm db:seed`). It refuses `APP_ENV=production`.

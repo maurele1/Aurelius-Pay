@@ -55,7 +55,7 @@ const membershipSchema = z.strictObject({
     .string()
     .transform((v) => v.replace(/\s+/g, '').toUpperCase())
     .pipe(z.string().regex(/^AP[A-Z]{2}\d{16}$/)),
-  role: z.enum(['OWNER', 'MANAGER', 'CASHIER']),
+  role: z.enum(['OWNER', 'MANAGER', 'CASHIER', 'PAYROLL_PREPARER', 'PAYROLL_APPROVER']),
   location_id: uuid.optional(),
 });
 const revokeSchema = z.strictObject({ reason: text(3, 200) });

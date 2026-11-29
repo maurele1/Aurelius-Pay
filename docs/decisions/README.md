@@ -80,6 +80,10 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Customer limits are consumed when a withdrawal reserves its funds and not given back on expiry or cancellation; a risk REVIEW refuses a withdrawal (ADR-0009) | `services/api/src/agents/withdrawals.service.ts` | DEC-07, DEC-10 | 2026-11-29 |
 | Dispute categories limited to cash (deposit not credited, cash not received, incorrect amount, uncertain delivery); no resolution delay promised, resolution by operations in Phase 8 | `database/migrations/0009_cash_withdrawals_disputes.sql` | Spec ch. 23, operations | 2026-11-29 |
 | Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
+| Payroll: FICTIONAL rules `FICTIONAL_PAYROLL_FEE` (100 XAF per paid line, paid by the employer) and `FICTIONAL_TAX_ON_PAYROLL_FEE` (10 % of the fee) (Phase 7 decision 4) | `database/seeds/placeholder_pricing.sql` | DEC-08, DEC-09 | 2026-11-29 |
+| Payroll file: at most 500 lines and 1 MB; an approved version stays payable 30 days (Phase 7 plan) | `services/api/src/payroll/payroll.policy.ts` | Product, operations | 2026-11-29 |
+| Employer funding only by SIMULATED bank transfer (signed notice, same channel as agent liquidity) (Phase 7 decision 3) | `services/api/src/payroll/funding.service.ts` | DEC-05 (bank partner) | 2026-11-29 |
+| Payroll is paid line by line with a PIN per line; no batch mandate (Phase 7 decision 1) | `services/api/src/payroll/payroll.service.ts` | DEC-03 | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
 | Terms version `2026-11-draft` (no real terms yet) | `accounts.policy.ts` | Legal | 2026-11-29 |
@@ -108,3 +112,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0008 — Agents, liquidity, tills and cash deposits](ADR-0008-agents.md)
 - [ADR-0009 — Cash withdrawals, uncertain delivery and disputes](ADR-0009-withdrawals-disputes.md)
 - [ADR-0010 — The agent app and the customer's cash screens](ADR-0010-agent-app.md)
+- [ADR-0011 — Employer funding and payroll](ADR-0011-payroll.md)

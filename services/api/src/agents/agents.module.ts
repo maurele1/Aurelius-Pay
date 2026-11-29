@@ -4,6 +4,7 @@ import type { AppConfig } from '../config.js';
 import { LedgerModule } from '../ledger/ledger.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
+import { PayrollModule } from '../payroll/payroll.module.js';
 import { APP_CONFIG } from '../tokens.js';
 import { AgentsController } from './agents.controller.js';
 import { AgentsService } from './agents.service.js';
@@ -15,7 +16,7 @@ import { TillsService } from './tills.service.js';
 import { WithdrawalsService } from './withdrawals.service.js';
 
 @Module({
-  imports: [OrganizationsModule, PaymentsModule, AccessModule, LedgerModule],
+  imports: [OrganizationsModule, PaymentsModule, AccessModule, LedgerModule, PayrollModule],
   controllers: [AgentsController],
   providers: [
     AgentsService,

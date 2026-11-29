@@ -164,7 +164,7 @@ export class OrganizationsService {
   }
 
   async get(userId: string, orgId: string) {
-    const m = await this.require(userId, orgId, 'org.view');
+    const m = await this.require(userId, orgId, 'org.profile');
     return this.view(this.pool, orgId, m.role);
   }
 

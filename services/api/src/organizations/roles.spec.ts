@@ -37,6 +37,44 @@ describe('business roles', () => {
     }
   });
 
+  it('keep salaries away from managers and cashiers (TC-D11)', () => {
+    for (const role of ['MANAGER', 'CASHIER'] as const) {
+      for (const p of [
+        'payroll.view',
+        'payroll.prepare',
+        'payroll.approve',
+        'funding.request',
+      ] as const) {
+        expect(can(role, p)).toBe(false);
+      }
+    }
+    expect(can('PAYROLL_PREPARER', 'payroll.prepare')).toBe(true);
+    expect(can('PAYROLL_PREPARER', 'payroll.approve')).toBe(false);
+    expect(can('PAYROLL_APPROVER', 'payroll.approve')).toBe(true);
+    expect(can('PAYROLL_APPROVER', 'payroll.prepare')).toBe(false);
+    expect(can('OWNER', 'payroll.prepare') && can('OWNER', 'payroll.approve')).toBe(true);
+  });
+
+  it('keep sales, customers and the balance away from payroll roles', () => {
+    for (const role of ['PAYROLL_PREPARER', 'PAYROLL_APPROVER'] as const) {
+      expect(can(role, 'org.profile')).toBe(true);
+      for (const p of [
+        'org.view',
+        'org.balance',
+        'sales.create',
+        'refunds.prepare',
+        'members.view',
+      ] as const) {
+        expect(can(role, p)).toBe(false);
+      }
+    }
+  });
+
+  it('let only owners grant payroll roles', () => {
+    expect(canManageRole('OWNER', 'PAYROLL_APPROVER')).toBe(true);
+    expect(canManageRole('MANAGER', 'PAYROLL_PREPARER')).toBe(false);
+  });
+
   it('let owners manage every role and managers only cashiers', () => {
     expect(canManageRole('OWNER', 'OWNER')).toBe(true);
     expect(canManageRole('MANAGER', 'CASHIER')).toBe(true);
