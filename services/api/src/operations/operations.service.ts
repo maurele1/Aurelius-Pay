@@ -6,11 +6,7 @@ import { AuditService, type Queryable } from '../common/audit.service.js';
 import { inTransaction, isUniqueViolation } from '../common/db.js';
 import { PG_POOL } from '../tokens.js';
 import { CasesService, type CaseRequestInput } from './cases.service.js';
-import {
-  FinanceService,
-  type FinanceRequestInput,
-  isFinanceRequest,
-} from './finance.service.js';
+import { FinanceService, type FinanceRequestInput, isFinanceRequest } from './finance.service.js';
 import { OPERATIONS_POLICY } from './operations.policy.js';
 import { createStaffLink, createStaffMember, roleConflict, type StaffRole } from './staff.js';
 

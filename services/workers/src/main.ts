@@ -6,6 +6,7 @@ import {
 } from './biller-confirmation.js';
 import { runCashTimeouts } from './cash-timeouts.js';
 import { runGroupSchedules } from './group-schedules.js';
+import { runLedgerCheck } from './ledger-check.js';
 import { stdoutLog } from './log.js';
 import { SimulatedNotificationConnector } from './notification.connector.js';
 import { processOutboxBatch } from './outbox-worker.js';
@@ -50,6 +51,9 @@ async function main(): Promise<void> {
       if (groups.called + groups.reminded + groups.late > 0) {
         stdoutLog.info('tontine calls and reminders', groups);
       }
+      const check = await runLedgerCheck(pool);
+      if (check?.status === 'FAILED')
+        stdoutLog.warn('daily ledger check found discrepancies', check);
       nextExpiry = Date.now() + 60_000;
     }
     const n = await processOutboxBatch(pool, connector, stdoutLog);

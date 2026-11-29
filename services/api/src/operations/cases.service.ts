@@ -14,7 +14,14 @@ import { PG_POOL } from '../tokens.js';
 import { StaffAccessService } from './staff-access.service.js';
 import type { StaffRole } from './staff.js';
 
-export const CASE_TYPES = ['RISK_REVIEW', 'RECOVERY', 'KYC', 'KYB', 'DISPUTE', 'RECONCILIATION'] as const;
+export const CASE_TYPES = [
+  'RISK_REVIEW',
+  'RECOVERY',
+  'KYC',
+  'KYB',
+  'DISPUTE',
+  'RECONCILIATION',
+] as const;
 export type CaseType = (typeof CASE_TYPES)[number];
 
 export const DECISIONS = {

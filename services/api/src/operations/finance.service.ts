@@ -277,7 +277,10 @@ export class FinanceService {
 
   private async prepareFee(db: Queryable, rule: FeeRuleInput): Promise<Prepared> {
     const from = this.futureDate(rule.effective_from);
-    if (rule.max_amount_minor !== null && BigInt(rule.max_amount_minor) <= BigInt(rule.min_amount_minor)) {
+    if (
+      rule.max_amount_minor !== null &&
+      BigInt(rule.max_amount_minor) <= BigInt(rule.min_amount_minor)
+    ) {
       throw invalid('max_amount_minor');
     }
     if (rule.cap_minor !== null && BigInt(rule.cap_minor) < BigInt(rule.floor_minor)) {
