@@ -173,6 +173,14 @@ export class WebAuthnService {
           [grantRef, credentialRowId],
         );
         if (link.rowCount !== 1) throw invalidPasskey();
+        if (linkAudience === 'OPERATIONS') {
+          // A staff member's first passkey activates them; a suspended one stays suspended.
+          await db.query(
+            `UPDATE app.staff_members SET status = 'ACTIVE', activated_at = now()
+              WHERE user_id = $1 AND status = 'PENDING_PASSKEY'`,
+            [userId],
+          );
+        }
         session = await this.sessions.create(db, {
           userId,
           credentialId: credentialRowId,
@@ -230,8 +238,13 @@ export class WebAuthnService {
         public_key: Buffer;
         sign_count: string;
         transports: string[];
+        kind: 'PERSON' | 'STAFF';
+        staff_active: boolean;
       }>(
-        `SELECT d.id, d.user_id, d.credential_id, d.public_key, d.sign_count, d.transports
+        `SELECT d.id, d.user_id, d.credential_id, d.public_key, d.sign_count, d.transports,
+                u.kind,
+                EXISTS (SELECT 1 FROM app.staff_members m
+                         WHERE m.user_id = u.id AND m.status = 'ACTIVE') AS staff_active
            FROM app.device_credentials d JOIN app.users u ON u.id = d.user_id
           WHERE d.credential_id = $1 AND d.revoked_at IS NULL AND u.status = 'ACTIVE'
           FOR UPDATE OF d`,
@@ -262,6 +275,10 @@ export class WebAuthnService {
       // The verified origin decides the audience: the portal opens a BUSINESS session only, the
       // agent app an AGENT session only.
       const audience = this.audienceOf(verification.authenticationInfo.origin);
+      // Staff and people never cross (ADR-0013): a staff passkey opens the operations portal only,
+      // and only while the staff member is active; nobody else ever opens it.
+      if ((audience === 'OPERATIONS') !== (cred.kind === 'STAFF')) throw invalidPasskey();
+      if (cred.kind === 'STAFF' && !cred.staff_active) throw invalidPasskey();
       const session = await this.sessions.create(db, {
         userId: cred.user_id,
         credentialId: cred.id,
@@ -286,6 +303,7 @@ export class WebAuthnService {
   private audienceOf(origin: string): SessionAudience {
     if (this.config.webauthn.businessOrigins.includes(origin)) return 'BUSINESS';
     if (this.config.webauthn.agentOrigins.includes(origin)) return 'AGENT';
+    if (this.config.webauthn.operationsOrigins.includes(origin)) return 'OPERATIONS';
     return 'CUSTOMER';
   }
 

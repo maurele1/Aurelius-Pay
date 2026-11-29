@@ -30,6 +30,8 @@ export interface AppConfig {
     readonly businessOrigins: readonly string[];
     /** Origins of the agent app (apps/agent-mobile): a login there opens an AGENT session. */
     readonly agentOrigins: readonly string[];
+    /** Origins of the operations portal (apps/operations-web): staff only, OPERATIONS sessions. */
+    readonly operationsOrigins: readonly string[];
   };
 }
 
@@ -101,15 +103,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const agentOrigins = split(
     env['WEBAUTHN_AGENT_ORIGINS'] ?? (isLocal ? SIMULATED_AGENT_ORIGIN : ''),
   );
+  const operationsOrigins = split(
+    env['WEBAUTHN_OPERATIONS_ORIGINS'] ?? (isLocal ? 'http://localhost:3002' : ''),
+  );
   const customerOrigins = split(rawOrigins);
   // An origin opens one audience only: a login can never be read as another app's.
-  const all = [...customerOrigins, ...businessOrigins, ...agentOrigins];
+  const all = [...customerOrigins, ...businessOrigins, ...agentOrigins, ...operationsOrigins];
   if (new Set(all).size !== all.length) {
-    throw new Error('A WebAuthn origin belongs to one app only (customer, business or agent)');
+    throw new Error(
+      'A WebAuthn origin belongs to one app only (customer, business, agent or operations)',
+    );
   }
   const origins = all;
   if (businessOrigins.some((o) => o.startsWith(SIMULATED_PASSKEY_SCHEME))) {
     throw new Error('The Business portal uses real WebAuthn: no simulated origin there');
+  }
+  if (operationsOrigins.some((o) => o.startsWith(SIMULATED_PASSKEY_SCHEME))) {
+    throw new Error('The operations portal uses real WebAuthn: no simulated origin there');
   }
   // The customer app's SIMULATED passkey (development only) signs with this origin scheme.
   if (appEnv === 'production' && origins.some((o) => o.startsWith(SIMULATED_PASSKEY_SCHEME))) {
@@ -146,6 +156,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       origins,
       businessOrigins,
       agentOrigins,
+      operationsOrigins,
     },
   };
 }
