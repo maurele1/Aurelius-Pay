@@ -8,6 +8,9 @@ never undoes a payment (spec ch. 7).
   can run), marks them delivered, or schedules a retry with exponential backoff.
 - `src/notification.connector.ts`: **SIMULATION** connector. It records notifications and sends
   nothing; it refuses to start when `APP_ENV=production`. Real providers arrive with DEC-11.
+- `src/biller-confirmation.ts`: on `invoice.payment_recorded`, asks the **SIMULATION** biller
+  connector to confirm a bill payment (`PENDING → CONFIRMED`). A silent biller leaves it pending;
+  the money is already settled and is never posted again (ADR-0006).
 - `src/review-expiry.ts`: every minute, ends payment reviews whose funds hold has expired
   (`app.expire_review_orders`, ADR-0004): hold released, order `EXPIRED`.
 
