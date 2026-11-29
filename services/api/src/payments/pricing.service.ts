@@ -8,7 +8,7 @@ import type { FeeRule, Rounding, TaxRule } from './pricing.js';
 import type { OperationType } from './views.js';
 
 /** Every priced operation: the payment types, refunds (ADR-0007) and cash deposits (ADR-0008). */
-export type PricedOperation = OperationType | 'REFUND' | 'CASH_DEPOSIT';
+export type PricedOperation = OperationType | 'REFUND' | 'CASH_DEPOSIT' | 'CASH_WITHDRAWAL';
 
 export interface PricingContext {
   operationType: PricedOperation;

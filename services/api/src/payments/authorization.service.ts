@@ -573,7 +573,7 @@ export class AuthorizationService {
   }
 
   /** Cumulative limits, checked and consumed atomically on locked counter rows (no check-then-debit). */
-  private async consumeLimits(db: Queryable, accountId: string, currency: string, total: bigint) {
+  async consumeLimits(db: Queryable, accountId: string, currency: string, total: bigint) {
     const limits = LIMITS_POLICY[currency];
     if (!limits) {
       throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
@@ -603,7 +603,7 @@ export class AuthorizationService {
     }
   }
 
-  private async signals(
+  async signals(
     db: Queryable,
     session: SessionPrincipal,
     payer: { id: string; user_id: string | null; status: string; ledger_account_id: string | null },
