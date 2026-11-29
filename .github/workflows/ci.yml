@@ -16,6 +16,23 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: aurelius
+          POSTGRES_PASSWORD: aurelius_ci
+          POSTGRES_DB: aurelius
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aurelius -d aurelius"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway CI database; the financial tests create and drop their own database on it.
+      TEST_DATABASE_URL: postgres://aurelius:aurelius_ci@localhost:5432/aurelius
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -27,5 +44,6 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
       - run: pnpm build
+      # Includes tests/financial (ledger invariants and concurrency) against PostgreSQL 17.
+      - run: pnpm test

@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { configureApp } from '../src/app.js';
 import { AppModule } from '../src/app.module.js';
+import { loadConfig } from '../src/config.js';
 
 interface OpenApiDoc {
   paths: Record<string, unknown>;
@@ -27,7 +28,7 @@ describe('GET /v1/health', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [AppModule.forRoot({ appEnv: 'test', port: 0 })],
+      imports: [AppModule.forRoot(loadConfig({ APP_ENV: 'test', PORT: '1' }))],
     }).compile();
     app = configureApp(moduleRef.createNestApplication());
     await app.init();

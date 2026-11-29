@@ -25,3 +25,20 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 | DEC-18 | Continuity and load | Open | | | |
 | DEC-19 | Returns and refunds | Open | | | |
 | DEC-20 | Additional countries | Open | | | |
+
+## Placeholders currently in code
+
+Values used while a decision is open. Each one is simulation-only and must be replaced before go-live.
+
+| Placeholder | Where | Waiting on | Since |
+|-------------|-------|-----------|-------|
+| Legal entity `AURELIUS_SIM` | `tests/financial`, future ledger seeding | DEC-05 (operating entity and partner bank) | 2026-11-29 |
+| Chart of accounts = the 11 families of spec ch. 15 only, no detailed accounts | `database/migrations/0001_ledger.sql` | Finance and the regulated partner (spec ch. 15) | 2026-11-29 |
+| Only XAF in `ledger.currencies` | `database/migrations/0001_ledger.sql` | DEC-11 (first diaspora corridor) | 2026-11-29 |
+
+Fees and taxes in `tests/financial/src/examples.spec.ts` (100 and 25 FCFA) are the spec's fictional
+teaching values from ch. 15, used only in tests. They are not a tariff.
+
+## Architecture decisions
+
+- [ADR-0001 — Ledger design and concurrency control](ADR-0001-ledger.md)

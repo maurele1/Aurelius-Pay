@@ -4,7 +4,7 @@ Application de paiement pour les résidents du Cameroun et la diaspora.
 Le cahier des charges (`docs/spec/`) est la référence. Les règles de travail sont dans `CLAUDE.md`,
 les phases dans `docs/BUILD_PLAN.md`, les décisions ouvertes dans `docs/decisions/README.md`.
 
-> Étape actuelle : **Phase 0 (squelette)**. Aucun vrai partenaire (banque, mobile money, facturier…)
+> Étape actuelle : **Phase 1 (registre comptable)**. Aucun vrai partenaire (banque, mobile money, facturier…)
 > n'est connecté. Tous les connecteurs futurs seront simulés et refuseront de démarrer en production.
 
 ## 1. Outils à installer (une fois)
@@ -20,6 +20,7 @@ les phases dans `docs/BUILD_PLAN.md`, les décisions ouvertes dans `docs/decisio
 pnpm install                 # installe toutes les dépendances du monorepo
 cp .env.example .env         # valeurs de développement, jamais de vrais secrets
 docker compose up -d --wait  # PostgreSQL 17 (port 5432) + Redis 7 (port 6379)
+pnpm db:migrate              # crée les tables du registre comptable
 pnpm dev:api                 # API NestJS sur http://localhost:3000
 ```
 
@@ -76,3 +77,16 @@ chaque pull request et sur `main`.
 - **Vitest** pour les tests, avec SWC pour les décorateurs NestJS.
 - `APP_ENV` doit valoir `development`, `test`, `staging` ou `production` ; toute autre valeur
   empêche l'API de démarrer.
+
+## 6. Registre comptable (Phase 1)
+
+Le registre en partie double est la seule autorité sur les soldes. Les règles sont imposées par
+PostgreSQL lui-même (voir `docs/decisions/ADR-0001-ledger.md`) :
+
+- chaque transaction a au moins 2 lignes et des débits égaux aux crédits ;
+- les écritures ne peuvent être ni modifiées ni supprimées ; une correction est une nouvelle écriture liée ;
+- un solde client ne devient jamais négatif ; deux débits simultanés ne peuvent pas dépenser le même argent ;
+- l'API agit avec le rôle `aurelius_app`, qui ne peut écrire qu'en appelant les fonctions contrôlées.
+
+Le service `LedgerService` (`services/api/src/ledger`) est interne : aucune route HTTP n'expose le
+registre. Les modules de paiement l'utiliseront à partir de la Phase 3.

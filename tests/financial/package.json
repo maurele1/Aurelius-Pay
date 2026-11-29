@@ -1,0 +1,20 @@
+{
+  "name": "@aurelius/tests-financial",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ledger invariants, concurrency and retry tests against a real PostgreSQL (spec ch. 15, 25)",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@swc/core": "^1.16.22",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "typescript": "~6.0.3",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

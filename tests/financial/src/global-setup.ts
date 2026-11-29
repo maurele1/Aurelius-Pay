@@ -1,0 +1,42 @@
+import { randomBytes } from 'node:crypto';
+import pg from 'pg';
+import type { TestProject } from 'vitest/node';
+import { runMigrations } from '../../../services/api/src/database/migrate.js';
+
+/**
+ * Creates a throwaway database, applies every migration as the owner, and drops it afterwards.
+ * TEST_DATABASE_URL must point to a server where that user may CREATE DATABASE (docker compose does).
+ */
+const ADMIN_URL =
+  process.env['TEST_DATABASE_URL'] ?? 'postgres://aurelius:aurelius_dev@localhost:5432/aurelius';
+
+declare module 'vitest' {
+  export interface ProvidedContext {
+    databaseUrl: string;
+  }
+}
+
+export default async function setup(project: TestProject): Promise<() => Promise<void>> {
+  const dbName = `aurelius_test_${randomBytes(6).toString('hex')}`;
+  const admin = new pg.Client({ connectionString: ADMIN_URL });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${dbName}`);
+
+  const url = new URL(ADMIN_URL);
+  url.pathname = `/${dbName}`;
+  const owner = new pg.Client({ connectionString: url.toString() });
+  await owner.connect();
+  try {
+    await runMigrations(owner);
+    // XTS is the ISO 4217 code reserved for testing; used only to test currency mismatches.
+    await owner.query("INSERT INTO ledger.currencies (code, minor_unit) VALUES ('XTS', 0)");
+  } finally {
+    await owner.end();
+  }
+  project.provide('databaseUrl', url.toString());
+
+  return async () => {
+    await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    await admin.end();
+  };
+}
