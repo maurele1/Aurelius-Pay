@@ -555,7 +555,7 @@ describe('refunds', () => {
     fireEvent.click(screen.getByTestId(`approve-${REFUND}`));
     expect(await screen.findByText(en.refunds.secondApprover)).toBeTruthy();
     // The PIN field is cleared after every attempt.
-    expect((screen.getByLabelText(en.refunds.pin) as HTMLInputElement).value).toBe('');
+    expect(screen.getByLabelText<HTMLInputElement>(en.refunds.pin).value).toBe('');
     fireEvent.change(screen.getByLabelText(en.refunds.pin), { target: { value: '483920' } });
     fireEvent.click(screen.getByTestId(`approve-${REFUND}`));
     expect(
