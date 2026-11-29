@@ -10,6 +10,12 @@ describe('business roles', () => {
     expect(can('MANAGER', 'org.balance')).toBe(true);
   });
 
+  it('let every role ask for a payment', () => {
+    for (const role of ['OWNER', 'MANAGER', 'CASHIER'] as const) {
+      expect(can(role, 'sales.create')).toBe(true);
+    }
+  });
+
   it('let owners manage every role and managers only cashiers', () => {
     expect(canManageRole('OWNER', 'OWNER')).toBe(true);
     expect(canManageRole('MANAGER', 'CASHIER')).toBe(true);

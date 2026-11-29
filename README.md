@@ -19,7 +19,7 @@ les phases dans `docs/BUILD_PLAN.md`, les décisions ouvertes dans `docs/decisio
 ```bash
 pnpm install                 # installe toutes les dépendances du monorepo
 cp .env.example .env         # valeurs de développement, jamais de vrais secrets
-# puis remplir PIN_PEPPER dans .env avec : openssl rand -base64 32
+# puis remplir PIN_PEPPER et PAYMENT_LINK_KEY dans .env, chacun avec : openssl rand -base64 32
 docker compose up -d --wait  # PostgreSQL 17 (port 5432) + Redis 7 (port 6379)
 pnpm db:migrate              # crée les tables (registre, identité, paiements)
 pnpm db:seed                 # barème FICTIF de frais et taxe (refusé en production)

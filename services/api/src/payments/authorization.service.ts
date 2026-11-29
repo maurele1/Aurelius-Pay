@@ -17,8 +17,10 @@ import type { AppConfig } from '../config.js';
 import { LedgerError } from '../ledger/ledger.errors.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import type { PostingLine } from '../ledger/ledger.types.js';
+import type { InvoiceRow } from '../invoices/invoice.js';
 import { APP_CONFIG, PG_POOL } from '../tokens.js';
 import { LIMITS_POLICY, PAYMENTS_POLICY, RISK_POLICY } from './payments.policy.js';
+import { checkInvoiceAmount } from './payments.service.js';
 import { PricingService } from './pricing.service.js';
 import { quoteHash } from './quote-hash.js';
 import { evaluateRisk, type RiskSignals } from './risk.js';
@@ -263,16 +265,38 @@ export class AuthorizationService {
       throw new ApiError('QUOTE_CHANGED', 'The quote changed; request a new quote');
     }
 
+    // An invoice is locked before the accounts (same order everywhere: order, invoice, accounts,
+    // balances), and what remains due is checked again here, in the transaction of the posting.
+    let invoice: InvoiceRow | undefined;
+    if (order.invoice_id) {
+      invoice = (
+        await db.query<InvoiceRow>('SELECT * FROM app.invoices WHERE id = $1 FOR UPDATE', [
+          order.invoice_id,
+        ])
+      ).rows[0]!;
+      try {
+        checkInvoiceAmount(invoice, BigInt(q.principal_minor), q.currency);
+      } catch (err) {
+        if (!(err instanceof ApiError)) throw err;
+        await transition(db, order, 'FAILED', 'INVOICE_NOT_PAYABLE', {
+          ...actor,
+          reason: 'INVOICE_NOT_PAYABLE',
+        });
+        return { error: err };
+      }
+    }
+
     const accounts = await db.query<{
       id: string;
-      user_id: string;
+      user_id: string | null;
+      organization_id: string | null;
       status: string;
       country: string;
       legal_entity: string;
       ledger_account_id: string | null;
     }>(
-      `SELECT id, user_id, status, country, legal_entity, ledger_account_id FROM app.payment_accounts
-        WHERE id IN ($1, $2) ORDER BY id FOR SHARE`,
+      `SELECT id, user_id, organization_id, status, country, legal_entity, ledger_account_id
+         FROM app.payment_accounts WHERE id IN ($1, $2) ORDER BY id FOR SHARE`,
       [q.payer_account_id, q.payee_account_id],
     );
     const payer = accounts.rows.find((a) => a.id === q.payer_account_id)!;
@@ -398,20 +422,33 @@ export class AuthorizationService {
       reference: `payment:${order.id}`,
       set: { journal_transaction_id: posted.transactionId, completed_at: new Date() },
     });
+    if (invoice) await this.recordInvoicePayment(db, invoice, order.id, q.principal_minor);
     await enqueueOutbox(db, {
       topic: 'payment.sent',
       aggregateType: 'payment_order',
       aggregateId: order.id,
       dedupeKey: `${order.id}:payer`,
-      payload: { order_id: order.id, user_id: payer.user_id },
+      payload: { order_id: order.id, user_id: payer.user_id! },
     });
-    await enqueueOutbox(db, {
-      topic: 'payment.received',
-      aggregateType: 'payment_order',
-      aggregateId: order.id,
-      dedupeKey: `${order.id}:payee`,
-      payload: { order_id: order.id, user_id: payee.user_id },
-    });
+    // A person is notified of a payment received; an organization sees it as a collection.
+    await enqueueOutbox(
+      db,
+      payee.user_id
+        ? {
+            topic: 'payment.received',
+            aggregateType: 'payment_order',
+            aggregateId: order.id,
+            dedupeKey: `${order.id}:payee`,
+            payload: { order_id: order.id, user_id: payee.user_id },
+          }
+        : {
+            topic: 'payment.collected',
+            aggregateType: 'payment_order',
+            aggregateId: order.id,
+            dedupeKey: `${order.id}:payee`,
+            payload: { order_id: order.id, organization_id: payee.organization_id! },
+          },
+    );
     await this.audit.record(
       { ...actor, action: 'PAYMENT_COMPLETED', objectType: 'payment_order', objectId: order.id },
       db,
@@ -419,11 +456,46 @@ export class AuthorizationService {
     return { status: 201, order: (await loadOrderView(db, order.id, session.userId))! };
   }
 
+  /**
+   * The payment applied to the invoice, in the posting's transaction (the database adds it to the
+   * paid amount and refuses an overpayment). The biller's confirmation comes later, from the
+   * worker: money settled and bill confirmed are two states (spec ch. 9, TC-D04).
+   */
+  private async recordInvoicePayment(
+    db: Queryable,
+    invoice: InvoiceRow,
+    orderId: string,
+    amountMinor: string,
+  ): Promise<void> {
+    const confirms = invoice.biller_id
+      ? (
+          await db.query<{ confirms_payments: boolean }>(
+            'SELECT confirms_payments FROM app.billers WHERE id = $1',
+            [invoice.biller_id],
+          )
+        ).rows[0]!.confirms_payments
+      : false;
+    const { rows } = await db.query<{ id: string }>(
+      `INSERT INTO app.invoice_payments (invoice_id, order_id, amount_minor, biller_status)
+       VALUES ($1, $2, $3, $4) RETURNING id`,
+      [invoice.id, orderId, amountMinor, confirms ? 'PENDING' : 'NOT_REQUIRED'],
+    );
+    if (confirms) {
+      await enqueueOutbox(db, {
+        topic: 'invoice.payment_recorded',
+        aggregateType: 'invoice_payment',
+        aggregateId: rows[0]!.id,
+        dedupeKey: rows[0]!.id,
+        payload: { invoice_payment_id: rows[0]!.id, invoice_id: invoice.id },
+      });
+    }
+  }
+
   private async rulesUnchanged(db: Queryable, q: QuoteRow, country: string): Promise<boolean> {
     try {
       const rules = await this.pricing.resolve(
         {
-          operationType: 'INTERNAL_TRANSFER',
+          operationType: q.operation_type,
           country,
           currency: q.currency,
           principalMinor: BigInt(q.principal_minor),
@@ -534,7 +606,7 @@ export class AuthorizationService {
   private async signals(
     db: Queryable,
     session: SessionPrincipal,
-    payer: { id: string; user_id: string; status: string; ledger_account_id: string | null },
+    payer: { id: string; user_id: string | null; status: string; ledger_account_id: string | null },
     payeeId: string,
     total: bigint,
   ): Promise<RiskSignals> {
@@ -618,6 +690,8 @@ function recomputeHash(q: QuoteRow): string {
     totalDebitMinor: BigInt(q.total_debit_minor),
     recipientCreditMinor: BigInt(q.recipient_credit_minor),
     expiresAt: q.expires_at,
+    invoiceId: q.invoice_id,
+    merchantLocationId: q.merchant_location_id,
   });
 }
 

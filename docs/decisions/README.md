@@ -53,6 +53,12 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Business verification (KYB): SIMULATED connector approving complete submissions (refuses production) | `services/api/src/organizations/kyb.connector.ts` | DEC-07 | 2026-11-29 |
 | Device-link code for the Business portal: 10 base32 characters, valid 5 min, then a 5-min registration token | `services/api/src/access/access.policy.ts` | DEC-06, security team | 2026-11-29 |
 | Business roles OWNER / MANAGER / CASHIER and their permissions (product choice, ADR-0005) | `services/api/src/organizations/roles.ts` | Product | 2026-11-29 |
+| Fictional pricing for `MERCHANT_PAYMENT` and `BILL_PAYMENT` (approved by Marc 2026-11-29): same shape as above (1 %, floor 50, cap 5 000 XAF, tax 10 % of the fee), paid by the payer | `database/seeds/placeholder_pricing.sql` | DEC-08, DEC-09 | 2026-11-29 |
+| Billers: five SIMULATED fictional billers and a SIMULATED lookup and confirmation connector (refuse production) | `services/api/src/database/seed-billers.ts`, `services/api/src/invoices/biller.connector.ts`, `services/workers/src/biller-confirmation.ts` | Biller partnerships (spec ch. 9) | 2026-11-29 |
+| 30 invoice lookups by reference per user per hour (anti-enumeration) | `services/api/src/invoices/invoices.policy.ts` | Security team | 2026-11-29 |
+| Payment request and its link valid 15 min by default, 7 days at most | `invoices.policy.ts` | Product, spec ch. 27 (durations) | 2026-11-29 |
+| Payment links signed with HMAC-SHA256 under `PAYMENT_LINK_KEY` (rotation not built yet) | `services/api/src/invoices/payment-links.ts` | Security team | 2026-11-29 |
+| QR and link scheme `aurelius:pay?v=1&…` | `payment-links.ts`, apps | DEC-01 (domain) | 2026-11-29 |
 | Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
@@ -77,3 +83,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0003 — Quotes, pricing rules, payment authorization](ADR-0003-payments.md)
 - [ADR-0004 — Phase 3 review fixes and the API of the customer app](ADR-0004-customer-app-api.md)
 - [ADR-0005 — Businesses, roles and the Business portal](ADR-0005-businesses.md)
+- [ADR-0006 — Invoices, SIMULATED billers, payment requests, links and QR](ADR-0006-invoices.md)

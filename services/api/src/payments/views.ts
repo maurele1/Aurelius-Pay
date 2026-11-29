@@ -10,10 +10,12 @@ export interface StoredTax {
   amount_minor: string;
 }
 
+export type OperationType = 'INTERNAL_TRANSFER' | 'MERCHANT_PAYMENT' | 'BILL_PAYMENT';
+
 export interface QuoteRow {
   id: string;
   user_id: string;
-  operation_type: 'INTERNAL_TRANSFER';
+  operation_type: OperationType;
   payer_account_id: string;
   payee_account_id: string;
   beneficiary_lookup_id: string;
@@ -29,6 +31,8 @@ export interface QuoteRow {
   quote_hash: string;
   expires_at: Date;
   created_at: Date;
+  invoice_id: string | null;
+  merchant_location_id: string | null;
 }
 
 export type OrderStatus =
@@ -45,7 +49,7 @@ export interface OrderRow {
   id: string;
   user_id: string;
   quote_id: string;
-  operation_type: string;
+  operation_type: OperationType;
   payer_account_id: string;
   payee_account_id: string;
   currency: string;
@@ -53,6 +57,8 @@ export interface OrderRow {
   fee_minor: string;
   tax_total_minor: string;
   total_debit_minor: string;
+  invoice_id: string | null;
+  merchant_location_id: string | null;
   status: OrderStatus;
   status_reason: string | null;
   risk_outcome: string | null;
@@ -109,6 +115,8 @@ export function orderView(r: OrderViewRow) {
     tax_total_minor: r.tax_total_minor,
     total_debit_minor: r.total_debit_minor,
     recipient_credit_minor: r.recipient_credit_minor,
+    invoice_id: r.invoice_id,
+    merchant_location_id: r.merchant_location_id,
     quote_id: r.quote_id,
     quote_hash: r.quote_hash,
     quote_expires_at: r.quote_expires_at.toISOString(),
@@ -174,6 +182,8 @@ export function receiptView(view: OrderView, payerAccountNumberMasked: string) {
     tax_total_minor: view.tax_total_minor,
     total_debit_minor: view.total_debit_minor,
     recipient_credit_minor: view.recipient_credit_minor,
+    operation_type: view.operation_type,
+    invoice_id: view.invoice_id,
     channel: 'APP',
     support_reference: view.order_id,
     simulation: view.simulation,

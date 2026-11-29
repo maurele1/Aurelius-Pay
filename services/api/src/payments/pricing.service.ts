@@ -5,9 +5,10 @@ import type { Queryable } from '../common/audit.service.js';
 import type { AppConfig } from '../config.js';
 import { APP_CONFIG, PG_POOL } from '../tokens.js';
 import type { FeeRule, Rounding, TaxRule } from './pricing.js';
+import type { OperationType } from './views.js';
 
 export interface PricingContext {
-  operationType: 'INTERNAL_TRANSFER';
+  operationType: OperationType;
   country: string;
   currency: string;
   principalMinor: bigint;

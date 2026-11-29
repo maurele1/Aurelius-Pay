@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { AppError, isAppError } from '../api/errors';
 import { errorKey } from '../i18n';
+import { fr } from '../i18n/fr';
 import { Body, Button, Loading, Notice } from './components';
 
 /** The five states every screen has (spec ch. 3): loading, empty, error, access denied, offline. */
@@ -115,5 +116,16 @@ export function StateView<T>({
 /** Message for an action's error (button press), same wording as the states above. */
 export function useErrorText() {
   const { t } = useTranslation();
-  return (e: unknown) => (isAppError(e) ? t(errorKey(e.code)) : t('common.error'));
+  return (e: unknown) => {
+    if (!isAppError(e)) return t('common.error');
+    // A business reason the server gives (for example an expired link) says more than the code.
+    const reason = e.details['reason'];
+    if (typeof reason === 'string' && reason in fr.errors.reasons) {
+      return t(`errors.reasons.${reason}`);
+    }
+    if (e.code === 'VALIDATION_FAILED' && typeof e.details['remaining_minor'] === 'string') {
+      return t('errors.amountNotDue');
+    }
+    return t(errorKey(e.code));
+  };
 }

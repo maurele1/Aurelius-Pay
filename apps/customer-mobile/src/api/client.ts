@@ -21,6 +21,9 @@ export type Favorite = Schemas['Favorite'];
 export type Device = Schemas['Device'];
 export type RegistrationStatus = Schemas['RegistrationStatus'];
 export type Lookup = Schemas['BeneficiaryLookup'];
+export type Biller = Schemas['Biller'];
+export type InvoiceLookup = Schemas['InvoiceLookup'];
+export type PublicInvoice = Schemas['PublicInvoice'];
 type SessionTokens = Schemas['SessionTokens'];
 
 export interface TransactionProof {
@@ -258,6 +261,27 @@ export class Api {
       body: { account_number: accountNumber },
     });
   }
+  /** A merchant location's static QR: names the payee only (spec ch. 8). */
+  lookupLocation(locationId: string) {
+    return this.send<Lookup>('POST', '/beneficiary-lookups', {
+      body: { merchant_location_id: locationId },
+    });
+  }
+
+  // ---- bills and payment requests (spec ch. 9) ----
+  billers() {
+    return this.send<{ billers: Biller[] }>('GET', '/billers');
+  }
+  lookupInvoice(billerId: string, reference: string) {
+    return this.send<InvoiceLookup>('POST', '/invoice-lookups', {
+      body: { biller_id: billerId, reference },
+    });
+  }
+  /** Opening a payment link shows the request; it never debits. */
+  openPaymentLink(token: string) {
+    return this.send<InvoiceLookup>('POST', '/invoice-lookups', { body: { payment_link: token } });
+  }
+
   quote(
     input: { payerAccountId: string; lookupId: string; amountMinor: string; currency: string },
     idempotencyKey: string,

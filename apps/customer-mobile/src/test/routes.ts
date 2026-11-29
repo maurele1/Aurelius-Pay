@@ -8,6 +8,10 @@ import History from '../../app/history/index';
 import Home from '../../app/home';
 import Start from '../../app/index';
 import Login from '../../app/login';
+import PayBills from '../../app/pay/bills';
+import Pay from '../../app/pay/index';
+import PayInvoice from '../../app/pay/invoice';
+import PayScan from '../../app/pay/scan';
 import Receive from '../../app/receive';
 import ReceiptScreen from '../../app/receipt/[orderId]';
 import Recovery from '../../app/recovery';
@@ -42,6 +46,10 @@ export const allRoutes = {
   'send/review': Review,
   'send/pin': PaymentPin,
   'send/status': Status,
+  'pay/index': Pay,
+  'pay/scan': PayScan,
+  'pay/bills': PayBills,
+  'pay/invoice': PayInvoice,
   'history/index': History,
   'receipt/[orderId]': ReceiptScreen,
   'account/index': AccountScreen,

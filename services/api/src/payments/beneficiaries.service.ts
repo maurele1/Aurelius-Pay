@@ -39,7 +39,8 @@ export class BeneficiariesService {
       );
       const recent = await db.query<{ n: string }>(
         `SELECT count(*) AS n FROM app.beneficiary_lookups
-          WHERE requester_user_id = $1 AND created_at > now() - interval '1 hour'`,
+          WHERE requester_user_id = $1 AND source = 'ACCOUNT_NUMBER'
+            AND created_at > now() - interval '1 hour'`,
         [userId],
       );
       if (Number(recent.rows[0]!.n) >= PAYMENTS_POLICY.beneficiaryLookupsPerHour) {
@@ -78,6 +79,57 @@ export class BeneficiariesService {
       account_number_masked: masked,
       currency: target.currency,
       expires_at: inserted.rows[0]!.expires_at.toISOString(),
+      merchant: false,
+    };
+  }
+
+  /**
+   * POST /beneficiary-lookups with a merchant location (its static QR, spec ch. 8). The QR only
+   * names the payee: the customer still enters the amount, gets a quote and confirms with the PIN.
+   */
+  async lookupLocation(userId: string, locationId: string) {
+    const { rows } = await this.pool.query<{
+      account_id: string;
+      account_number: string;
+      currency: string;
+      org_name: string;
+      location_name: string;
+    }>(
+      `SELECT pa.id AS account_id, pa.account_number, pa.currency,
+              coalesce(o.trade_name, o.legal_name) AS org_name, l.name AS location_name
+         FROM app.merchant_locations l
+         JOIN app.organizations o ON o.id = l.organization_id AND o.status = 'ACTIVE'
+         JOIN app.payment_accounts pa ON pa.organization_id = o.id AND pa.status = 'ACTIVE'
+        WHERE l.id = $1 AND l.status = 'ACTIVE' AND 'SALES' = ANY (l.services)`,
+      [locationId],
+    );
+    const target = rows[0];
+    if (!target) {
+      throw new ApiError('BENEFICIARY_UNAVAILABLE', 'This account cannot receive payments');
+    }
+    const name = `${target.org_name} · ${target.location_name}`;
+    const masked = maskAccountNumber(target.account_number);
+    const inserted = await this.pool.query<{ id: string; expires_at: Date }>(
+      `INSERT INTO app.beneficiary_lookups (requester_user_id, payee_account_id, display_name,
+         masked_number, expires_at, source, merchant_location_id)
+       VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), 'MERCHANT_LOCATION', $6)
+       RETURNING id, expires_at`,
+      [
+        userId,
+        target.account_id,
+        name,
+        masked,
+        PAYMENTS_POLICY.beneficiaryLookupTtlSeconds,
+        locationId,
+      ],
+    );
+    return {
+      beneficiary_lookup_id: inserted.rows[0]!.id,
+      display_name: name,
+      account_number_masked: masked,
+      currency: target.currency,
+      expires_at: inserted.rows[0]!.expires_at.toISOString(),
+      merchant: true,
     };
   }
 }

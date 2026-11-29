@@ -12,6 +12,26 @@ export function receiveQrPayload(accountNumber: string): string {
 
 /** The account number in a scanned code, or null for anything that is not our exact format. */
 export function parseReceiveQr(data: string): string | null {
+  const target = parsePayUri(data);
+  return target?.kind === 'account' ? target.accountNumber : null;
+}
+
+/**
+ * What an AURELIUS PAY code names (ADR-0006): an account (receive QR), a merchant location (static
+ * QR) or a payment request (signed link). None of them carries an amount the app would trust: the
+ * server looks each one up, and the payer still confirms the quote with the PIN.
+ */
+export type PayTarget =
+  | { kind: 'account'; accountNumber: string }
+  | { kind: 'location'; locationId: string }
+  | { kind: 'link'; token: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const LINK = /^pl1_[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/;
+
+export function parsePayUri(raw: string): PayTarget | null {
+  const data = raw.trim();
+  if (LINK.test(data)) return { kind: 'link', token: data };
   if (!data.startsWith(PREFIX)) return null;
   const params = new Map<string, string>();
   for (const part of data.slice(PREFIX.length).split('&')) {
@@ -20,6 +40,14 @@ export function parseReceiveQr(data: string): string | null {
     params.set(k, v);
   }
   if (params.size !== 2 || params.get('v') !== '1') return null;
-  const acct = normalizeAccountNumber(params.get('acct') ?? '');
-  return isValidAccountNumber(acct) ? acct : null;
+  const acct = params.get('acct');
+  if (acct !== undefined) {
+    const n = normalizeAccountNumber(acct);
+    return isValidAccountNumber(n) ? { kind: 'account', accountNumber: n } : null;
+  }
+  const loc = params.get('loc');
+  if (loc !== undefined) return UUID.test(loc) ? { kind: 'location', locationId: loc } : null;
+  const link = params.get('link');
+  if (link !== undefined) return LINK.test(link) ? { kind: 'link', token: link } : null;
+  return null;
 }

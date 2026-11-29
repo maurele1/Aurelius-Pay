@@ -5,6 +5,7 @@ import {
   runMigrations,
   seedPlaceholderPricing,
 } from '../../../services/api/src/database/migrate.js';
+import { seedSimulatedBillers } from '../../../services/api/src/database/seed-billers.js';
 
 /**
  * Creates a throwaway database, applies every migration as the owner, and drops it afterwards.
@@ -38,6 +39,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     await owner.query("INSERT INTO ledger.currencies (code, minor_unit) VALUES ('XTS', 0)");
     // Fictional fee and tax rules (XAF only): XTS stays without pricing to test the missing-config path.
     await seedPlaceholderPricing(owner, 'test');
+    await seedSimulatedBillers(owner, 'test');
   } finally {
     await admin.query('SELECT pg_advisory_unlock(424242)');
     await owner.end();

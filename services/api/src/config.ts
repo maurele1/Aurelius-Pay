@@ -14,6 +14,8 @@ export interface AppConfig {
   /** Server-side secret mixed into PIN and backup-code verifiers. From the secret manager. */
   readonly pinPepper: Buffer;
   readonly pinPepperVersion: number;
+  /** Server-side key that signs payment links (HMAC). From the secret manager. */
+  readonly paymentLinkKey: Buffer;
   readonly webauthn: {
     readonly rpId: string;
     readonly rpName: string;
@@ -64,6 +66,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('Invalid PIN_PEPPER_VERSION');
   }
 
+  const rawLinkKey = env['PAYMENT_LINK_KEY'];
+  if (!rawLinkKey) {
+    throw new Error('PAYMENT_LINK_KEY is required (base64, at least 32 random bytes)');
+  }
+  const paymentLinkKey = Buffer.from(rawLinkKey, 'base64');
+  if (paymentLinkKey.length < 32) {
+    throw new Error('PAYMENT_LINK_KEY must decode to at least 32 bytes');
+  }
+  if (paymentLinkKey.equals(pinPepper)) {
+    throw new Error('PAYMENT_LINK_KEY must differ from PIN_PEPPER');
+  }
+
   const rpId = env['WEBAUTHN_RP_ID'] ?? (isLocal ? 'localhost' : undefined);
   const rawOrigins = env['WEBAUTHN_ORIGINS'] ?? (isLocal ? 'http://localhost:8081' : undefined);
   if (!rpId || !rawOrigins) {
@@ -93,6 +107,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseRole,
     pinPepper,
     pinPepperVersion,
+    paymentLinkKey,
     webauthn: {
       rpId,
       rpName: env['WEBAUTHN_RP_NAME'] ?? 'AURELIUS PAY',

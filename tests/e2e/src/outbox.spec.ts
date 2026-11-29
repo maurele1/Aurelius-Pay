@@ -8,7 +8,7 @@ import {
   SimulatedNotificationConnector,
 } from '../../../services/workers/src/notification.connector.js';
 import { processOutboxBatch } from '../../../services/workers/src/outbox-worker.js';
-import { PEPPER, signUpActive, useApi } from './harness.js';
+import { LINK_KEY, PEPPER, signUpActive, useApi } from './harness.js';
 import { balanceOf, fund, pay } from './payments-harness.js';
 
 const { ctx, http } = useApi();
@@ -112,6 +112,7 @@ describe('simulation guards', () => {
         PORT: '1',
         DATABASE_URL: inject('databaseUrl'),
         PIN_PEPPER: PEPPER,
+        PAYMENT_LINK_KEY: LINK_KEY,
         WEBAUTHN_RP_ID: 'example.invalid',
         WEBAUTHN_ORIGINS: 'https://example.invalid',
       });

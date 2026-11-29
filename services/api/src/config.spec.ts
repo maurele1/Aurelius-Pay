@@ -3,7 +3,8 @@ import { LOCAL_DATABASE_URL, loadConfig } from './config.js';
 
 // Test-only pepper: 32 zero bytes. Real peppers come from the secret manager.
 const PEPPER = Buffer.alloc(32).toString('base64');
-const base = { PIN_PEPPER: PEPPER };
+const LINK_KEY = Buffer.alloc(32, 1).toString('base64');
+const base = { PIN_PEPPER: PEPPER, PAYMENT_LINK_KEY: LINK_KEY };
 
 describe('loadConfig', () => {
   it('defaults to development on port 3000 with the local database', () => {
@@ -50,6 +51,16 @@ describe('loadConfig', () => {
     expect(() => loadConfig({})).toThrow(/PIN_PEPPER is required/);
     expect(() => loadConfig({ PIN_PEPPER: Buffer.alloc(16).toString('base64') })).toThrow(
       /at least 32 bytes/,
+    );
+  });
+
+  it('requires a payment-link key of at least 32 bytes, distinct from the pepper', () => {
+    expect(() => loadConfig({ PIN_PEPPER: PEPPER })).toThrow(/PAYMENT_LINK_KEY is required/);
+    expect(() =>
+      loadConfig({ PIN_PEPPER: PEPPER, PAYMENT_LINK_KEY: Buffer.alloc(16).toString('base64') }),
+    ).toThrow(/at least 32 bytes/);
+    expect(() => loadConfig({ PIN_PEPPER: PEPPER, PAYMENT_LINK_KEY: PEPPER })).toThrow(
+      /must differ/,
     );
   });
 
