@@ -63,6 +63,16 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Refunds above 100 000 XAF need a second approver (approved by Marc 2026-11-29, decision 3); a cashier prepares, only owners and managers approve | `services/api/src/refunds/refunds.policy.ts`, `services/api/src/organizations/roles.ts` | DEC-19, product | 2026-11-29 |
 | Refund quote valid 15 min; refund order waits 72 h for approval, then expires | `refunds.policy.ts` | Spec ch. 27 (durations) | 2026-11-29 |
 | No risk scoring or business limits on refunds (the refund only returns money to the payer, up to what was paid) | `services/api/src/refunds/refunds.service.ts` | DEC-10, Phase 8 | 2026-11-29 |
+| Agent licence: SIMULATED connector granting every verified organization (refuses production); an agent is an organization with a float, its points are its CASH locations (approved by Marc 2026-11-29, Phase 6 decision 1) | `services/api/src/agents/licence.connector.ts` | Regulated partner (spec ch. 11, CEMAC S01 art. 63-66) | 2026-11-29 |
+| Agent roles reuse the business roles: OWNER = agent owner, MANAGER = supervisor, CASHIER = operator of one point (ADR-0008) | `services/api/src/organizations/roles.ts` | Product | 2026-11-29 |
+| Agent app passkey: SIMULATED in-app passkey (origin `aurelius-sim://agent-mobile`, AGENT sessions) outside production (Phase 6 decision 4) | `services/api/src/config.ts` | DEC-06 | 2026-11-29 |
+| Simulated bank: settlement notices signed with HMAC-SHA256 under `SIMULATED_BANK_KEY` (refused in production); the float is credited only on an exact match (Phase 6 decision 2) | `services/api/src/agents/simulated-bank.ts`, `liquidity.service.ts` | DEC-05 (partner bank) | 2026-11-29 |
+| Liquidity requests above 1 000 000 XAF need a second owner or supervisor (Phase 6 decision 2) | `services/api/src/agents/agents.policy.ts` | DEC-08, product | 2026-11-29 |
+| Cash deposits are free for the customer: FICTIONAL rules `FICTIONAL_CASH_DEPOSIT_FEE` (0) and `FICTIONAL_TAX_ON_CASH_DEPOSIT_FEE` (10 % of a 0 fee) (Phase 6 decision 3) | `database/seeds/placeholder_pricing.sql` | DEC-08, DEC-09 | 2026-11-29 |
+| Agent commission on deposits: FICTIONAL 0.5 % of the deposit, cap 2 500 XAF, paid by the platform on its own ledger transaction (Phase 6 decision 3); the API refuses to start in production while a placeholder commission is active | `database/seeds/placeholder_pricing.sql`, `services/api/src/agents/agents.service.ts` | DEC-08 | 2026-11-29 |
+| Agent limits XAF (Phase 6 decision 6): 500 000 per operation, 5 000 000 per point and day, 2 000 000 per till, 2 000 000 per operator and day. Not regulatory values | `agents.policy.ts` | DEC-07, DEC-08 | 2026-11-29 |
+| Till variance above 5 000 XAF either way is reviewed by a second owner or supervisor | `agents.policy.ts` | Product, finance | 2026-11-29 |
+| Deposit quote valid 5 min; 60 deposit quotes per operator per hour (each shows a customer's short name) | `agents.policy.ts` | Spec ch. 27 (durations), security team | 2026-11-29 |
 | Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
@@ -89,3 +99,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0005 — Businesses, roles and the Business portal](ADR-0005-businesses.md)
 - [ADR-0006 — Invoices, SIMULATED billers, payment requests, links and QR](ADR-0006-invoices.md)
 - [ADR-0007 — Refunds](ADR-0007-refunds.md)
+- [ADR-0008 — Agents, liquidity, tills and cash deposits](ADR-0008-agents.md)
