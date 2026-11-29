@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.15.0
+  version: 0.16.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -3109,7 +3109,11 @@ paths:
         ACCESS_ADMIN never FINANCE or FRAUD), ROLE_ALREADY_HELD, ROLE_NOT_HELD, STAFF_SUSPENDED,
         CUSTOMER_NOT_FOUND, CUSTOMER_ALREADY_LINKED, and for a case REQUEST_PENDING, CASE_NOT_TAKEN,
         CASE_DECIDED, CREDIT_TOO_HIGH, ACCOUNT_UNAVAILABLE, OWN_ACCOUNT. Case requests are prepared
-        by support (RECOVERY_APPROVAL, DISPUTE_CREDIT).
+        by support (RECOVERY_APPROVAL, DISPUTE_CREDIT). Finance requests (ADR-0015) are prepared by
+        FINANCE: a fee change approved by another FINANCE member, a tax change by COMPLIANCE, an
+        adjustment or a closing of a reconciliation item by another FINANCE member; their refusals
+        add EFFECTIVE_DATE_PASSED, RULE_ALREADY_ENDED, RULE_OVERLAP (on approval), RULE_INVALID and
+        ADJUSTMENT_WOULD_OVERDRAW. A rule made outside production is always a placeholder.
       requestBody:
         required: true
         content:
@@ -3167,6 +3171,66 @@ paths:
                     reason: { type: string, minLength: 5, maxLength: 500 }
                     dispute_id: { type: string, format: uuid }
                     amount_minor: { type: string, pattern: '^[1-9][0-9]{0,15}$' }
+                - type: object
+                  description: >
+                    A new version of a fee rule, effective in the future; the version in effect then
+                    ends at that date. Never an edit of an existing version.
+                  additionalProperties: false
+                  required: [kind, reason, action, rule]
+                  properties:
+                    kind: { type: string, enum: [FEE_RULE_CHANGE] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    action: { type: string, enum: [NEW_VERSION] }
+                    rule: { $ref: '#/components/schemas/FeeRuleInput' }
+                - type: object
+                  additionalProperties: false
+                  required: [kind, reason, action, rule]
+                  properties:
+                    kind: { type: string, enum: [TAX_RULE_CHANGE] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    action: { type: string, enum: [NEW_VERSION] }
+                    rule: { $ref: '#/components/schemas/TaxRuleInput' }
+                - type: object
+                  description: Ends an approved rule at a future date (deactivation).
+                  additionalProperties: false
+                  required: [kind, reason, action, rule_id, ends_at]
+                  properties:
+                    kind: { type: string, enum: [FEE_RULE_CHANGE, TAX_RULE_CHANGE] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    action: { type: string, enum: [END] }
+                    rule_id: { type: string, format: uuid }
+                    ends_at: { type: string, format: date-time }
+                - type: object
+                  description: >
+                    Resolves a reconciliation item taken by the caller with a ledger entry between
+                    the holder account and Suspense or Losses and returns. Never a negative balance.
+                  additionalProperties: false
+                  required:
+                    [
+                      kind,
+                      reason,
+                      reconciliation_item_id,
+                      account_number,
+                      direction,
+                      counterpart,
+                      amount_minor,
+                    ]
+                  properties:
+                    kind: { type: string, enum: [ADJUSTMENT] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    reconciliation_item_id: { type: string, format: uuid }
+                    account_number: { type: string, minLength: 10, maxLength: 40 }
+                    direction: { type: string, enum: [CREDIT, DEBIT] }
+                    counterpart: { type: string, enum: [SUSPENSE, LOSSES_AND_RETURNS] }
+                    amount_minor: { type: string, pattern: '^[1-9][0-9]{0,15}$' }
+                - type: object
+                  description: Closes a reconciliation item without moving money, with the reason.
+                  additionalProperties: false
+                  required: [kind, reason, reconciliation_item_id]
+                  properties:
+                    kind: { type: string, enum: [RECONCILIATION_CLOSE] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    reconciliation_item_id: { type: string, format: uuid }
       responses:
         '201':
           description: Pending request
@@ -3245,13 +3309,222 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/ops/pricing/rules:
+    get:
+      operationId: opsPricingRules
+      summary: >
+        Every version of every fee and tax rule, with its state (IN_EFFECT, PLANNED, ENDED,
+        UNAPPROVED), who prepared and approved it, and the request behind it. FINANCE, COMPLIANCE,
+        AUDITOR.
+      responses:
+        '200':
+          description: Rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fee_rules, tax_rules, simulation]
+                properties:
+                  fee_rules: { type: array, items: { $ref: '#/components/schemas/PricingRule' } }
+                  tax_rules: { type: array, items: { $ref: '#/components/schemas/PricingRule' } }
+                  simulation: { type: boolean }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/ledger-checks:
+    get:
+      operationId: opsLedgerChecks
+      summary: >
+        The daily ledger checks (00:30 Douala time, for the day that ended), newest first. A FAILED
+        check opened reconciliation items; nothing is corrected automatically. FINANCE, AUDITOR.
+      responses:
+        '200':
+          description: Checks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs]
+                properties:
+                  runs:
+                    type: array
+                    items:
+                      type: object
+                      required: [run_id, business_date, status, findings, started_at, finished_at]
+                      properties:
+                        run_id: { type: string, format: uuid }
+                        business_date: { type: string, format: date }
+                        status: { type: string, enum: [PASSED, FAILED] }
+                        findings: { type: integer }
+                        started_at: { type: string, format: date-time }
+                        finished_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/reconciliation-items:
+    post:
+      operationId: reportSettlementMismatch
+      summary: >
+        FINANCE reports a partner settlement that does not match. It opens a reconciliation item
+        (due in 2 days) and moves no money. Needs a passkey check in the last 5 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currency, difference_minor, description]
+              properties:
+                currency: { type: string, enum: [XAF] }
+                difference_minor:
+                  type: string
+                  pattern: '^-?[1-9][0-9]{0,15}$'
+                  description: Expected minus recorded, signed.
+                description: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        '201':
+          description: Item opened
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reconciliation_item_id, reference]
+                properties:
+                  reconciliation_item_id: { type: string, format: uuid }
+                  reference: { type: string, pattern: '^RC-[0-9A-Z]{10}$' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/audit/events:
+    get:
+      operationId: opsAuditEvents
+      summary: >
+        The action log, newest first, 100 per page (next_before continues). AUDITOR only; every
+        reading is itself logged (OPS_AUDIT_VIEWED).
+      parameters: &auditEventFilters
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: action, in: query, schema: { type: string, pattern: '^[A-Z_]{3,64}$' } }
+        - { name: actor, in: query, schema: { type: string, format: uuid } }
+        - { name: object_type, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: object_id, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: before, in: query, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, next_before]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [id, at, actor, action, object_type, object_id, correlation_id, details]
+                      properties:
+                        id: { type: string }
+                        at: { type: string, format: date-time }
+                        actor:
+                          oneOf:
+                            - type: object
+                              required: [user_id, staff_name]
+                              properties:
+                                user_id: { type: string, format: uuid }
+                                staff_name: { type: [string, 'null'] }
+                            - type: 'null'
+                        action: { type: string }
+                        object_type: { type: string }
+                        object_id: { type: [string, 'null'] }
+                        correlation_id: { type: [string, 'null'] }
+                        details: { type: object, additionalProperties: true }
+                  next_before: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/audit/events/export:
+    get:
+      operationId: opsAuditEventsExport
+      summary: >
+        The same filters as a CSV file (at most 10 000 rows). AUDITOR, passkey check in the last 5
+        minutes; logged as OPS_AUDIT_EXPORTED. Cells that a spreadsheet would run as a formula are
+        prefixed with an apostrophe.
+      parameters: *auditEventFilters
+      responses:
+        '200':
+          description: CSV
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/audit/access:
+    get:
+      operationId: opsAuditAccess
+      summary: >
+        The staff access log (who opened which customer's data, for which case and purpose), newest
+        first. AUDITOR only; every reading is logged.
+      parameters: &auditAccessFilters
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: staff, in: query, schema: { type: string, format: uuid } }
+        - { name: subject, in: query, schema: { type: string, format: uuid } }
+        - { name: case_type, in: query, schema: { type: string, pattern: '^[A-Z_]{3,40}$' } }
+        - { name: before, in: query, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      responses:
+        '200':
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, next_before]
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, at, staff, subject_user_id, case_type, case_id, purpose]
+                      properties:
+                        id: { type: string }
+                        at: { type: string, format: date-time }
+                        staff:
+                          type: object
+                          required: [staff_user_id, display_name]
+                          properties:
+                            staff_user_id: { type: string, format: uuid }
+                            display_name: { type: string }
+                        subject_user_id: { type: string, format: uuid }
+                        case_type: { type: string }
+                        case_id: { type: string }
+                        purpose: { type: string }
+                  next_before: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/audit/access/export:
+    get:
+      operationId: opsAuditAccessExport
+      summary: The staff access log as CSV (at most 10 000 rows), like the events export.
+      parameters: *auditAccessFilters
+      responses:
+        '200':
+          description: CSV
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /v1/ops/queues/{type}:
     get:
       operationId: opsQueue
       summary: >
         What waits in a queue, oldest first, without the customer's name or number (a case must be
         opened to see them). risk-review: FRAUD; recovery: SUPPORT, COMPLIANCE; kyc and kyb:
-        COMPLIANCE; dispute: SUPPORT, FINANCE; AUDITOR reads all.
+        COMPLIANCE; dispute: SUPPORT, FINANCE; reconciliation: FINANCE; AUDITOR reads all.
       parameters: [{ $ref: '#/components/parameters/CaseType' }]
       responses:
         '200':
@@ -3271,7 +3544,7 @@ paths:
     get:
       operationId: opsSearch
       summary: >
-        Open cases by case reference (DS-…) or AURELIUS account number only, never by a name
+        Open cases by case reference (DS-…, RC-…) or AURELIUS account number only, never by a name
         (400 otherwise). Same rows as the queues the caller may read. Every search is audited.
       parameters:
         - name: q
@@ -3386,7 +3659,7 @@ components:
       name: type
       in: path
       required: true
-      schema: { type: string, enum: [risk-review, recovery, kyc, kyb, dispute] }
+      schema: { type: string, enum: [risk-review, recovery, kyc, kyb, dispute, reconciliation] }
     LocationId:
       name: locationId
       in: path
@@ -5145,6 +5418,10 @@ components:
               STAFF_SUSPEND,
               RECOVERY_APPROVAL,
               DISPUTE_CREDIT,
+              FEE_RULE_CHANGE,
+              TAX_RULE_CHANGE,
+              ADJUSTMENT,
+              RECONCILIATION_CLOSE,
             ]
         status: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED] }
         reason: { type: string }
@@ -5156,7 +5433,7 @@ components:
             - type: object
               required: [case_type, case_id]
               properties:
-                case_type: { type: string, enum: [RECOVERY, DISPUTE] }
+                case_type: { type: string, enum: [RECOVERY, DISPUTE, RECONCILIATION] }
                 case_id: { type: string, format: uuid }
             - type: 'null'
         initiated_by: { $ref: '#/components/schemas/StaffRef' }
@@ -5171,7 +5448,107 @@ components:
         created_at: { type: string, format: date-time }
     CaseType:
       type: string
-      enum: [RISK_REVIEW, RECOVERY, KYC, KYB, DISPUTE]
+      enum: [RISK_REVIEW, RECOVERY, KYC, KYB, DISPUTE, RECONCILIATION]
+    FeeRuleInput:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          rule_code,
+          operation_type,
+          country,
+          currency,
+          min_amount_minor,
+          max_amount_minor,
+          fixed_minor,
+          rate_bp,
+          floor_minor,
+          cap_minor,
+          rounding,
+          effective_from,
+          justification,
+        ]
+      properties:
+        rule_code: { type: string, pattern: '^[A-Z0-9_]{3,64}$' }
+        operation_type: { $ref: '#/components/schemas/PricedOperation' }
+        country: { type: string, enum: [CM] }
+        currency: { type: string, enum: [XAF] }
+        min_amount_minor: { type: string, pattern: '^[1-9][0-9]{0,15}$' }
+        max_amount_minor: { type: [string, 'null'], pattern: '^[1-9][0-9]{0,15}$' }
+        fixed_minor: { type: string, pattern: '^(0|[1-9][0-9]{0,15})$' }
+        rate_bp:
+          { type: integer, minimum: 0, maximum: 10000, description: Basis points (1/10 000). }
+        floor_minor: { type: string, pattern: '^(0|[1-9][0-9]{0,15})$' }
+        cap_minor: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,15})$' }
+        rounding: { type: string, enum: [DOWN, UP, HALF_UP] }
+        effective_from: { type: string, format: date-time, description: In the future. }
+        justification: { type: string, minLength: 5, maxLength: 500 }
+    TaxRuleInput:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          tax_code,
+          jurisdiction,
+          operation_type,
+          currency,
+          legal_basis,
+          collector,
+          base,
+          fixed_minor,
+          rate_bp,
+          threshold_minor,
+          cap_minor,
+          rounding,
+          effective_from,
+        ]
+      properties:
+        tax_code: { type: string, pattern: '^[A-Z0-9_]{3,64}$' }
+        jurisdiction: { type: string, enum: [CM] }
+        operation_type: { $ref: '#/components/schemas/PricedOperation' }
+        currency: { type: string, enum: [XAF] }
+        legal_basis: { type: string, minLength: 5, maxLength: 500 }
+        collector: { type: string, pattern: '^[A-Z0-9_]{2,64}$' }
+        base: { type: string, enum: [PRINCIPAL, FEE] }
+        fixed_minor: { type: string, pattern: '^(0|[1-9][0-9]{0,15})$' }
+        rate_bp: { type: integer, minimum: 0, maximum: 10000 }
+        threshold_minor: { type: string, pattern: '^(0|[1-9][0-9]{0,15})$' }
+        cap_minor: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,15})$' }
+        rounding: { type: string, enum: [DOWN, UP, HALF_UP] }
+        effective_from: { type: string, format: date-time, description: In the future. }
+    PricedOperation:
+      type: string
+      enum:
+        [
+          INTERNAL_TRANSFER,
+          MERCHANT_PAYMENT,
+          BILL_PAYMENT,
+          REFUND,
+          CASH_DEPOSIT,
+          CASH_WITHDRAWAL,
+          PAYROLL,
+          GROUP_CONTRIBUTION,
+        ]
+    PricingRule:
+      type: object
+      description: >
+        A fee rule (rule_code) or a tax rule (tax_code) version as stored; amounts are strings in
+        minor units, rates in basis points.
+      required: [rule_id, version, state, effective_from, effective_to, placeholder]
+      additionalProperties: true
+      properties:
+        rule_id: { type: string, format: uuid }
+        rule_code: { type: string }
+        tax_code: { type: string }
+        version: { type: integer }
+        state: { type: string, enum: [IN_EFFECT, PLANNED, ENDED, UNAPPROVED] }
+        effective_from: { type: string, format: date-time }
+        effective_to: { type: [string, 'null'], format: date-time }
+        placeholder: { type: boolean }
+        prepared_by: { type: string }
+        approved_by: { type: [string, 'null'] }
+        approved_at: { type: [string, 'null'], format: date-time }
+        request_id: { type: [string, 'null'], format: uuid }
     QueueItem:
       type: object
       required:
@@ -5240,6 +5617,11 @@ components:
               by: { $ref: '#/components/schemas/StaffRef' }
         pending_request_id: { type: [string, 'null'], format: uuid }
         allowed_decisions: { type: array, items: { type: string } }
-        can_request: { type: [string, 'null'], enum: [RECOVERY_APPROVAL, DISPUTE_CREDIT, null] }
+        can_request:
+          type: [string, 'null']
+          description: >
+            ADJUSTMENT on a reconciliation item means either an ADJUSTMENT or a
+            RECONCILIATION_CLOSE request may be prepared.
+          enum: [RECOVERY_APPROVAL, DISPUTE_CREDIT, ADJUSTMENT, null]
         max_credit_minor: { type: [string, 'null'] }
         simulation: { type: boolean }
