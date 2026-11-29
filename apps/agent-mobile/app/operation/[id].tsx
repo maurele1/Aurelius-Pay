@@ -19,9 +19,7 @@ export default function Operation() {
   return (
     <Screen title={t('operation.title')}>
       <StateView resource={op}>
-        {(o) =>
-          isWithdrawal(o) ? <WithdrawalView initial={o} /> : <DepositView op={o} />
-        }
+        {(o) => (isWithdrawal(o) ? <WithdrawalView initial={o} /> : <DepositView op={o} />)}
       </StateView>
     </Screen>
   );
