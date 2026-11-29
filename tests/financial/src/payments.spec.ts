@@ -37,9 +37,20 @@ async function verifyProjection() {
   expect(rows).toEqual([]);
 }
 
+/**
+ * A payer whose passkey reports a zero signature count, like a synced passkey. Racing tests send
+ * several pre-signed assertions at once; with a counting authenticator the server would rightly
+ * refuse whichever arrives after a higher count (possible clone), which is not what these tests probe.
+ */
+async function racingPayer() {
+  const user = await signUpActive(http);
+  user.authenticator.reportsZeroCounter = true;
+  return user;
+}
+
 describe('payments: money invariants', () => {
   it('two concurrent payments of 8 000 on 10 000 (fees included): exactly one succeeds', async () => {
-    const payer = await signUpActive(http);
+    const payer = await racingPayer();
     const payee = await signUpActive(http);
     await fund(ctx.owner, payer.accountId!, 10_000n);
 
@@ -68,7 +79,7 @@ describe('payments: money invariants', () => {
   });
 
   it('racing authorizations of one order (distinct proofs) post exactly one ledger transaction', async () => {
-    const payer = await signUpActive(http);
+    const payer = await racingPayer();
     const payee = await signUpActive(http);
     await fund(ctx.owner, payer.accountId!, 100_000n);
     const q = await quote(http, payer, payee, '1000');
@@ -117,7 +128,7 @@ describe('payments: money invariants', () => {
   });
 
   it('cumulative limits are consumed atomically: concurrent payments never exceed the daily limit', async () => {
-    const payer = await signUpActive(http);
+    const payer = await racingPayer();
     const payee = await signUpActive(http);
     await fund(ctx.owner, payer.accountId!, 1_000_000n);
     // Placeholder daily limit is 1 000 000 XAF (DEC-07): pretend 900 000 were already used today.
