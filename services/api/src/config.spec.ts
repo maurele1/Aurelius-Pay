@@ -1,35 +1,63 @@
 import { describe, expect, it } from 'vitest';
 import { LOCAL_DATABASE_URL, loadConfig } from './config.js';
 
+// Test-only pepper: 32 zero bytes. Real peppers come from the secret manager.
+const PEPPER = Buffer.alloc(32).toString('base64');
+const base = { PIN_PEPPER: PEPPER };
+
 describe('loadConfig', () => {
   it('defaults to development on port 3000 with the local database', () => {
-    expect(loadConfig({})).toEqual({
+    expect(loadConfig(base)).toMatchObject({
       appEnv: 'development',
       port: 3000,
       databaseUrl: LOCAL_DATABASE_URL,
       databaseRole: 'aurelius_app',
+      pinPepperVersion: 1,
+      webauthn: { rpId: 'localhost', origins: ['http://localhost:8081'] },
     });
   });
 
   it('accepts a valid environment, port and database', () => {
     expect(
-      loadConfig({ APP_ENV: 'production', PORT: '8080', DATABASE_URL: 'postgres://db/x' }),
+      loadConfig({
+        ...base,
+        APP_ENV: 'production',
+        PORT: '8080',
+        DATABASE_URL: 'postgres://db/x',
+        WEBAUTHN_RP_ID: 'aurelius.example',
+        WEBAUTHN_ORIGINS: 'https://app.aurelius.example',
+      }),
     ).toMatchObject({ appEnv: 'production', port: 8080, databaseUrl: 'postgres://db/x' });
   });
 
   it.each(['staging', 'production'])('requires DATABASE_URL when APP_ENV=%s', (appEnv) => {
-    expect(() => loadConfig({ APP_ENV: appEnv })).toThrow(/DATABASE_URL is required/);
+    expect(() => loadConfig({ ...base, APP_ENV: appEnv })).toThrow(/DATABASE_URL is required/);
   });
 
   it('rejects an unknown APP_ENV', () => {
-    expect(() => loadConfig({ APP_ENV: 'prod' })).toThrow(/Invalid APP_ENV/);
+    expect(() => loadConfig({ ...base, APP_ENV: 'prod' })).toThrow(/Invalid APP_ENV/);
   });
 
   it.each(['0', '70000', 'abc', '30.5'])('rejects invalid PORT %s', (port) => {
-    expect(() => loadConfig({ PORT: port })).toThrow(/Invalid PORT/);
+    expect(() => loadConfig({ ...base, PORT: port })).toThrow(/Invalid PORT/);
+  });
+
+  it('requires a PIN pepper of at least 32 bytes', () => {
+    expect(() => loadConfig({})).toThrow(/PIN_PEPPER is required/);
+    expect(() => loadConfig({ PIN_PEPPER: Buffer.alloc(16).toString('base64') })).toThrow(
+      /at least 32 bytes/,
+    );
+  });
+
+  it('requires WebAuthn settings in production', () => {
+    expect(() =>
+      loadConfig({ ...base, APP_ENV: 'production', DATABASE_URL: 'postgres://db/x' }),
+    ).toThrow(/WEBAUTHN_RP_ID/);
   });
 
   it('rejects an unsafe DATABASE_ROLE', () => {
-    expect(() => loadConfig({ DATABASE_ROLE: 'app; drop table x' })).toThrow(/DATABASE_ROLE/);
+    expect(() => loadConfig({ ...base, DATABASE_ROLE: 'app; drop table x' })).toThrow(
+      /DATABASE_ROLE/,
+    );
   });
 });

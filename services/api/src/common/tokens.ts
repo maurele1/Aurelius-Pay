@@ -1,0 +1,27 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+
+/**
+ * Opaque bearer tokens: a type prefix plus 256 random bits. Only the SHA-256 digest is stored, so a
+ * database leak does not reveal usable tokens.
+ */
+export type TokenKind = 'reg' | 'acc' | 'ref' | 'rec';
+
+export function newToken(kind: TokenKind): { token: string; hash: string } {
+  const token = `ap${kind}_${randomBytes(32).toString('base64url')}`;
+  return { token, hash: hashToken(token) };
+}
+
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+export function tokenKind(token: string): TokenKind | undefined {
+  const m = /^ap(reg|acc|ref|rec)_[A-Za-z0-9_-]{43}$/.exec(token);
+  return m ? (m[1] as TokenKind) : undefined;
+}
+
+export function safeEqual(a: string, b: string): boolean {
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+}

@@ -1,16 +1,22 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.0.0
+  version: 0.2.0
   description: >
-    Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api.
-    Amounts are integer strings in minor units with a currency code. Every response carries
-    an X-Correlation-Id header.
+    Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
+    tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
+    Amounts are integer strings in minor units with a currency code. Every response carries an
+    X-Correlation-Id header. Errors use the Error envelope. No route accepts a phone number or SMS code.
+servers:
+  - url: /
+security:
+  - bearer: []
 paths:
   /v1/health:
     get:
       operationId: getHealth
       summary: Liveness check
+      security: []
       responses:
         '200':
           description: The API process is up.
@@ -21,12 +27,436 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+
+  /v1/registrations:
+    post:
+      operationId: createRegistration
+      summary: Start an individual signup (spec ch. 5). Returns a signup token for the first passkey.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [language, country, terms_version]
+              properties:
+                language: { type: string, enum: [fr, en] }
+                country:
+                  { type: string, pattern: '^[A-Z]{2}$', description: 'CM only for now (DEC-20)' }
+                terms_version: { type: string }
+                email: { type: string, format: email }
+      responses:
+        '201':
+          description: Signup started
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [registration_id, registration_token, registration_token_expires_at, next_step]
+                properties:
+                  registration_id: { type: string, format: uuid }
+                  registration_token: { type: string }
+                  registration_token_expires_at: { type: string, format: date-time }
+                  next_step: { type: string, enum: [REGISTER_PASSKEY] }
+        '400': { $ref: '#/components/responses/Error' }
+  /v1/registrations/{id}/identity:
+    post:
+      operationId: submitIdentity
+      summary: Submit identity data; checked by the SIMULATED KYC connector (DEC-07).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [given_name, family_name, birth_date, document_type, document_number]
+              properties:
+                given_name: { type: string, maxLength: 100 }
+                family_name: { type: string, maxLength: 100 }
+                birth_date: { type: string, format: date }
+                document_type: { type: string, enum: [NATIONAL_ID, PASSPORT, RESIDENCE_PERMIT] }
+                document_number: { type: string, maxLength: 32 }
+      responses:
+        '200':
+          description: Signup status after submission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationStatus' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/registrations/{id}/status:
+    get:
+      operationId: getRegistrationStatus
+      summary: Signup progress. Accepts the signup token or a session.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Signup status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationStatus' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /v1/auth/passkeys/registration-options:
+    post:
+      operationId: passkeyRegistrationOptions
+      summary: >
+        WebAuthn creation options. Allowed with the signup token (first passkey), a recovery token
+        (replacement passkey) or a recent session (additional passkey).
+      responses:
+        '200':
+          description: Single-use challenge
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebAuthnOptions' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/auth/passkeys/register:
+    post:
+      operationId: passkeyRegister
+      summary: Verify and store a new passkey. Signup and recovery also return a session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challenge_id, credential]
+              properties:
+                challenge_id: { type: string, format: uuid }
+                credential: { type: object, description: 'RegistrationResponseJSON (WebAuthn L3)' }
+                device_name: { type: string, maxLength: 64 }
+      responses:
+        '201':
+          description: Passkey registered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [credential_id]
+                properties:
+                  credential_id: { type: string, format: uuid }
+                  session: { $ref: '#/components/schemas/SessionTokens' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/auth/passkeys/login-options:
+    post:
+      operationId: passkeyLoginOptions
+      summary: WebAuthn request options for discoverable passkeys (nothing to enumerate).
+      security: []
+      responses:
+        '200':
+          description: Single-use challenge
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebAuthnOptions' }
+  /v1/auth/passkeys/login:
+    post:
+      operationId: passkeyLogin
+      summary: Verify a passkey assertion and open a session.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challenge_id, credential]
+              properties:
+                challenge_id: { type: string, format: uuid }
+                credential:
+                  { type: object, description: 'AuthenticationResponseJSON (WebAuthn L3)' }
+      responses:
+        '200':
+          description: Session opened
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionTokens' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Rotate tokens. Reusing an old refresh token revokes the whole session family.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200':
+          description: New tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionTokens' }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke the current session family.
+      responses:
+        '204': { description: Logged out }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /v1/devices:
+    get:
+      operationId: listDevices
+      summary: The holder's passkeys and their active sessions.
+      responses:
+        '200':
+          description: Devices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices:
+                    type: array
+                    items: { $ref: '#/components/schemas/Device' }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/devices/{id}:
+    delete:
+      operationId: revokeDevice
+      summary: Revoke a passkey and its sessions. The last passkey cannot be removed.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Revoked }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/security/pin:
+    post:
+      operationId: createPin
+      summary: Create the payment PIN (or a new one right after account recovery).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pin, pin_confirmation]
+              properties:
+                pin: { type: string, pattern: '^\d{6}$', writeOnly: true }
+                pin_confirmation: { type: string, pattern: '^\d{6}$', writeOnly: true }
+      responses:
+        '201':
+          description: PIN created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pin_set]
+                properties:
+                  pin_set: { type: boolean, const: true }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/security/pin/change:
+    post:
+      operationId: changePin
+      summary: Change the PIN. Needs the current PIN and a recent passkey check.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [current_pin, new_pin, new_pin_confirmation]
+              properties:
+                current_pin: { type: string, pattern: '^\d{6}$', writeOnly: true }
+                new_pin: { type: string, pattern: '^\d{6}$', writeOnly: true }
+                new_pin_confirmation: { type: string, pattern: '^\d{6}$', writeOnly: true }
+      responses:
+        '200':
+          description: PIN changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pin_changed]
+                properties:
+                  pin_changed: { type: boolean, const: true }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/security/backup-codes:
+    post:
+      operationId: createBackupCodes
+      summary: New set of 10 single-use recovery codes, shown once. Needs a recent passkey check.
+      responses:
+        '201':
+          description: Codes (displayed once, never retrievable again)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [backup_codes]
+                properties:
+                  backup_codes:
+                    type: array
+                    items: { type: string, pattern: '^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /v1/recovery-cases:
+    post:
+      operationId: createRecoveryCase
+      summary: >
+        Start recovery. With a valid backup code the case is APPROVED and returns a short-lived token
+        that only allows registering a replacement passkey. Without one, the case needs a human review.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account_number]
+              properties:
+                account_number: { type: string }
+                backup_code: { type: string, writeOnly: true }
+      responses:
+        '201':
+          description: Case created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recovery_case_id, status]
+                properties:
+                  recovery_case_id: { type: string, format: uuid }
+                  status: { type: string, enum: [APPROVED, REVIEW_REQUIRED] }
+                  recovery_token: { type: string }
+                  recovery_token_expires_at: { type: string, format: date-time }
+                  next_step: { type: string, enum: [REGISTER_PASSKEY] }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/recovery-cases/{id}/evidence:
+    post:
+      operationId: addRecoveryEvidence
+      security: []
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [note]
+              properties:
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: Evidence recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryStatus' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/recovery-cases/{id}/status:
+    get:
+      operationId: getRecoveryStatus
+      security: []
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Case status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryStatus' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /v1/accounts:
+    get:
+      operationId: listAccounts
+      responses:
+        '200':
+          description: The caller's payment accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items: { $ref: '#/components/schemas/Account' }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/accounts/{id}:
+    get:
+      operationId: getAccount
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Account (another holder's account is reported as 404)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/accounts/{id}/balance:
+    get:
+      operationId: getAccountBalance
+      summary: Balance from the ledger projection. Available = posted - held.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Balance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Balance' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
 components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Opaque access token (session), signup token or recovery token depending on the route.
   headers:
     CorrelationId:
       description: Opaque id support can use to find this request. Never contains secrets.
       schema:
         type: string
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: Error envelope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
   schemas:
     HealthResponse:
       type: object
@@ -45,3 +475,153 @@ components:
         time:
           type: string
           format: date-time
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, correlation_id]
+          properties:
+            code:
+              type: string
+              enum:
+                - IDENTITY_REQUIRED
+                - ACCOUNT_RESTRICTED
+                - BENEFICIARY_UNAVAILABLE
+                - INSUFFICIENT_FUNDS
+                - LIMIT_EXCEEDED
+                - QUOTE_EXPIRED
+                - QUOTE_CHANGED
+                - PIN_INVALID
+                - PIN_RATE_LIMITED
+                - AUTHORIZATION_REQUIRED
+                - ADDITIONAL_VERIFICATION_REQUIRED
+                - REVIEW_PENDING
+                - IDEMPOTENCY_CONFLICT
+                - PROVIDER_PENDING
+                - PROVIDER_UNKNOWN
+                - AGENT_UNAVAILABLE
+                - CASH_DELIVERY_UNCERTAIN
+                - VALIDATION_FAILED
+                - AUTHENTICATION_REQUIRED
+                - PERMISSION_DENIED
+                - NOT_FOUND
+                - CONFLICT
+                - RATE_LIMITED
+                - INTERNAL_ERROR
+            message: { type: string }
+            correlation_id: { type: [string, 'null'] }
+            details: { type: object }
+    SessionTokens:
+      type: object
+      required: [session_id, access_token, access_expires_at, refresh_token, refresh_expires_at]
+      properties:
+        session_id: { type: string, format: uuid }
+        access_token: { type: string }
+        access_expires_at: { type: string, format: date-time }
+        refresh_token: { type: string }
+        refresh_expires_at: { type: string, format: date-time }
+    WebAuthnOptions:
+      type: object
+      required: [challenge_id, options]
+      properties:
+        challenge_id: { type: string, format: uuid }
+        options: { type: object, description: 'PublicKeyCredential creation/request options JSON' }
+    RegistrationStatus:
+      type: object
+      required:
+        [
+          registration_id,
+          account_id,
+          account_status,
+          kyc_status,
+          account_number,
+          steps,
+          next_step,
+          simulation,
+        ]
+      properties:
+        registration_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        account_status: { $ref: '#/components/schemas/AccountStatus' }
+        kyc_status: { type: string, enum: [NOT_SUBMITTED, PENDING, VERIFIED, REJECTED] }
+        account_number: { type: [string, 'null'] }
+        steps:
+          type: object
+          required: [passkey_registered, identity_submitted, pin_created, backup_codes_generated]
+          properties:
+            passkey_registered: { type: boolean }
+            identity_submitted: { type: boolean }
+            pin_created: { type: boolean }
+            backup_codes_generated: { type: boolean }
+        next_step:
+          type: string
+          enum:
+            [
+              REGISTER_PASSKEY,
+              SUBMIT_IDENTITY,
+              CREATE_PIN,
+              GENERATE_BACKUP_CODES,
+              WAIT_FOR_VERIFICATION,
+              DONE,
+            ]
+        simulation: { type: boolean, description: 'true while the KYC connector is SIMULATED' }
+    AccountStatus:
+      type: string
+      enum: [DRAFT, VERIFICATION_PENDING, ACTIVE, RESTRICTED, SUSPENDED, CLOSURE_REQUESTED, CLOSED]
+    Account:
+      type: object
+      required:
+        [
+          id,
+          account_number,
+          account_number_display,
+          country,
+          currency,
+          status,
+          kyc_status,
+          limits,
+          activated_at,
+          created_at,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        account_number: { type: [string, 'null'], pattern: '^AP[A-Z]{2}\d{16}$' }
+        account_number_display: { type: [string, 'null'] }
+        country: { type: string }
+        currency: { type: string }
+        status: { $ref: '#/components/schemas/AccountStatus' }
+        kyc_status: { type: string }
+        limits:
+          type: object
+          required: [status]
+          properties:
+            status: { type: string, enum: [NOT_CONFIGURED], description: 'DEC-07 open' }
+        activated_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+    Balance:
+      type: object
+      required: [account_id, currency, posted_minor, held_minor, available_minor]
+      properties:
+        account_id: { type: string, format: uuid }
+        currency: { type: string }
+        posted_minor: { type: string, pattern: '^-?\d+$' }
+        held_minor: { type: string, pattern: '^\d+$' }
+        available_minor: { type: string, pattern: '^-?\d+$' }
+    Device:
+      type: object
+      required: [id, device_name, created_at, last_used_at, active_sessions, current]
+      properties:
+        id: { type: string, format: uuid }
+        device_name: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, 'null'], format: date-time }
+        active_sessions: { type: integer }
+        current: { type: boolean }
+    RecoveryStatus:
+      type: object
+      required: [recovery_case_id, status]
+      properties:
+        recovery_case_id: { type: string, format: uuid }
+        status: { type: string, enum: [APPROVED, REVIEW_REQUIRED, COMPLETED, REJECTED] }

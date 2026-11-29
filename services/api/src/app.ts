@@ -1,4 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module.js';
+import type { AppConfig } from './config.js';
 
 export const API_PREFIX = 'v1';
 
@@ -11,4 +14,11 @@ export function configureApp(app: INestApplication): INestApplication {
   app.setGlobalPrefix(API_PREFIX);
   app.enableShutdownHooks();
   return app;
+}
+
+/** Builds a configured application (used by main.ts and by end-to-end tests). */
+export async function createApp(config: AppConfig): Promise<INestApplication> {
+  return configureApp(
+    await NestFactory.create(AppModule.forRoot(config), { logger: ['error', 'warn'] }),
+  );
 }

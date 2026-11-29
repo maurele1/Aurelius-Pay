@@ -28,7 +28,15 @@ describe('GET /v1/health', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [AppModule.forRoot(loadConfig({ APP_ENV: 'test', PORT: '1' }))],
+      imports: [
+        AppModule.forRoot(
+          loadConfig({
+            APP_ENV: 'test',
+            PORT: '1',
+            PIN_PEPPER: Buffer.alloc(32).toString('base64'),
+          }),
+        ),
+      ],
     }).compile();
     app = configureApp(moduleRef.createNestApplication());
     await app.init();

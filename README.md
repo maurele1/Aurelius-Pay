@@ -4,7 +4,7 @@ Application de paiement pour les résidents du Cameroun et la diaspora.
 Le cahier des charges (`docs/spec/`) est la référence. Les règles de travail sont dans `CLAUDE.md`,
 les phases dans `docs/BUILD_PLAN.md`, les décisions ouvertes dans `docs/decisions/README.md`.
 
-> Étape actuelle : **Phase 1 (registre comptable)**. Aucun vrai partenaire (banque, mobile money, facturier…)
+> Étape actuelle : **Phase 2 (identité, comptes, PIN, passkeys)**. Aucun vrai partenaire (banque, mobile money, facturier…)
 > n'est connecté. Tous les connecteurs futurs seront simulés et refuseront de démarrer en production.
 
 ## 1. Outils à installer (une fois)
@@ -19,6 +19,7 @@ les phases dans `docs/BUILD_PLAN.md`, les décisions ouvertes dans `docs/decisio
 ```bash
 pnpm install                 # installe toutes les dépendances du monorepo
 cp .env.example .env         # valeurs de développement, jamais de vrais secrets
+# puis remplir PIN_PEPPER dans .env avec : openssl rand -base64 32
 docker compose up -d --wait  # PostgreSQL 17 (port 5432) + Redis 7 (port 6379)
 pnpm db:migrate              # crée les tables du registre comptable
 pnpm dev:api                 # API NestJS sur http://localhost:3000
@@ -90,3 +91,16 @@ PostgreSQL lui-même (voir `docs/decisions/ADR-0001-ledger.md`) :
 
 Le service `LedgerService` (`services/api/src/ledger`) est interne : aucune route HTTP n'expose le
 registre. Les modules de paiement l'utiliseront à partir de la Phase 3.
+
+## 7. Identité, connexion et PIN (Phase 2)
+
+- Inscription sans téléphone ni SMS : langue, pays (CM pour l'instant) et conditions acceptées.
+- Connexion par passkey (WebAuthn) : le serveur vérifie lui-même chaque signature.
+- PIN de paiement à 6 chiffres : codes trop simples refusés, stockage argon2id avec poivre secret,
+  verrouillage progressif après 5 échecs.
+- Récupération sans SMS : 10 codes de secours à usage unique, sinon examen humain.
+- Numéro de compte `APCM…` avec chiffres de contrôle, jamais réutilisé.
+- Le KYC est **simulé** (indicateur `simulation: true`) et refuse de démarrer en production.
+
+Détails : `docs/decisions/ADR-0002-identity-access.md`. Les valeurs provisoires (durées, verrouillage)
+sont listées dans `docs/decisions/README.md`.
