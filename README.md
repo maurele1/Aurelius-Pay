@@ -1,25 +1,78 @@
-# AURELIUS PAY — Claude Code starter kit
+# AURELIUS PAY
 
-## 1. Install the tools (once)
-- Node.js 22 LTS, pnpm (`npm install -g pnpm`), Git, Docker Desktop
-- Claude Code (macOS/Linux): `curl -fsSL https://claude.ai/install.sh | bash`
-  (Windows PowerShell: `irm https://claude.ai/install.ps1 | iex`). Check with `claude --version`.
-- Android Studio and/or Xcode later, for the mobile apps
+Application de paiement pour les résidents du Cameroun et la diaspora.
+Le cahier des charges (`docs/spec/`) est la référence. Les règles de travail sont dans `CLAUDE.md`,
+les phases dans `docs/BUILD_PLAN.md`, les décisions ouvertes dans `docs/decisions/README.md`.
 
-## 2. Start the project
+> Étape actuelle : **Phase 0 (squelette)**. Aucun vrai partenaire (banque, mobile money, facturier…)
+> n'est connecté. Tous les connecteurs futurs seront simulés et refuseront de démarrer en production.
+
+## 1. Outils à installer (une fois)
+
+- Node.js 22 LTS (`.nvmrc`)
+- pnpm 10 : `npm install -g pnpm` (ou `corepack enable`)
+- Docker Desktop (pour PostgreSQL et Redis)
+- Git
+
+## 2. Démarrer en local
+
+```bash
+pnpm install                 # installe toutes les dépendances du monorepo
+cp .env.example .env         # valeurs de développement, jamais de vrais secrets
+docker compose up -d --wait  # PostgreSQL 17 (port 5432) + Redis 7 (port 6379)
+pnpm dev:api                 # API NestJS sur http://localhost:3000
 ```
-unzip aurelius-pay-starter.zip
-cd aurelius-pay
-git init && git add . && git commit -m "Spec and project rules"
-claude
+
+Vérifier que l'API répond :
+
+```bash
+curl -i http://localhost:3000/v1/health
+# {"status":"ok","service":"aurelius-pay-api","environment":"development","time":"..."}
 ```
-Claude Code reads `CLAUDE.md` automatically every session.
 
-## 3. Build
-Open `docs/BUILD_PLAN.md` and paste the prompts one phase at a time.
+Chaque réponse porte un en-tête `X-Correlation-Id` (cahier des charges ch. 18).
 
-## What's in here
-- `CLAUDE.md` — the rules Claude Code follows (stack, money rules, security rules)
-- `docs/spec/` — your cahier des charges (PDF + text Claude can search)
-- `docs/BUILD_PLAN.md` — phase-by-phase prompts
-- `docs/decisions/README.md` — the DEC-01…DEC-20 register to fill in
+Arrêter la base : `docker compose down` (ajouter `-v` pour effacer les données locales).
+
+## 3. Commandes utiles
+
+| Commande            | Effet                                  |
+| ------------------- | -------------------------------------- |
+| `pnpm lint`         | ESLint sur tout le dépôt               |
+| `pnpm format`       | Formate le code avec Prettier          |
+| `pnpm format:check` | Vérifie le formatage sans modifier     |
+| `pnpm typecheck`    | TypeScript strict, sans compiler       |
+| `pnpm test`         | Lance tous les tests (Vitest)          |
+| `pnpm build`        | Compile l'API dans `services/api/dist` |
+
+La CI GitHub (`.github/workflows/ci.yml`) lance formatage, lint, typecheck, tests et build sur
+chaque pull request et sur `main`.
+
+## 4. Organisation du dépôt (cahier des charges ch. 19)
+
+| Chemin                 | Contenu                                      | État         |
+| ---------------------- | -------------------------------------------- | ------------ |
+| `services/api`         | API NestJS, monolithe modulaire              | `/v1/health` |
+| `services/workers`     | Tâches asynchrones (outbox, notifications)   | Phase 3      |
+| `apps/customer-mobile` | App des particuliers (Expo)                  | Phase 4      |
+| `apps/agent-mobile`    | App des agents (Expo)                        | Phase 6      |
+| `apps/business-web`    | Portail entreprises (Next.js)                | Phase 5      |
+| `apps/operations-web`  | Administration interne séparée (Next.js)     | Phase 8      |
+| `packages/contracts`   | Contrat OpenAPI et types partagés            | `/v1/health` |
+| `packages/ui`          | Composants et traductions FR/EN              | Phase 4      |
+| `packages/security`    | Authentificateurs et utilitaires de sécurité | Phase 2      |
+| `database/migrations`  | Schéma, contraintes, droits                  | Phase 1      |
+| `infrastructure`       | Environnements et déploiements               | DEC-16       |
+| `tests/financial`      | Invariants du registre, concurrence          | Phase 1      |
+| `tests/contracts`      | Tests de contrat API et prestataires         |              |
+| `tests/e2e`            | Parcours complets par rôle                   |              |
+| `docs/decisions`       | Registre des décisions DEC-01…DEC-20         |              |
+| `docs/runbooks`        | Procédures d'exploitation                    |              |
+
+## 5. Choix techniques de la Phase 0
+
+- **TypeScript 6** en mode strict (`tsconfig.base.json`), modules ES (`NodeNext`).
+- **NestJS 12** (dernière version, ESM uniquement), servi sous le préfixe `/v1`.
+- **Vitest** pour les tests, avec SWC pour les décorateurs NestJS.
+- `APP_ENV` doit valoir `development`, `test`, `staging` ou `production` ; toute autre valeur
+  empêche l'API de démarrer.

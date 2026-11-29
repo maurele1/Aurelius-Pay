@@ -1,0 +1,6 @@
+{
+  "name": "@aurelius/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "OpenAPI contract and shared types (spec ch. 18)"
+}
