@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { expect } from 'vitest';
 import { bootstrapAccessAdmins } from '../../../services/api/src/operations/bootstrap.js';
+import { createStaffLink, createStaffMember } from '../../../services/api/src/operations/staff.js';
 import { FakeAuthenticator } from './fake-authenticator.js';
 import { bearer, type Http } from './harness.js';
 
@@ -87,4 +88,70 @@ export async function enrollStaff(
   const approved = await decide(http, b, created.body.request_id as string);
   expect(approved.status).toBe(201);
   return enroll(http, approved.body.enrollment_code as string);
+}
+
+/**
+ * Test-only: a staff member with these roles, created as the schema owner (as the bootstrap
+ * command does), then enrolled on the portal. Never an access administrator, so the specs that
+ * count administrators are not affected. `customerUserId` links their own customer account.
+ */
+export async function seedStaff(
+  http: Http,
+  owner: pg.Pool,
+  roles: string[],
+  customerUserId: string | null = null,
+): Promise<StaffUser> {
+  if (roles.includes('ACCESS_ADMIN')) throw new Error('seedStaff never creates administrators');
+  const client = await owner.connect();
+  let code: string;
+  try {
+    // The database grants a role only through an approved request (or ACCESS_ADMIN from the
+    // bootstrap). For test fixtures only, the guard is off inside this one transaction: the
+    // table stays locked meanwhile, so no other session ever sees it disabled.
+    await client.query('BEGIN');
+    const userId = await createStaffMember(client, {
+      displayName: `Test ${roles.join(' ')}`,
+      language: 'fr',
+      customerUserId,
+    });
+    await client.query('ALTER TABLE app.staff_role_grants DISABLE TRIGGER staff_role_grants_guard');
+    for (const role of roles) {
+      await client.query(
+        `INSERT INTO app.staff_role_grants (staff_user_id, role) VALUES ($1, $2)`,
+        [userId, role],
+      );
+    }
+    await client.query('ALTER TABLE app.staff_role_grants ENABLE TRIGGER staff_role_grants_guard');
+    code = (await createStaffLink(client, userId, null)).code;
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+  return enroll(http, code);
+}
+
+/** A one-person decision on a case (fresh passkey check: the enrollment session is recent). */
+export function decideCase(
+  http: Http,
+  staff: StaffUser,
+  type: string,
+  id: string,
+  decision: string,
+  note = 'Vérifié selon la procédure',
+) {
+  return http()
+    .post(`/v1/ops/cases/${type}/${id}/decisions`)
+    .set(bearer(staff.accessToken))
+    .send({ decision, note });
+}
+
+export function openCase(http: Http, staff: StaffUser, type: string, id: string) {
+  return http().get(`/v1/ops/cases/${type}/${id}`).set(bearer(staff.accessToken));
+}
+
+export function queue(http: Http, staff: StaffUser, type: string) {
+  return http().get(`/v1/ops/queues/${type}`).set(bearer(staff.accessToken));
 }
