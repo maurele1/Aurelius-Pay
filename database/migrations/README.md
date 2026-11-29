@@ -16,6 +16,7 @@ Numbered SQL files (`0001_name.sql`), applied in order, each in its own transact
 | `0005_organizations.sql`            | Organizations (SIMULATED KYB), one holder per payment account, memberships that are revoked never deleted (last owner kept), locations, tills, session audience, device links (ADR-0005)                                              |
 | `0006_invoices.sql`                 | SIMULATED billers, invoices and payment requests (immutable amount, no overpayment), invoice payments with the biller's confirmation as a separate state, payment links, invoice and location targets on quotes and orders (ADR-0006) |
 | `0007_refunds.sql`                  | Refund quotes and orders linked to a completed payment, back to the original payer only, capped at what was paid, two-person rule above the threshold, single-use approval proofs (ADR-0007)                                          |
+| `0008_agents.sql`                   | Agents (SIMULATED licence, float as an AGENT_LIABILITY account, CASH points), AGENT sessions, tills and counts, liquidity requests credited only on a verified settlement, cash deposits, versioned agent commissions (ADR-0008)      |
 
 `database/seeds/placeholder_pricing.sql` holds the FICTIONAL fee and tax used in development and
 tests (`pnpm db:seed`). It refuses `APP_ENV=production`.

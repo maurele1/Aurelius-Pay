@@ -75,3 +75,34 @@ VALUES ('FICTIONAL_TAX_ON_REFUND_FEE', 1, 'CM', 'REFUND', 'XAF',
   'PAYER', 'FICTIONAL_COLLECTOR', 'FEE', 0, 1000, 0, NULL, 'DOWN', '2026-01-01T00:00:00Z', true,
   'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
 ON CONFLICT (tax_code, version) DO NOTHING;
+
+-- Phase 6 part 1 (approved by Marc on 2026-11-29, decision 3 of the Phase 6 plan): a cash deposit
+-- is free for the customer. That is an explicit FICTIONAL rule at 0, never a missing rule read as
+-- zero. The agent earns a FICTIONAL commission paid by the platform, posted on its own lines.
+-- DEC-08 (fees and agent commissions) and DEC-09 (taxes) remain open.
+INSERT INTO app.fee_rules (rule_code, version, operation_type, country, currency, channel,
+  min_amount_minor, max_amount_minor, fixed_minor, rate_bp, floor_minor, cap_minor, rounding,
+  effective_from, placeholder, justification, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_CASH_DEPOSIT_FEE', 1, 'CASH_DEPOSIT', 'CM', 'XAF', 'APP',
+  1, NULL, 0, 0, 0, 0, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'PLACEHOLDER (simulation): a cash deposit is free for the customer. Not a real price (DEC-08).',
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
+ON CONFLICT (rule_code, version) DO NOTHING;
+
+INSERT INTO app.tax_rules (tax_code, version, jurisdiction, operation_type, currency, legal_basis,
+  liable_party, collector, base, fixed_minor, rate_bp, threshold_minor, cap_minor, rounding,
+  effective_from, placeholder, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_TAX_ON_CASH_DEPOSIT_FEE', 1, 'CM', 'CASH_DEPOSIT', 'XAF',
+  'PLACEHOLDER (simulation): fictional 10 % tax on the deposit fee (which is 0). No legal basis; not a real tax (DEC-09).',
+  'PAYER', 'FICTIONAL_COLLECTOR', 'FEE', 0, 1000, 0, NULL, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
+ON CONFLICT (tax_code, version) DO NOTHING;
+
+INSERT INTO app.agent_commission_rules (rule_code, version, operation_type, country, currency,
+  fixed_minor, rate_bp, cap_minor, rounding, effective_from, placeholder, justification,
+  prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_DEPOSIT_COMMISSION', 1, 'CASH_DEPOSIT', 'CM', 'XAF',
+  0, 50, 2500, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'PLACEHOLDER (simulation): fictional agent commission of 0.5 % of the deposit, cap 2 500 XAF, paid by the platform. Not a real commission (DEC-08).',
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
+ON CONFLICT (rule_code, version) DO NOTHING;
