@@ -10,6 +10,7 @@ import { runLedgerCheck } from './ledger-check.js';
 import { stdoutLog } from './log.js';
 import { SimulatedNotificationConnector } from './notification.connector.js';
 import { processOutboxBatch } from './outbox-worker.js';
+import { purgeExpired } from './purge.js';
 import { expireReviewOrders } from './review-expiry.js';
 
 const LOCAL_DATABASE_URL = 'postgres://aurelius:aurelius_dev@localhost:5432/aurelius';
@@ -40,6 +41,7 @@ async function main(): Promise<void> {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   let nextExpiry = 0;
+  let nextPurge = 0;
   while (!stopping) {
     if (Date.now() >= nextExpiry) {
       const expired = await expireReviewOrders(pool);
@@ -55,6 +57,11 @@ async function main(): Promise<void> {
       if (check?.status === 'FAILED')
         stdoutLog.warn('daily ledger check found discrepancies', check);
       nextExpiry = Date.now() + 60_000;
+    }
+    if (Date.now() >= nextPurge) {
+      const purged = await purgeExpired(pool);
+      if (purged > 0) stdoutLog.info('purged expired rows', { count: purged });
+      nextPurge = Date.now() + 3600_000;
     }
     const n = await processOutboxBatch(pool, connector, stdoutLog);
     if (n === 0) await sleep(2000);
