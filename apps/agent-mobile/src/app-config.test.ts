@@ -7,7 +7,7 @@ function load(env: Record<string, string>): ExpoConfig {
   try {
     let config: ExpoConfig | undefined;
     jest.isolateModules(() => {
-      config = (jest.requireActual('../app.config') as { default: ExpoConfig }).default;
+      config = jest.requireActual<{ default: ExpoConfig }>('../app.config').default;
     });
     return config!;
   } finally {

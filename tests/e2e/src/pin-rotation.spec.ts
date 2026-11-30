@@ -90,7 +90,7 @@ describe('voluntary PIN change (L-5)', () => {
     const statuses = results.map((r) => r.status).sort();
     expect(statuses).toEqual([200, 422]);
     expect(results.find((r) => r.status === 422)!.body.error.code).toBe('PIN_INVALID');
-    const winner = results[0]!.status === 200 ? '205847' : '918273';
+    const winner = results[0].status === 200 ? '205847' : '918273';
     await change(before.http, user.accessToken, winner, '730291').expect(200);
   });
 });
