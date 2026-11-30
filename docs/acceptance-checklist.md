@@ -1,6 +1,7 @@
 # Acceptance checklist — spec ch. 25
 
-- Date: 2026-11-30. Code at `main` after Phase 9 part 1 (security review).
+- Date: 2026-11-30. Code at `main` after Phase 9 part 1 (security review); TC-G05 updated with
+  PR 23 (account closure and data rights).
 - Each scenario of spec ch. 25 gets one status, with the tests that prove it or what is
   missing. Test paths are relative to `tests/` unless they start with `apps/` or `services/`.
 - Run everything with `pnpm -r --no-bail test` (needs `TEST_DATABASE_URL`).
@@ -28,8 +29,8 @@ ces essais". This table is the evidence we have so far, not a sign-off.
 | D — business services and groups (12)     | 10     | 1       | 0       | 0     | 1       |
 | E — taxes (10)                            | 5      | 3       | 1       | 0     | 1       |
 | F — fraud and internal controls (10)      | 6      | 2       | 0       | 1     | 1       |
-| G — service quality and data (6)          | 0      | 2       | 1       | 3     | 0       |
-| **Total (72)**                            | **51** | **10**  | **2**   | **4** | **5**   |
+| G — service quality and data (6)          | 0      | 3       | 0       | 3     | 0       |
+| **Total (72)**                            | **51** | **11**  | **1**   | **4** | **5**   |
 
 ## A — Identity and authorizations
 
@@ -129,14 +130,14 @@ ces essais". This table is the evidence we have so far, not a sign-off.
 
 ## G — Service quality and data
 
-| ID     | Scenario                                      | Status  | Evidence or gap                                                                                                               |
-| ------ | --------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| TC-G01 | Reference load and peak                       | Human   | Needs a load test on the target hosting                                                                                       |
-| TC-G02 | Component loss and restore                    | Human   | Needs the target hosting                                                                                                      |
-| TC-G03 | Screen reader, large text, French and English | Partial | French and English everywhere, with a key parity test in each app. Missing: a human test with a screen reader and large text. |
-| TC-G04 | Modest phone and intermittent network         | Partial | No duplicate after a network loss (TC-C08 tests). Missing: a human test on a modest phone.                                    |
-| TC-G05 | Closure and data-rights request               | Missing | Account closure and the data-rights flow are not built yet                                                                    |
-| TC-G06 | ASVS/MASVS review and penetration test        | Human   | Self-review done (`docs/security-review.md`); the independent review and the penetration test are still to do                 |
+| ID     | Scenario                                      | Status  | Evidence or gap                                                                                                                                                                                                                                                                                                                                                  |
+| ------ | --------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TC-G01 | Reference load and peak                       | Human   | Needs a load test on the target hosting                                                                                                                                                                                                                                                                                                                          |
+| TC-G02 | Component loss and restore                    | Human   | Needs the target hosting                                                                                                                                                                                                                                                                                                                                         |
+| TC-G03 | Screen reader, large text, French and English | Partial | French and English everywhere, with a key parity test in each app. Missing: a human test with a screen reader and large text.                                                                                                                                                                                                                                    |
+| TC-G04 | Modest phone and intermittent network         | Partial | No duplicate after a network loss (TC-C08 tests). Missing: a human test on a modest phone.                                                                                                                                                                                                                                                                       |
+| TC-G05 | Closure and data-rights request               | Partial | `e2e/closure` (refused with money or a wrong PIN; frozen wallet from the request; support closes, nothing deleted, number kept, no sign-in; refusal; database guards; money arriving at the same moment; export, rectification answered, cap of 3), `apps/customer-mobile` privacy test. Missing: the deletion schedule waits for the retention matrix (DEC-17). |
+| TC-G06 | ASVS/MASVS review and penetration test        | Human   | Self-review done (`docs/security-review.md`); the independent review and the penetration test are still to do                                                                                                                                                                                                                                                    |
 
 ## Requirements trace (REQ-01 to REQ-12)
 
@@ -158,7 +159,7 @@ ces essais". This table is the evidence we have so far, not a sign-off.
 
 1. TC-A03: record a security event when a user asks for another organization's object.
 2. TC-D04: open a reconciliation item when a bill stays unconfirmed past its deadline.
-3. TC-G05: account closure and the data-rights request (needs the legal retention matrix).
+3. TC-G05: done in PR 23 except the deletion schedule (needs the legal retention matrix, DEC-17).
 4. TC-E09: a revenue view that excludes customer funds and taxes.
 5. TC-E07: tax period declaration linked to its remittance proof (needs the tax decisions).
 6. TC-E06: a test that a call from a foreign address prices with the account's jurisdiction.
