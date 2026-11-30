@@ -103,6 +103,7 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Audit trail: 100 rows per page, CSV export at most 10 000 rows (ADR-0015) | `services/api/src/operations/operations.policy.ts` | Audit, security team | 2026-11-29 |
 | Public endpoints: 30 calls per minute per client per endpoint; identity-review recovery: 3 cases per account number per day; client address from `TRUST_PROXY_HOPS` proxies (Phase 9, security review H-2) | `services/api/src/config.ts`, `services/api/src/access/access.policy.ts` | DEC-06, security team | 2026-11-30 |
 | Security notices to the holder carry a code only (no amount, no name); delivery waits for the notification provider (Phase 9, H-1) | `database/migrations/0015_hardening.sql` | DEC-11, security team | 2026-11-30 |
+| Verified-link domain `APP_LINK_DOMAIN` (universal links, App Links, passkey credentials) is a build setting with no value yet; production builds refuse to start without it. Link paths `/pay` (customer) and `/agent` (agent) (security review L-2) | `apps/customer-mobile/app.config.ts`, `apps/agent-mobile/app.config.ts` | DEC-01 (domain), DEC-06 | 2026-11-30 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
 | Terms version `2026-11-draft` (no real terms yet) | `accounts.policy.ts` | Legal | 2026-11-29 |
