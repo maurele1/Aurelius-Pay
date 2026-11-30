@@ -4,6 +4,7 @@ import { isValidAccountNumber } from '../accounts/account-number.js';
 import { ApiError } from '../common/api-error.js';
 import { AuditService } from '../common/audit.service.js';
 import { inTransaction } from '../common/db.js';
+import { RateLimitService } from '../common/rate-limit.service.js';
 import { hashToken, newToken, tokenKind } from '../common/tokens.js';
 import { PG_POOL } from '../tokens.js';
 import { ACCESS_POLICY } from './access.policy.js';
@@ -22,6 +23,7 @@ export class RecoveryService {
     @Inject(PG_POOL) private readonly pool: pg.Pool,
     private readonly backupCodes: BackupCodesService,
     private readonly audit: AuditService,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   async create(
@@ -49,16 +51,40 @@ export class RecoveryService {
       : undefined;
 
     if (!input.backupCode) {
-      const secret = newToken('rcs');
-      const { rows } = await this.pool.query<{ id: string }>(
-        `INSERT INTO app.recovery_cases (user_id, method, status, case_secret_hash)
-         VALUES ($1, 'IDENTITY_REVIEW', 'REVIEW_REQUIRED', $2)
-         RETURNING id`,
-        [owner ?? null, secret.hash],
+      // Each review opens a case for a person to examine: a few per account number per day, counted
+      // whether or not the number exists, so the answer reveals nothing (finding H-2).
+      await this.rateLimit.hit(
+        `recovery-review:${number}`,
+        ACCESS_POLICY.recoveryReviewsPerDay,
+        24 * 3600,
       );
+      const secret = newToken('rcs');
+      const id = await inTransaction(this.pool, async (db) => {
+        const { rows } = await db.query<{ id: string }>(
+          `INSERT INTO app.recovery_cases (user_id, method, status, case_secret_hash)
+           VALUES ($1, 'IDENTITY_REVIEW', 'REVIEW_REQUIRED', $2)
+           RETURNING id`,
+          [owner ?? null, secret.hash],
+        );
+        // The holder is told that someone asked to recover the account (finding H-1).
+        if (owner) {
+          await this.audit.record(
+            {
+              actorUserId: null,
+              action: 'RECOVERY_REQUESTED',
+              objectType: 'recovery_case',
+              objectId: rows[0]!.id,
+              correlationId,
+              details: { holder_user_id: owner, method: 'IDENTITY_REVIEW' },
+            },
+            db,
+          );
+        }
+        return rows[0]!.id;
+      });
       // Shown once; the same answer whether or not the number exists.
       return {
-        recovery_case_id: rows[0]!.id,
+        recovery_case_id: id,
         status: 'REVIEW_REQUIRED' as const,
         case_secret: secret.token,
       };

@@ -7,7 +7,7 @@ import { loadConfig } from './config.js';
 
 async function bootstrap(): Promise<void> {
   const config = loadConfig();
-  const app = configureApp(await NestFactory.create(AppModule.forRoot(config)));
+  const app = configureApp(await NestFactory.create(AppModule.forRoot(config)), config);
   await app.listen(config.port);
   new Logger('Bootstrap').log(`API listening on port ${config.port} (APP_ENV=${config.appEnv})`);
 }

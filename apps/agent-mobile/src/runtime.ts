@@ -8,10 +8,12 @@ import * as SecureStore from 'expo-secure-store';
 import { AgentApi } from './api/client';
 import type { Services } from './services';
 
+// Tokens and keys stay on this phone: never restored to another device from a backup.
+const ONLY_HERE = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const secure = {
-  get: (k: string) => SecureStore.getItemAsync(k),
-  set: (k: string, v: string) => SecureStore.setItemAsync(k, v),
-  remove: (k: string) => SecureStore.deleteItemAsync(k),
+  get: (k: string) => SecureStore.getItemAsync(k, ONLY_HERE),
+  set: (k: string, v: string) => SecureStore.setItemAsync(k, v, ONLY_HERE),
+  remove: (k: string) => SecureStore.deleteItemAsync(k, ONLY_HERE),
 };
 
 /** The real services of the app; tests build fakes instead (src/test). */

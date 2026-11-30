@@ -20,7 +20,8 @@ const config: ExpoConfig = {
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   ios: { bundleIdentifier: 'pay.aurelius.agent', supportsTablet: false },
-  android: { package: 'pay.aurelius.agent' },
+  // No cloud or adb backup of the app's data (tokens, simulated keys): MASVS-STORAGE.
+  android: { package: 'pay.aurelius.agent', allowBackup: false },
   plugins: [
     'expo-router',
     'expo-secure-store',

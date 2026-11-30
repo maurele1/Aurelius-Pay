@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.16.0
+  version: 0.17.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -10,6 +10,9 @@ info:
     Every financial create requires an Idempotency-Key header (same key + different request =
     IDEMPOTENCY_CONFLICT). The server computes all fees, taxes and totals; while pricing comes from
     fictional placeholder rules, quotes and orders carry "simulation": true.
+    Every response is sent with Cache-Control: no-store. Each client is rate limited per public
+    endpoint (RATE_LIMITED, 429, with details.retry_after_seconds). Sensitive changes to an account
+    (passkeys, PIN, recovery, backup codes) queue a "security.notice" to its holder.
 servers:
   - url: /
 security:
@@ -65,6 +68,7 @@ paths:
                   registration_token_expires_at: { type: string, format: date-time }
                   next_step: { type: string, enum: [REGISTER_PASSKEY] }
         '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1/registrations/{id}/identity:
     post:
       operationId: submitIdentity
@@ -166,6 +170,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/WebAuthnOptions' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1/auth/passkeys/login:
     post:
       operationId: passkeyLogin
@@ -191,6 +196,7 @@ paths:
               schema: { $ref: '#/components/schemas/SessionTokens' }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1/auth/refresh:
     post:
       operationId: refreshSession
@@ -213,6 +219,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SessionTokens' }
         '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1/auth/device-links:
     post:
       operationId: createDeviceLink
@@ -276,6 +283,7 @@ paths:
                   expires_at: { type: string, format: date-time }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1/auth/logout:
     post:
       operationId: logout
@@ -465,6 +473,7 @@ paths:
                   next_step: { type: string, enum: [REGISTER_PASSKEY] }
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1/recovery-cases/{id}/evidence:
     post:
       operationId: addRecoveryEvidence
@@ -487,6 +496,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RecoveryStatus' }
         '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1/recovery-cases/{id}/status:
     get:
       operationId: getRecoveryStatus
@@ -499,6 +509,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RecoveryStatus' }
         '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
 
   /v1/accounts:
     get:
@@ -1845,6 +1856,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1/organizations/{id}/funding-requests:
     post:
       operationId: createFundingRequest

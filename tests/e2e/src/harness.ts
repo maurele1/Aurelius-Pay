@@ -12,8 +12,11 @@ export const BANK_KEY = Buffer.alloc(32, 11).toString('base64'); // test-only (s
 export const TERMS = '2026-11-draft';
 export const GOOD_PIN = '483920';
 
-/** Boots the real API against the throwaway database, plus an owner pool for inspection. */
-export function useApi() {
+/**
+ * Boots the real API against the throwaway database, plus an owner pool for inspection. Every
+ * test client shares one address, so the public rate limit is raised unless a test sets it.
+ */
+export function useApi(env: Record<string, string> = {}) {
   const ctx = {} as { app: Awaited<ReturnType<typeof createApp>>; owner: pg.Pool };
   beforeAll(async () => {
     const databaseUrl = inject('databaseUrl');
@@ -25,6 +28,8 @@ export function useApi() {
         PIN_PEPPER: PEPPER,
         PAYMENT_LINK_KEY: LINK_KEY,
         SIMULATED_BANK_KEY: BANK_KEY,
+        PUBLIC_RATE_LIMIT_PER_MINUTE: '1000000',
+        ...env,
       }),
     );
     await ctx.app.init();

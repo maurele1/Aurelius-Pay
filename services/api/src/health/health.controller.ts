@@ -1,5 +1,6 @@
 import { Controller, Get, Inject } from '@nestjs/common';
 import { Access } from '../access/access.decorators.js';
+import { NoRateLimit } from '../common/rate-limit.service.js';
 import { APP_CONFIG } from '../tokens.js';
 import type { AppConfig, AppEnv } from '../config.js';
 
@@ -17,6 +18,7 @@ export class HealthController {
 
   @Get()
   @Access('public')
+  @NoRateLimit()
   getHealth(): HealthResponse {
     return {
       status: 'ok',
