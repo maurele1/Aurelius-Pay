@@ -6,6 +6,7 @@ import { AuditService, type Queryable } from '../common/audit.service.js';
 import { inTransaction, isUniqueViolation } from '../common/db.js';
 import { PG_POOL } from '../tokens.js';
 import { CasesService, type CaseRequestInput } from './cases.service.js';
+import { FinanceService, type FinanceRequestInput, isFinanceRequest } from './finance.service.js';
 import { OPERATIONS_POLICY } from './operations.policy.js';
 import { createStaffLink, createStaffMember, roleConflict, type StaffRole } from './staff.js';
 
@@ -15,7 +16,11 @@ export type RequestKind =
   | 'ROLE_REVOKE'
   | 'STAFF_SUSPEND'
   | 'RECOVERY_APPROVAL'
-  | 'DISPUTE_CREDIT';
+  | 'DISPUTE_CREDIT'
+  | 'FEE_RULE_CHANGE'
+  | 'TAX_RULE_CHANGE'
+  | 'ADJUSTMENT'
+  | 'RECONCILIATION_CLOSE';
 
 export type RequestInput =
   | {
@@ -28,7 +33,8 @@ export type RequestInput =
     }
   | { kind: 'ROLE_GRANT' | 'ROLE_REVOKE'; reason: string; staff_user_id: string; role: StaffRole }
   | { kind: 'STAFF_SUSPEND'; reason: string; staff_user_id: string }
-  | CaseRequestInput;
+  | CaseRequestInput
+  | FinanceRequestInput;
 
 interface Staff {
   user_id: string;
@@ -62,14 +68,32 @@ const REQUEST_ROLE: Record<RequestKind, StaffRole> = {
   STAFF_SUSPEND: 'ACCESS_ADMIN',
   RECOVERY_APPROVAL: 'COMPLIANCE',
   DISPUTE_CREDIT: 'FINANCE',
+  FEE_RULE_CHANGE: 'FINANCE',
+  TAX_RULE_CHANGE: 'COMPLIANCE',
+  ADJUSTMENT: 'FINANCE',
+  RECONCILIATION_CLOSE: 'FINANCE',
 };
 /** Who prepares each kind (same table as app.ops_request_initiator_role). */
 const INITIATOR_ROLE: Record<RequestKind, StaffRole> = {
   ...REQUEST_ROLE,
   RECOVERY_APPROVAL: 'SUPPORT',
   DISPUTE_CREDIT: 'SUPPORT',
+  TAX_RULE_CHANGE: 'FINANCE',
 };
 const CASE_KINDS: readonly RequestKind[] = ['RECOVERY_APPROVAL', 'DISPUTE_CREDIT'];
+const FINANCE_KINDS: readonly RequestKind[] = [
+  'FEE_RULE_CHANGE',
+  'TAX_RULE_CHANGE',
+  'ADJUSTMENT',
+  'RECONCILIATION_CLOSE',
+];
+/** The queue a request's case belongs to. */
+const REQUEST_CASE_TYPE: Partial<Record<RequestKind, string>> = {
+  RECOVERY_APPROVAL: 'RECOVERY',
+  DISPUTE_CREDIT: 'DISPUTE',
+  ADJUSTMENT: 'RECONCILIATION',
+  RECONCILIATION_CLOSE: 'RECONCILIATION',
+};
 /** Who may read the staff list: access administrators and auditors. */
 const READERS: readonly StaffRole[] = ['ACCESS_ADMIN', 'AUDITOR'];
 
@@ -95,6 +119,7 @@ export class OperationsService {
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
     private readonly cases: CasesService,
+    private readonly finance: FinanceService,
   ) {}
 
   async me(userId: string) {
@@ -150,6 +175,8 @@ export class OperationsService {
       let customerUserId: string | null = null;
       if (input.kind === 'RECOVERY_APPROVAL' || input.kind === 'DISPUTE_CREDIT') {
         ({ caseId, customerUserId, payload } = await this.cases.prepareRequest(db, userId, input));
+      } else if (isFinanceRequest(input)) {
+        ({ caseId, customerUserId, payload } = await this.finance.prepare(db, userId, input));
       } else if (input.kind === 'STAFF_ENROLLMENT') {
         const roles = [...new Set(input.roles)];
         const conflict = roleConflict(roles);
@@ -213,7 +240,10 @@ export class OperationsService {
           ],
         )
         .catch((err: unknown) => {
-          if (isUniqueViolation(err, 'ops_requests_one_pending_per_case')) {
+          if (
+            isUniqueViolation(err, 'ops_requests_one_pending_per_case') ||
+            isUniqueViolation(err, 'ops_requests_one_pending_resolution')
+          ) {
             throw new ApiError('CONFLICT', 'A request is already pending on this case', {
               reason: 'REQUEST_PENDING',
             });
@@ -300,7 +330,7 @@ export class OperationsService {
       let code: { code: string; expires_at: string } | undefined;
       if (decision === 'APPROVE') {
         await this.markDecided(db, r.id, 'APPROVED', userId, note);
-        const applied = await this.apply(db, r);
+        const applied = await this.apply(db, { ...r, decided_by: userId });
         code = applied.code;
         await db.query('UPDATE app.ops_requests SET result = $2 WHERE id = $1', [
           r.id,
@@ -370,6 +400,7 @@ export class OperationsService {
     r: RequestRow,
   ): Promise<{ result: Record<string, unknown>; code?: { code: string; expires_at: string } }> {
     if (CASE_KINDS.includes(r.kind)) return { result: await this.cases.applyRequest(db, r) };
+    if (FINANCE_KINDS.includes(r.kind)) return { result: await this.finance.apply(db, r) };
     const subject = r.subject_user_id!;
     const target = await this.staff(db, subject, true);
     if (r.kind === 'STAFF_ENROLLMENT') {
@@ -584,12 +615,7 @@ export class OperationsService {
       payload: r.payload,
       subject: person(r.subject_user_id),
       case:
-        r.case_id === null
-          ? null
-          : {
-              case_type: r.kind === 'RECOVERY_APPROVAL' ? 'RECOVERY' : 'DISPUTE',
-              case_id: r.case_id,
-            },
+        r.case_id === null ? null : { case_type: REQUEST_CASE_TYPE[r.kind]!, case_id: r.case_id },
       initiated_by: person(r.initiated_by)!,
       decided_by: person(r.decided_by),
       decided_at: r.decided_at?.toISOString() ?? null,

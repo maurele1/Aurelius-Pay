@@ -41,6 +41,26 @@ export default function HomePage() {
                 <Link href="/requests">{t('home.auditor')}</Link>
               </p>
             ) : null}
+            {['FINANCE', 'COMPLIANCE', 'AUDITOR'].some((r) => me.roles.includes(r as never)) ? (
+              <section className="card" data-testid="finance-links">
+                <h3>{t('home.finance')}</h3>
+                <ul>
+                  <li>
+                    <Link href="/pricing">{t('nav.pricing')}</Link>
+                  </li>
+                  {me.roles.includes('FINANCE') || me.roles.includes('AUDITOR') ? (
+                    <li>
+                      <Link href="/checks">{t('nav.checks')}</Link>
+                    </li>
+                  ) : null}
+                  {me.roles.includes('AUDITOR') ? (
+                    <li>
+                      <Link href="/audit">{t('nav.audit')}</Link>
+                    </li>
+                  ) : null}
+                </ul>
+              </section>
+            ) : null}
             {queuesFor(me.roles).length > 0 ? (
               <section className="card">
                 <h3>{t('home.queues')}</h3>

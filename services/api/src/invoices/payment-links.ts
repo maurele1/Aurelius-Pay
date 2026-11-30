@@ -28,6 +28,8 @@ export function verifyPaymentLink(key: Buffer, token: string): string | null {
   const [, idPart, sig] = m as unknown as [string, string, string];
   const expected = mac(key, idPart);
   const given = Buffer.from(sig, 'base64url');
+  // Only the canonical spelling: unused low bits of the last character must not alias a token.
+  if (given.toString('base64url') !== sig) return null;
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
   const hex = Buffer.from(idPart, 'base64url').toString('hex');
   if (hex.length !== 32) return null;

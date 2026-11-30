@@ -5,15 +5,24 @@ import { LedgerModule } from '../ledger/ledger.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
 import { CasesController } from './cases.controller.js';
+import { AuditViewerService } from './audit-viewer.service.js';
 import { CasesService } from './cases.service.js';
+import { FinanceController } from './finance.controller.js';
+import { FinanceService } from './finance.service.js';
 import { OperationsController } from './operations.controller.js';
 import { OperationsService } from './operations.service.js';
 import { StaffAccessService } from './staff-access.service.js';
 
 @Module({
   imports: [AccessModule, AccountsModule, LedgerModule, OrganizationsModule, PaymentsModule],
-  controllers: [OperationsController, CasesController],
-  providers: [OperationsService, CasesService, StaffAccessService],
+  controllers: [OperationsController, CasesController, FinanceController],
+  providers: [
+    OperationsService,
+    CasesService,
+    FinanceService,
+    AuditViewerService,
+    StaffAccessService,
+  ],
   exports: [StaffAccessService],
 })
 export class OperationsModule {}

@@ -1836,7 +1836,7 @@ export interface paths {
         /** Two-person requests, newest first (ACCESS_ADMIN or AUDITOR). Stale ones expire after 7 days. */
         get: operations["listOpsRequests"];
         put?: never;
-        /** An ACCESS_ADMIN prepares a staff enrollment, a role grant or revocation, or a suspension; a second ACCESS_ADMIN must approve it. Needs a passkey check in the last 5 minutes. Refusals use details.reason: SELF_REQUEST (about oneself), ROLE_CONFLICT (AUDITOR holds no other role, ACCESS_ADMIN never FINANCE or FRAUD), ROLE_ALREADY_HELD, ROLE_NOT_HELD, STAFF_SUSPENDED, CUSTOMER_NOT_FOUND, CUSTOMER_ALREADY_LINKED, and for a case REQUEST_PENDING, CASE_NOT_TAKEN, CASE_DECIDED, CREDIT_TOO_HIGH, ACCOUNT_UNAVAILABLE, OWN_ACCOUNT. Case requests are prepared by support (RECOVERY_APPROVAL, DISPUTE_CREDIT). */
+        /** An ACCESS_ADMIN prepares a staff enrollment, a role grant or revocation, or a suspension; a second ACCESS_ADMIN must approve it. Needs a passkey check in the last 5 minutes. Refusals use details.reason: SELF_REQUEST (about oneself), ROLE_CONFLICT (AUDITOR holds no other role, ACCESS_ADMIN never FINANCE or FRAUD), ROLE_ALREADY_HELD, ROLE_NOT_HELD, STAFF_SUSPENDED, CUSTOMER_NOT_FOUND, CUSTOMER_ALREADY_LINKED, and for a case REQUEST_PENDING, CASE_NOT_TAKEN, CASE_DECIDED, CREDIT_TOO_HIGH, ACCOUNT_UNAVAILABLE, OWN_ACCOUNT. Case requests are prepared by support (RECOVERY_APPROVAL, DISPUTE_CREDIT). Finance requests (ADR-0015) are prepared by FINANCE: a fee change approved by another FINANCE member, a tax change by COMPLIANCE, an adjustment or a closing of a reconciliation item by another FINANCE member; their refusals add EFFECTIVE_DATE_PASSED, RULE_ALREADY_ENDED, RULE_OVERLAP (on approval), RULE_INVALID and ADJUSTMENT_WOULD_OVERDRAW. A rule made outside production is always a placeholder. */
         post: operations["createOpsRequest"];
         delete?: never;
         options?: never;
@@ -1894,6 +1894,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ops/pricing/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every version of every fee and tax rule, with its state (IN_EFFECT, PLANNED, ENDED, UNAPPROVED), who prepared and approved it, and the request behind it. FINANCE, COMPLIANCE, AUDITOR. */
+        get: operations["opsPricingRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/ledger-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The daily ledger checks (00:30 Douala time, for the day that ended), newest first. A FAILED check opened reconciliation items; nothing is corrected automatically. FINANCE, AUDITOR. */
+        get: operations["opsLedgerChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/reconciliation-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** FINANCE reports a partner settlement that does not match. It opens a reconciliation item (due in 2 days) and moves no money. Needs a passkey check in the last 5 minutes. */
+        post: operations["reportSettlementMismatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/audit/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The action log, newest first, 100 per page (next_before continues). AUDITOR only; every reading is itself logged (OPS_AUDIT_VIEWED). */
+        get: operations["opsAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/audit/events/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same filters as a CSV file (at most 10 000 rows). AUDITOR, passkey check in the last 5 minutes; logged as OPS_AUDIT_EXPORTED. Cells that a spreadsheet would run as a formula are prefixed with an apostrophe. */
+        get: operations["opsAuditEventsExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/audit/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The staff access log (who opened which customer's data, for which case and purpose), newest first. AUDITOR only; every reading is logged. */
+        get: operations["opsAuditAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/audit/access/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The staff access log as CSV (at most 10 000 rows), like the events export. */
+        get: operations["opsAuditAccessExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ops/queues/{type}": {
         parameters: {
             query?: never;
@@ -1901,7 +2020,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What waits in a queue, oldest first, without the customer's name or number (a case must be opened to see them). risk-review: FRAUD; recovery: SUPPORT, COMPLIANCE; kyc and kyb: COMPLIANCE; dispute: SUPPORT, FINANCE; AUDITOR reads all. */
+        /** What waits in a queue, oldest first, without the customer's name or number (a case must be opened to see them). risk-review: FRAUD; recovery: SUPPORT, COMPLIANCE; kyc and kyb: COMPLIANCE; dispute: SUPPORT, FINANCE; reconciliation: FINANCE; AUDITOR reads all. */
         get: operations["opsQueue"];
         put?: never;
         post?: never;
@@ -1918,7 +2037,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Open cases by case reference (DS-…) or AURELIUS account number only, never by a name (400 otherwise). Same rows as the queues the caller may read. Every search is audited. */
+        /** Open cases by case reference (DS-…, RC-…) or AURELIUS account number only, never by a name (400 otherwise). Same rows as the queues the caller may read. Every search is audited. */
         get: operations["opsSearch"];
         put?: never;
         post?: never;
@@ -3093,7 +3212,7 @@ export interface components {
             /** Format: uuid */
             request_id: string;
             /** @enum {string} */
-            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND" | "RECOVERY_APPROVAL" | "DISPUTE_CREDIT";
+            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND" | "RECOVERY_APPROVAL" | "DISPUTE_CREDIT" | "FEE_RULE_CHANGE" | "TAX_RULE_CHANGE" | "ADJUSTMENT" | "RECONCILIATION_CLOSE";
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED";
             reason: string;
@@ -3103,7 +3222,7 @@ export interface components {
             subject: components["schemas"]["StaffRef"] | null;
             case: {
                 /** @enum {string} */
-                case_type: "RECOVERY" | "DISPUTE";
+                case_type: "RECOVERY" | "DISPUTE" | "RECONCILIATION";
                 /** Format: uuid */
                 case_id: string;
             } | null;
@@ -3121,7 +3240,78 @@ export interface components {
             created_at: string;
         };
         /** @enum {string} */
-        CaseType: "RISK_REVIEW" | "RECOVERY" | "KYC" | "KYB" | "DISPUTE";
+        CaseType: "RISK_REVIEW" | "RECOVERY" | "KYC" | "KYB" | "DISPUTE" | "RECONCILIATION";
+        FeeRuleInput: {
+            rule_code: string;
+            operation_type: components["schemas"]["PricedOperation"];
+            /** @enum {string} */
+            country: "CM";
+            /** @enum {string} */
+            currency: "XAF";
+            min_amount_minor: string;
+            max_amount_minor: string | null;
+            fixed_minor: string;
+            /** @description Basis points (1/10 000). */
+            rate_bp: number;
+            floor_minor: string;
+            cap_minor: string | null;
+            /** @enum {string} */
+            rounding: "DOWN" | "UP" | "HALF_UP";
+            /**
+             * Format: date-time
+             * @description In the future.
+             */
+            effective_from: string;
+            justification: string;
+        };
+        TaxRuleInput: {
+            tax_code: string;
+            /** @enum {string} */
+            jurisdiction: "CM";
+            operation_type: components["schemas"]["PricedOperation"];
+            /** @enum {string} */
+            currency: "XAF";
+            legal_basis: string;
+            collector: string;
+            /** @enum {string} */
+            base: "PRINCIPAL" | "FEE";
+            fixed_minor: string;
+            rate_bp: number;
+            threshold_minor: string;
+            cap_minor: string | null;
+            /** @enum {string} */
+            rounding: "DOWN" | "UP" | "HALF_UP";
+            /**
+             * Format: date-time
+             * @description In the future.
+             */
+            effective_from: string;
+        };
+        /** @enum {string} */
+        PricedOperation: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL" | "GROUP_CONTRIBUTION";
+        /** @description A fee rule (rule_code) or a tax rule (tax_code) version as stored; amounts are strings in minor units, rates in basis points. */
+        PricingRule: {
+            /** Format: uuid */
+            rule_id: string;
+            rule_code?: string;
+            tax_code?: string;
+            version: number;
+            /** @enum {string} */
+            state: "IN_EFFECT" | "PLANNED" | "ENDED" | "UNAPPROVED";
+            /** Format: date-time */
+            effective_from: string;
+            /** Format: date-time */
+            effective_to: string | null;
+            placeholder: boolean;
+            prepared_by?: string;
+            approved_by?: string | null;
+            /** Format: date-time */
+            approved_at?: string | null;
+            /** Format: uuid */
+            request_id?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         QueueItem: {
             case_type: components["schemas"]["CaseType"];
             /** Format: uuid */
@@ -3158,8 +3348,11 @@ export interface components {
             /** Format: uuid */
             pending_request_id: string | null;
             allowed_decisions: string[];
-            /** @enum {string|null} */
-            can_request: "RECOVERY_APPROVAL" | "DISPUTE_CREDIT" | null;
+            /**
+             * @description ADJUSTMENT on a reconciliation item means either an ADJUSTMENT or a RECONCILIATION_CLOSE request may be prepared.
+             * @enum {string|null}
+             */
+            can_request: "RECOVERY_APPROVAL" | "DISPUTE_CREDIT" | "ADJUSTMENT" | null;
             max_credit_minor: string | null;
             simulation: boolean;
         };
@@ -3179,7 +3372,7 @@ export interface components {
         /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
         IdempotencyKey: string;
         Id: string;
-        CaseType: "risk-review" | "recovery" | "kyc" | "kyb" | "dispute";
+        CaseType: "risk-review" | "recovery" | "kyc" | "kyb" | "dispute" | "reconciliation";
         LocationId: string;
         Limit: number;
     };
@@ -7028,6 +7221,48 @@ export interface operations {
                     /** Format: uuid */
                     dispute_id: string;
                     amount_minor: string;
+                } | {
+                    /** @enum {string} */
+                    kind: "FEE_RULE_CHANGE";
+                    reason: string;
+                    /** @enum {string} */
+                    action: "NEW_VERSION";
+                    rule: components["schemas"]["FeeRuleInput"];
+                } | {
+                    /** @enum {string} */
+                    kind: "TAX_RULE_CHANGE";
+                    reason: string;
+                    /** @enum {string} */
+                    action: "NEW_VERSION";
+                    rule: components["schemas"]["TaxRuleInput"];
+                } | {
+                    /** @enum {string} */
+                    kind: "FEE_RULE_CHANGE" | "TAX_RULE_CHANGE";
+                    reason: string;
+                    /** @enum {string} */
+                    action: "END";
+                    /** Format: uuid */
+                    rule_id: string;
+                    /** Format: date-time */
+                    ends_at: string;
+                } | {
+                    /** @enum {string} */
+                    kind: "ADJUSTMENT";
+                    reason: string;
+                    /** Format: uuid */
+                    reconciliation_item_id: string;
+                    account_number: string;
+                    /** @enum {string} */
+                    direction: "CREDIT" | "DEBIT";
+                    /** @enum {string} */
+                    counterpart: "SUSPENSE" | "LOSSES_AND_RETURNS";
+                    amount_minor: string;
+                } | {
+                    /** @enum {string} */
+                    kind: "RECONCILIATION_CLOSE";
+                    reason: string;
+                    /** Format: uuid */
+                    reconciliation_item_id: string;
                 };
             };
         };
@@ -7135,6 +7370,263 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    opsPricingRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        fee_rules: components["schemas"]["PricingRule"][];
+                        tax_rules: components["schemas"]["PricingRule"][];
+                        simulation: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    opsLedgerChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Checks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runs: {
+                            /** Format: uuid */
+                            run_id: string;
+                            /** Format: date */
+                            business_date: string;
+                            /** @enum {string} */
+                            status: "PASSED" | "FAILED";
+                            findings: number;
+                            /** Format: date-time */
+                            started_at: string;
+                            /** Format: date-time */
+                            finished_at: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    reportSettlementMismatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    currency: "XAF";
+                    /** @description Expected minus recorded, signed. */
+                    difference_minor: string;
+                    description: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Item opened */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        reconciliation_item_id: string;
+                        reference: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    opsAuditEvents: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                action?: string;
+                actor?: string;
+                object_type?: string;
+                object_id?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        events: {
+                            id: string;
+                            /** Format: date-time */
+                            at: string;
+                            actor: {
+                                /** Format: uuid */
+                                user_id: string;
+                                staff_name: string | null;
+                            } | null;
+                            action: string;
+                            object_type: string;
+                            object_id: string | null;
+                            correlation_id: string | null;
+                            details: {
+                                [key: string]: unknown;
+                            };
+                        }[];
+                        next_before: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    opsAuditEventsExport: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                action?: string;
+                actor?: string;
+                object_type?: string;
+                object_id?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    opsAuditAccess: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                staff?: string;
+                subject?: string;
+                case_type?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: {
+                            id: string;
+                            /** Format: date-time */
+                            at: string;
+                            staff: {
+                                /** Format: uuid */
+                                staff_user_id: string;
+                                display_name: string;
+                            };
+                            /** Format: uuid */
+                            subject_user_id: string;
+                            case_type: string;
+                            case_id: string;
+                            purpose: string;
+                        }[];
+                        next_before: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    opsAuditAccessExport: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                staff?: string;
+                subject?: string;
+                case_type?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     opsQueue: {

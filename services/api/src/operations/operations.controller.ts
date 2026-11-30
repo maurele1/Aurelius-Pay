@@ -9,6 +9,7 @@ import {
 } from '../access/access.decorators.js';
 import { uuid } from '../common/schemas.js';
 import { parseBody, UuidParam } from '../common/validation.js';
+import { OPERATION_TYPES } from './finance.service.js';
 import { OperationsService } from './operations.service.js';
 import { STAFF_ROLES } from './staff.js';
 
@@ -34,6 +35,69 @@ const requestSchema = z.discriminatedUnion('kind', [
     amount_minor: z.string().regex(/^[1-9][0-9]{0,15}$/),
   }),
 ]);
+const minor = z.string().regex(/^(0|[1-9][0-9]{0,15})$/);
+const positive = z.string().regex(/^[1-9][0-9]{0,15}$/);
+const code = z.string().regex(/^[A-Z0-9_]{3,64}$/);
+const rounding = z.enum(['DOWN', 'UP', 'HALF_UP']);
+const operationType = z.enum(OPERATION_TYPES);
+const effective = z.string().datetime({ offset: true });
+const feeRule = z.strictObject({
+  rule_code: code,
+  operation_type: operationType,
+  country: z.literal('CM'),
+  currency: z.literal('XAF'),
+  min_amount_minor: positive,
+  max_amount_minor: positive.nullable(),
+  fixed_minor: minor,
+  rate_bp: z.number().int().min(0).max(10_000),
+  floor_minor: minor,
+  cap_minor: minor.nullable(),
+  rounding,
+  effective_from: effective,
+  justification: z.string().trim().min(5).max(500),
+});
+const taxRule = z.strictObject({
+  tax_code: code,
+  jurisdiction: z.literal('CM'),
+  operation_type: operationType,
+  currency: z.literal('XAF'),
+  legal_basis: z.string().trim().min(5).max(500),
+  collector: z.string().regex(/^[A-Z0-9_]{2,64}$/),
+  base: z.enum(['PRINCIPAL', 'FEE']),
+  fixed_minor: minor,
+  rate_bp: z.number().int().min(0).max(10_000),
+  threshold_minor: minor,
+  cap_minor: minor.nullable(),
+  rounding,
+  effective_from: effective,
+});
+const ruleEnd = { reason, action: z.literal('END'), rule_id: uuid, ends_at: effective };
+const financeRequestSchema = z.union([
+  z.strictObject({
+    kind: z.literal('FEE_RULE_CHANGE'),
+    reason,
+    action: z.literal('NEW_VERSION'),
+    rule: feeRule,
+  }),
+  z.strictObject({
+    kind: z.literal('TAX_RULE_CHANGE'),
+    reason,
+    action: z.literal('NEW_VERSION'),
+    rule: taxRule,
+  }),
+  z.strictObject({ kind: z.enum(['FEE_RULE_CHANGE', 'TAX_RULE_CHANGE']), ...ruleEnd }),
+  z.strictObject({
+    kind: z.literal('ADJUSTMENT'),
+    reason,
+    reconciliation_item_id: uuid,
+    account_number: z.string().trim().min(10).max(40),
+    direction: z.enum(['CREDIT', 'DEBIT']),
+    counterpart: z.enum(['SUSPENSE', 'LOSSES_AND_RETURNS']),
+    amount_minor: positive,
+  }),
+  z.strictObject({ kind: z.literal('RECONCILIATION_CLOSE'), reason, reconciliation_item_id: uuid }),
+]);
+const anyRequestSchema = z.union([requestSchema, financeRequestSchema]);
 const decisionSchema = z.strictObject({
   decision: z.enum(['APPROVE', 'REJECT']),
   note: z.string().trim().min(1).max(500).optional(),
@@ -83,7 +147,7 @@ export class OperationsController {
   ) {
     return this.ops.createRequest(
       requireSession(principal).userId,
-      parseBody(requestSchema, body),
+      parseBody(anyRequestSchema, body),
       correlationId,
     );
   }
