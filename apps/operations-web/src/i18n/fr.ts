@@ -145,6 +145,8 @@ export const fr = {
       KYB: 'Vérifications d’entreprise (KYB)',
       DISPUTE: 'Litiges',
       RECONCILIATION: 'Rapprochements',
+      CLOSURE: 'Fermetures de compte',
+      DATA_RIGHTS: 'Demandes sur les données',
     },
     help: {
       RISK_REVIEW:
@@ -157,11 +159,15 @@ export const fr = {
         'Litiges d’agents. Le support prend en charge ; un crédit demande l’accord de la finance.',
       RECONCILIATION:
         'Écarts trouvés par le contrôle quotidien ou signalés par la finance. Rien n’est corrigé automatiquement : la finance prépare un ajustement, une autre personne de la finance l’approuve.',
+      CLOSURE:
+        'Clients qui demandent la fermeture d’un compte vide. Fermez-le, ou refusez et le compte redevient actif. La base de données refuse de fermer un compte qui n’est pas vide.',
+      DATA_RIGHTS:
+        'Demandes de rectification et d’effacement. Votre note est la réponse que lit le client. N’effacez jamais ce qui doit être conservé (matrice de conservation).',
     },
   },
   search: {
     title: 'Chercher un dossier',
-    query: 'Référence (DS-… ou RC-…) ou numéro de compte AURELIUS',
+    query: 'Référence (DS-…, RC-… ou DR-…) ou numéro de compte AURELIUS',
     help: 'Jamais par nom. Chaque recherche est enregistrée.',
     submit: 'Chercher',
     empty: 'Aucun dossier ouvert pour cette recherche.',
@@ -215,6 +221,8 @@ export const fr = {
       TAKE: 'Pris en charge',
       NOTE: 'Note',
       CLOSE_NO_CREDIT: 'Clos sans crédit',
+      CLOSE: 'Fermé',
+      ANSWER: 'Répondu',
     },
     actions: {
       RISK_REVIEW: { CAPTURE: 'Capturer (payer)', RELEASE: 'Libérer (rendre au payeur)' },
@@ -228,6 +236,8 @@ export const fr = {
         CLOSE_NO_CREDIT: 'Clore sans crédit',
       },
       RECONCILIATION: { TAKE: 'Prendre en charge', NOTE: 'Ajouter la note' },
+      CLOSURE: { CLOSE: 'Fermer le compte', REJECT: 'Refuser la fermeture' },
+      DATA_RIGHTS: { ANSWER: 'Envoyer la réponse', REJECT: 'Refuser la demande' },
     },
     statuses: {
       AWAITING_REVIEW: 'en revue',
@@ -242,6 +252,9 @@ export const fr = {
       OPEN: 'ouvert',
       UNDER_REVIEW: 'pris en charge',
       RESOLVED: 'résolu',
+      REQUESTED: 'demandée',
+      ANSWERED: 'répondue',
+      CANCELLED: 'annulée',
     },
     labels: {
       INTERNAL_TRANSFER: 'Transfert',
@@ -269,6 +282,8 @@ export const fr = {
       RESTRICTED: 'restreint',
       FROZEN: 'gelé',
       CLOSED: 'fermé',
+      RECTIFICATION: 'rectification',
+      ERASURE: 'effacement',
       CASH_DEPOSIT: 'Dépôt d’espèces',
       CASH_WITHDRAWAL: 'Retrait d’espèces',
       PAYROLL: 'Paie',
@@ -344,6 +359,11 @@ export const fr = {
       due_at: 'À traiter avant le',
       adjustment_transaction_id: 'Transaction d’ajustement',
       resolved_at: 'Résolu le',
+      reason: 'Motif donné',
+      posted_minor: 'Solde',
+      held_minor: 'Bloqué',
+      details: 'Demande',
+      answer: 'Réponse',
     },
   },
   reasons: {

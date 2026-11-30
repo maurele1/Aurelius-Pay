@@ -410,6 +410,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/accounts/{id}/closure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest closure request of a personal account, and what blocks a new one (ADR-0016): BALANCE_NOT_ZERO, OPERATIONS_PENDING (money held), GROUP_MEMBERSHIP, DISPUTE_OPEN, ACCOUNT_NOT_ACTIVE. */
+        get: operations["getAccountClosure"];
+        put?: never;
+        /** Asks to close a personal account, with the PIN and a passkey login in the last 5 minutes. The account must be empty with nothing open (409 CONFLICT, details.reason and details.blockers). From then on it is CLOSURE_REQUESTED: frozen in the ledger, no movement in or out, until support closes it or refuses. */
+        post: operations["requestAccountClosure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{id}/closure/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraws a pending closure request; the account is active again. 409 NO_REQUEST. */
+        post: operations["cancelAccountClosure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/privacy/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the platform holds about the caller, as JSON (spec ch. 21: access and portability): profile and identity (document type and last 4 only), personal accounts with balances, the wallet's ledger lines, devices, security events, data-rights requests and the retention matrix (PLACEHOLDER, DEC-17). Needs a passkey login in the last 5 minutes; audited and notified to the holder. */
+        get: operations["exportPersonalData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/privacy/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDataRightsRequests"];
+        put?: never;
+        /** A rectification or erasure request, answered by compliance. An erasure never removes what the law requires to keep (retention matrix). At most 3 open at a time (409 TOO_MANY_OPEN_REQUESTS). */
+        post: operations["createDataRightsRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/beneficiary-lookups": {
         parameters: {
             query?: never;
@@ -2039,7 +2108,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Open cases by case reference (DS-…, RC-…) or AURELIUS account number only, never by a name (400 otherwise). Same rows as the queues the caller may read. Every search is audited. */
+        /** Open cases by case reference (DS-…, RC-…, DR-…) or AURELIUS account number only, never by a name (400 otherwise). Same rows as the queues the caller may read. Every search is audited. */
         get: operations["opsSearch"];
         put?: never;
         post?: never;
@@ -2075,7 +2144,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A one-person decision, after a passkey check in the last 5 minutes, with a note. risk-review CAPTURE (the order is paid with the money held, limits consumed now; outcome COMPLETED or FAILED:reason) or RELEASE (the money returns); kyc and kyb APPROVE or REJECT; recovery REJECT (approval is a two-person request); dispute TAKE, NOTE, then REJECT or CLOSE_NO_CREDIT (a credit is a two-person request). 409 CASE_DECIDED, CASE_TAKEN, CASE_NOT_TAKEN or REQUEST_PENDING. */
+        /** A one-person decision, after a passkey check in the last 5 minutes, with a note. risk-review CAPTURE (the order is paid with the money held, limits consumed now; outcome COMPLETED or FAILED:reason) or RELEASE (the money returns); kyc and kyb APPROVE or REJECT; recovery REJECT (approval is a two-person request); dispute TAKE, NOTE, then REJECT or CLOSE_NO_CREDIT (a credit is a two-person request); closure CLOSE (the database checks the account is empty) or REJECT (active again); data-rights ANSWER or REJECT, the note being the answer the customer reads. 409 CASE_DECIDED, CASE_TAKEN, CASE_NOT_TAKEN or REQUEST_PENDING. */
         post: operations["decideOpsCase"];
         delete?: never;
         options?: never;
@@ -3242,7 +3311,37 @@ export interface components {
             created_at: string;
         };
         /** @enum {string} */
-        CaseType: "RISK_REVIEW" | "RECOVERY" | "KYC" | "KYB" | "DISPUTE" | "RECONCILIATION";
+        ClosureBlocker: "BALANCE_NOT_ZERO" | "OPERATIONS_PENDING" | "GROUP_MEMBERSHIP" | "DISPUTE_OPEN" | "ACCOUNT_NOT_ACTIVE";
+        ClosureRequest: {
+            /** Format: uuid */
+            closure_request_id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** @enum {string} */
+            status: "REQUESTED" | "CANCELLED" | "CLOSED" | "REJECTED";
+            reason: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        DataRightsRequest: {
+            /** Format: uuid */
+            id: string;
+            reference: string;
+            /** @enum {string} */
+            kind: "RECTIFICATION" | "ERASURE";
+            details: string;
+            /** @enum {string} */
+            status: "OPEN" | "ANSWERED" | "REJECTED";
+            answer: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        /** @enum {string} */
+        CaseType: "RISK_REVIEW" | "RECOVERY" | "KYC" | "KYB" | "DISPUTE" | "RECONCILIATION" | "CLOSURE" | "DATA_RIGHTS";
         FeeRuleInput: {
             rule_code: string;
             operation_type: components["schemas"]["PricedOperation"];
@@ -3374,7 +3473,7 @@ export interface components {
         /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
         IdempotencyKey: string;
         Id: string;
-        CaseType: "risk-review" | "recovery" | "kyc" | "kyb" | "dispute" | "reconciliation";
+        CaseType: "risk-review" | "recovery" | "kyc" | "kyb" | "dispute" | "reconciliation" | "closure" | "data-rights";
         LocationId: string;
         Limit: number;
     };
@@ -4093,6 +4192,173 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getAccountClosure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Closure state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        account_id: string;
+                        account_status: string;
+                        request: components["schemas"]["ClosureRequest"] | null;
+                        blockers: components["schemas"]["ClosureBlocker"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    requestAccountClosure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pin: string;
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Closure requested */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    cancelAccountClosure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Closure withdrawn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    exportPersonalData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Personal data export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listDataRightsRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's rectification and erasure requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["DataRightsRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createDataRightsRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "RECTIFICATION" | "ERASURE";
+                    details: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Request recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRightsRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     lookupBeneficiary: {
@@ -7738,7 +8004,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    decision: "CAPTURE" | "RELEASE" | "APPROVE" | "REJECT" | "TAKE" | "NOTE" | "CLOSE_NO_CREDIT";
+                    decision: "CAPTURE" | "RELEASE" | "APPROVE" | "REJECT" | "TAKE" | "NOTE" | "CLOSE_NO_CREDIT" | "CLOSE" | "ANSWER";
                     note: string;
                 };
             };

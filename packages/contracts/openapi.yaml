@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.18.0
+  version: 0.19.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -565,6 +565,140 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+
+  /v1/accounts/{id}/closure:
+    get:
+      operationId: getAccountClosure
+      summary: >
+        The latest closure request of a personal account, and what blocks a new one (ADR-0016):
+        BALANCE_NOT_ZERO, OPERATIONS_PENDING (money held), GROUP_MEMBERSHIP, DISPUTE_OPEN,
+        ACCOUNT_NOT_ACTIVE.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Closure state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account_id, account_status, request, blockers]
+                properties:
+                  account_id: { type: string, format: uuid }
+                  account_status: { type: string }
+                  request:
+                    oneOf:
+                      - { $ref: '#/components/schemas/ClosureRequest' }
+                      - { type: 'null' }
+                  blockers: { type: array, items: { $ref: '#/components/schemas/ClosureBlocker' } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: requestAccountClosure
+      summary: >
+        Asks to close a personal account, with the PIN and a passkey login in the last 5 minutes.
+        The account must be empty with nothing open (409 CONFLICT, details.reason and
+        details.blockers). From then on it is CLOSURE_REQUESTED: frozen in the ledger, no movement
+        in or out, until support closes it or refuses.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pin]
+              properties:
+                pin: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Closure requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClosureRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/accounts/{id}/closure/cancel:
+    post:
+      operationId: cancelAccountClosure
+      summary: Withdraws a pending closure request; the account is active again. 409 NO_REQUEST.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Closure withdrawn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClosureRequest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/privacy/export:
+    get:
+      operationId: exportPersonalData
+      summary: >
+        Everything the platform holds about the caller, as JSON (spec ch. 21: access and
+        portability): profile and identity (document type and last 4 only), personal accounts with
+        balances, the wallet's ledger lines, devices, security events, data-rights requests and the
+        retention matrix (PLACEHOLDER, DEC-17). Needs a passkey login in the last 5 minutes; audited
+        and notified to the holder.
+      responses:
+        '200':
+          description: Personal data export
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  additionalProperties: true,
+                  required: [format_version, generated_at],
+                }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/privacy/requests:
+    get:
+      operationId: listDataRightsRequests
+      responses:
+        '200':
+          description: The caller's rectification and erasure requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    { type: array, items: { $ref: '#/components/schemas/DataRightsRequest' } }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createDataRightsRequest
+      summary: >
+        A rectification or erasure request, answered by compliance. An erasure never removes what
+        the law requires to keep (retention matrix). At most 3 open at a time (409
+        TOO_MANY_OPEN_REQUESTS).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, details]
+              properties:
+                kind: { type: string, enum: [RECTIFICATION, ERASURE] }
+                details: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201':
+          description: Request recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataRightsRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
 
   /v1/beneficiary-lookups:
     post:
@@ -3568,7 +3702,7 @@ paths:
     get:
       operationId: opsSearch
       summary: >
-        Open cases by case reference (DS-…, RC-…) or AURELIUS account number only, never by a name
+        Open cases by case reference (DS-…, RC-…, DR-…) or AURELIUS account number only, never by a name
         (400 otherwise). Same rows as the queues the caller may read. Every search is audited.
       parameters:
         - name: q
@@ -3615,7 +3749,9 @@ paths:
         risk-review CAPTURE (the order is paid with the money held, limits consumed now; outcome
         COMPLETED or FAILED:reason) or RELEASE (the money returns); kyc and kyb APPROVE or REJECT;
         recovery REJECT (approval is a two-person request); dispute TAKE, NOTE, then REJECT or
-        CLOSE_NO_CREDIT (a credit is a two-person request). 409 CASE_DECIDED, CASE_TAKEN,
+        CLOSE_NO_CREDIT (a credit is a two-person request); closure CLOSE (the database checks the
+        account is empty) or REJECT (active again); data-rights ANSWER or REJECT, the note being the
+        answer the customer reads. 409 CASE_DECIDED, CASE_TAKEN,
         CASE_NOT_TAKEN or REQUEST_PENDING.
       parameters:
         - { $ref: '#/components/parameters/CaseType' }
@@ -3631,7 +3767,8 @@ paths:
               properties:
                 decision:
                   type: string
-                  enum: [CAPTURE, RELEASE, APPROVE, REJECT, TAKE, NOTE, CLOSE_NO_CREDIT]
+                  enum:
+                    [CAPTURE, RELEASE, APPROVE, REJECT, TAKE, NOTE, CLOSE_NO_CREDIT, CLOSE, ANSWER]
                 note: { type: string, minLength: 3, maxLength: 500 }
       responses:
         '201':
@@ -3683,7 +3820,11 @@ components:
       name: type
       in: path
       required: true
-      schema: { type: string, enum: [risk-review, recovery, kyc, kyb, dispute, reconciliation] }
+      schema:
+        {
+          type: string,
+          enum: [risk-review, recovery, kyc, kyb, dispute, reconciliation, closure, data-rights],
+        }
     LocationId:
       name: locationId
       in: path
@@ -5470,9 +5611,35 @@ components:
         can_cancel: { type: boolean }
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+    ClosureBlocker:
+      type: string
+      enum:
+        [BALANCE_NOT_ZERO, OPERATIONS_PENDING, GROUP_MEMBERSHIP, DISPUTE_OPEN, ACCOUNT_NOT_ACTIVE]
+    ClosureRequest:
+      type: object
+      required: [closure_request_id, account_id, status, reason, created_at, decided_at]
+      properties:
+        closure_request_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        status: { type: string, enum: [REQUESTED, CANCELLED, CLOSED, REJECTED] }
+        reason: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: [string, 'null'], format: date-time }
+    DataRightsRequest:
+      type: object
+      required: [id, reference, kind, details, status, answer, created_at, decided_at]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, pattern: '^DR-[0-9A-Z]{10}$' }
+        kind: { type: string, enum: [RECTIFICATION, ERASURE] }
+        details: { type: string }
+        status: { type: string, enum: [OPEN, ANSWERED, REJECTED] }
+        answer: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: [string, 'null'], format: date-time }
     CaseType:
       type: string
-      enum: [RISK_REVIEW, RECOVERY, KYC, KYB, DISPUTE, RECONCILIATION]
+      enum: [RISK_REVIEW, RECOVERY, KYC, KYB, DISPUTE, RECONCILIATION, CLOSURE, DATA_RIGHTS]
     FeeRuleInput:
       type: object
       additionalProperties: false

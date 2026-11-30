@@ -4,6 +4,7 @@ import { AccountsModule } from '../accounts/accounts.module.js';
 import { LedgerModule } from '../ledger/ledger.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
+import { PrivacyModule } from '../privacy/privacy.module.js';
 import { CasesController } from './cases.controller.js';
 import { AuditViewerService } from './audit-viewer.service.js';
 import { CasesService } from './cases.service.js';
@@ -14,7 +15,14 @@ import { OperationsService } from './operations.service.js';
 import { StaffAccessService } from './staff-access.service.js';
 
 @Module({
-  imports: [AccessModule, AccountsModule, LedgerModule, OrganizationsModule, PaymentsModule],
+  imports: [
+    AccessModule,
+    AccountsModule,
+    LedgerModule,
+    OrganizationsModule,
+    PaymentsModule,
+    PrivacyModule,
+  ],
   controllers: [OperationsController, CasesController, FinanceController],
   providers: [
     OperationsService,

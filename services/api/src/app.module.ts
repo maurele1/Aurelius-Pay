@@ -20,6 +20,7 @@ import { InvoicesModule } from './invoices/invoices.module.js';
 import { RefundsModule } from './refunds/refunds.module.js';
 import { LedgerModule } from './ledger/ledger.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
+import { PrivacyModule } from './privacy/privacy.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
 import { GroupsModule } from './groups/groups.module.js';
@@ -46,6 +47,7 @@ export class AppModule implements NestModule {
         PayrollModule,
         GroupsModule,
         OperationsModule,
+        PrivacyModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],

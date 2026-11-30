@@ -146,6 +146,8 @@ export const en: Messages = {
       KYB: 'Business checks (KYB)',
       DISPUTE: 'Disputes',
       RECONCILIATION: 'Reconciliation',
+      CLOSURE: 'Account closures',
+      DATA_RIGHTS: 'Data requests',
     },
     help: {
       RISK_REVIEW:
@@ -157,11 +159,15 @@ export const en: Messages = {
       DISPUTE: 'Agent disputes. Support takes them; a credit needs finance’s approval.',
       RECONCILIATION:
         'Gaps found by the daily check or reported by finance. Nothing is fixed automatically: finance prepares an adjustment and another finance member approves it.',
+      CLOSURE:
+        'Customers who asked to close an empty account. Close it, or refuse it and the account is active again. The database refuses to close an account that is not empty.',
+      DATA_RIGHTS:
+        'Rectification and erasure requests. Your note is the answer the customer reads. Never erase what must be kept (retention matrix).',
     },
   },
   search: {
     title: 'Find a case',
-    query: 'Reference (DS-… or RC-…) or AURELIUS account number',
+    query: 'Reference (DS-…, RC-… or DR-…) or AURELIUS account number',
     help: 'Never by name. Every search is logged.',
     submit: 'Search',
     empty: 'No open case for this search.',
@@ -214,6 +220,8 @@ export const en: Messages = {
       TAKE: 'Taken',
       NOTE: 'Note',
       CLOSE_NO_CREDIT: 'Closed without credit',
+      CLOSE: 'Closed',
+      ANSWER: 'Answered',
     },
     actions: {
       RISK_REVIEW: { CAPTURE: 'Capture (pay)', RELEASE: 'Release (return to payer)' },
@@ -227,6 +235,8 @@ export const en: Messages = {
         CLOSE_NO_CREDIT: 'Close without credit',
       },
       RECONCILIATION: { TAKE: 'Take the case', NOTE: 'Add the note' },
+      CLOSURE: { CLOSE: 'Close the account', REJECT: 'Refuse the closure' },
+      DATA_RIGHTS: { ANSWER: 'Send the answer', REJECT: 'Refuse the request' },
     },
     statuses: {
       AWAITING_REVIEW: 'in review',
@@ -241,6 +251,9 @@ export const en: Messages = {
       OPEN: 'open',
       UNDER_REVIEW: 'taken',
       RESOLVED: 'resolved',
+      REQUESTED: 'requested',
+      ANSWERED: 'answered',
+      CANCELLED: 'cancelled',
     },
     labels: {
       INTERNAL_TRANSFER: 'Transfer',
@@ -268,6 +281,8 @@ export const en: Messages = {
       RESTRICTED: 'restricted',
       FROZEN: 'frozen',
       CLOSED: 'closed',
+      RECTIFICATION: 'rectification',
+      ERASURE: 'erasure',
       CASH_DEPOSIT: 'Cash deposit',
       CASH_WITHDRAWAL: 'Cash withdrawal',
       PAYROLL: 'Payroll',
@@ -343,6 +358,11 @@ export const en: Messages = {
       due_at: 'Due by',
       adjustment_transaction_id: 'Adjustment transaction',
       resolved_at: 'Resolved on',
+      reason: 'Reason given',
+      posted_minor: 'Balance',
+      held_minor: 'Held',
+      details: 'Request',
+      answer: 'Answer',
     },
   },
   reasons: {

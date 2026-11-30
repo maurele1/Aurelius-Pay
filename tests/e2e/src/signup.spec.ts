@@ -145,11 +145,14 @@ describe('individual signup (spec ch. 5)', () => {
       "UPDATE app.payment_accounts SET status = 'CLOSURE_REQUESTED' WHERE id = $1",
       [user.accountId],
     );
-    await ctx.owner.query("UPDATE app.payment_accounts SET status = 'CLOSED' WHERE id = $1", [
-      user.accountId,
-    ]);
+    // CLOSED only with support's decision (ADR-0016; e2e/closure covers the full path).
     await expect(
-      ctx.owner.query("UPDATE app.payment_accounts SET status = 'ACTIVE' WHERE id = $1", [
+      ctx.owner.query("UPDATE app.payment_accounts SET status = 'CLOSED' WHERE id = $1", [
+        user.accountId,
+      ]),
+    ).rejects.toThrow(/DECISION_REQUIRED/);
+    await expect(
+      ctx.owner.query("UPDATE app.payment_accounts SET status = 'DRAFT' WHERE id = $1", [
         user.accountId,
       ]),
     ).rejects.toThrow(/INVALID_STATUS_TRANSITION/);

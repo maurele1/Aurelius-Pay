@@ -46,7 +46,15 @@ export interface AccessEntry {
 }
 export type AuditFilters = Record<string, string>;
 export type CaseDecision =
-  'CAPTURE' | 'RELEASE' | 'APPROVE' | 'REJECT' | 'TAKE' | 'NOTE' | 'CLOSE_NO_CREDIT';
+  | 'CAPTURE'
+  | 'RELEASE'
+  | 'APPROVE'
+  | 'REJECT'
+  | 'TAKE'
+  | 'NOTE'
+  | 'CLOSE_NO_CREDIT'
+  | 'CLOSE'
+  | 'ANSWER';
 
 /** The URL slug of each queue (the API's path parameter). */
 export const CASE_SLUGS: Record<CaseType, string> = {
@@ -56,6 +64,8 @@ export const CASE_SLUGS: Record<CaseType, string> = {
   KYB: 'kyb',
   DISPUTE: 'dispute',
   RECONCILIATION: 'reconciliation',
+  CLOSURE: 'closure',
+  DATA_RIGHTS: 'data-rights',
 };
 export const caseTypeOf = (slug: string): CaseType | null =>
   (Object.keys(CASE_SLUGS) as CaseType[]).find((t) => CASE_SLUGS[t] === slug) ?? null;
