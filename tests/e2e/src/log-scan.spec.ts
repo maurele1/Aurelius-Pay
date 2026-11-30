@@ -22,10 +22,10 @@ import { fund, order, pay, quote, verifyPin } from './payments-harness.js';
 const captured: string[] = [];
 const tap = (stream: NodeJS.WriteStream) => {
   const write = stream.write.bind(stream);
-  return vi.spyOn(stream, 'write').mockImplementation(((chunk: unknown, ...rest: unknown[]) => {
+  return vi.spyOn(stream, 'write').mockImplementation((chunk: unknown, ...rest: unknown[]) => {
     captured.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString());
     return (write as (...a: unknown[]) => boolean)(chunk, ...rest);
-  }));
+  });
 };
 const spies = [tap(process.stdout), tap(process.stderr)];
 const console_ = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
