@@ -1,6 +1,8 @@
 import AccountScreen from '../../app/account/index';
 import BusinessLink from '../../app/account/business-link';
 import ChangePin from '../../app/account/change-pin';
+import CloseAccount from '../../app/account/close';
+import MyData from '../../app/account/my-data';
 import Devices from '../../app/account/devices';
 import LimitsScreen from '../../app/account/limits';
 import ComingSoon from '../../app/coming-soon';
@@ -76,6 +78,8 @@ export const allRoutes = {
   'account/limits': LimitsScreen,
   'account/business-link': BusinessLink,
   'account/change-pin': ChangePin,
+  'account/close': CloseAccount,
+  'account/my-data': MyData,
   'groups/index': Groups,
   'groups/new': NewGroup,
   'groups/[id]/index': GroupScreen,

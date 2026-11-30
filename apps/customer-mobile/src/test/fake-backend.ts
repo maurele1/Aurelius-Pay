@@ -158,6 +158,11 @@ export class FakeBackend {
         placeholder: true,
       },
     }),
+    [`GET /accounts/${ACCOUNT_ID}/closure`]: () => ({
+      status: 200,
+      body: { account_id: ACCOUNT_ID, account_status: 'ACTIVE', request: null, blockers: [] },
+    }),
+    'GET /privacy/requests': () => ({ status: 200, body: { requests: [] } }),
     'GET /favorites': () => ({ status: 200, body: { favorites: [favorite] } }),
     'POST /favorites': () => ({ status: 201, body: favorite }),
     'POST /beneficiary-lookups': () => ({

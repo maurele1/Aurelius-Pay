@@ -51,6 +51,18 @@ export default function AccountScreen() {
         variant="secondary"
       />
       <Button
+        label={t('account.myData')}
+        onPress={() => router.push('/account/my-data')}
+        variant="secondary"
+        testID="my-data"
+      />
+      <Button
+        label={t('account.closeAccount')}
+        onPress={() => router.push('/account/close')}
+        variant="secondary"
+        testID="close-account"
+      />
+      <Button
         label={t('account.logout')}
         variant="danger"
         onPress={() => {

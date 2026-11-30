@@ -22,6 +22,15 @@ export type AgentPoint = Schemas['AgentPoint'];
 export type WithdrawalQuote = Schemas['CashWithdrawalQuote'];
 export type Withdrawal = Schemas['CashWithdrawal'];
 export type Dispute = Schemas['Dispute'];
+export type ClosureRequest = Schemas['ClosureRequest'];
+export type ClosureBlocker = Schemas['ClosureBlocker'];
+export type DataRightsRequest = Schemas['DataRightsRequest'];
+export interface ClosureState {
+  account_id: string;
+  account_status: string;
+  request: ClosureRequest | null;
+  blockers: ClosureBlocker[];
+}
 export type Group = Schemas['Group'];
 export type GroupRules = Schemas['GroupRules'];
 export type GroupRound = Schemas['GroupSchedules']['rounds'][number];
@@ -125,6 +134,28 @@ export class Api extends ApiClient {
   }
   revokeDevice(id: string) {
     return this.send<void>('DELETE', `/devices/${id}`);
+  }
+
+  // ---- closure and data rights (ADR-0016) ----
+  closure(accountId: string) {
+    return this.send<ClosureState>('GET', `/accounts/${accountId}/closure`);
+  }
+  /** Needs the PIN and a recent passkey check; the account must be empty. */
+  requestClosure(accountId: string, pin: string) {
+    return this.send<ClosureRequest>('POST', `/accounts/${accountId}/closure`, { body: { pin } });
+  }
+  cancelClosure(accountId: string) {
+    return this.send<ClosureRequest>('POST', `/accounts/${accountId}/closure/cancel`);
+  }
+  /** Everything held about the customer, as JSON; needs a recent passkey check. */
+  exportData() {
+    return this.send<Record<string, unknown>>('GET', '/privacy/export');
+  }
+  dataRequests() {
+    return this.send<{ requests: DataRightsRequest[] }>('GET', '/privacy/requests');
+  }
+  createDataRequest(kind: 'RECTIFICATION' | 'ERASURE', details: string) {
+    return this.send<DataRightsRequest>('POST', '/privacy/requests', { body: { kind, details } });
   }
 
   // ---- account ----
