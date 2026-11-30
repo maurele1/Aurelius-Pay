@@ -2,6 +2,7 @@ import pg from 'pg';
 import { describe, expect, inject, it } from 'vitest';
 import {
   BillerConfirmationHandler,
+  openUnconfirmedBillItems,
   SimulatedBillerConfirmationConnector,
 } from '../../../services/workers/src/biller-confirmation.js';
 import { SimulatedNotificationConnector } from '../../../services/workers/src/notification.connector.js';
@@ -232,6 +233,40 @@ describe('money settled versus biller confirmation (TC-D04)', () => {
         await processOutboxBatch(pool, handler, silent);
       }
       expect(await pending()).toBe(0);
+
+      // Before the deadline nothing opens; past it, finance gets one item for the silent bill only,
+      // and running the sweep again (or after the item is resolved) never opens a second one.
+      const items = async () =>
+        (
+          await ctx.owner.query<{ kind: string; difference: string; ref: string; n: number }>(
+            `SELECT kind, difference_minor::text AS difference, details->>'invoice_reference' AS ref,
+                    count(*) OVER ()::int AS n
+               FROM app.reconciliation_items
+              WHERE details->>'order_id' = ANY ($1)`,
+            [[s.orderId, n.orderId]],
+          )
+        ).rows;
+      await openUnconfirmedBillItems(pool, '1 hour');
+      expect(await items()).toEqual([]);
+      expect(await openUnconfirmedBillItems(pool, '0 seconds')).toBeGreaterThan(0);
+      await openUnconfirmedBillItems(pool, '0 seconds');
+      expect(await items()).toEqual([
+        {
+          kind: 'BILLER_UNCONFIRMED',
+          difference: '4000',
+          ref: silentBill.invoice.reference,
+          n: 1,
+        },
+      ]);
+      // The application role cannot open such an item itself.
+      await expect(
+        pool.query(
+          `INSERT INTO app.reconciliation_items (reference, source, kind, fingerprint, currency,
+             difference_minor, description, due_at)
+           VALUES ('RC-ZZZZZZZZZZ', 'BILLER_WATCH', 'BILLER_UNCONFIRMED', 'biller:forged', 'XAF', 1,
+                   'forged', now())`,
+        ),
+      ).rejects.toThrow(/APPROVAL_REQUIRED/);
     } finally {
       await pool.end();
     }

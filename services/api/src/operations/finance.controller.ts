@@ -12,6 +12,7 @@ import { uuid } from '../common/schemas.js';
 import { parseBody } from '../common/validation.js';
 import { AuditViewerService } from './audit-viewer.service.js';
 import { FinanceService } from './finance.service.js';
+import { RevenueService } from './revenue.service.js';
 
 const isoDate = z.string().datetime({ offset: true });
 const mismatchSchema = z.strictObject({
@@ -19,6 +20,12 @@ const mismatchSchema = z.strictObject({
   difference_minor: z.string().regex(/^-?[1-9][0-9]{0,15}$/),
   description: z.string().trim().min(3).max(500),
 });
+/** A real calendar day (2026-02-30 is refused, not rolled over). */
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d));
+const revenueSchema = z.strictObject({ from: day, to: day });
 const auditSchema = z.strictObject({
   from: isoDate.optional(),
   to: isoDate.optional(),
@@ -55,7 +62,25 @@ export class FinanceController {
   constructor(
     private readonly finance: FinanceService,
     private readonly viewer: AuditViewerService,
+    private readonly revenue: RevenueService,
   ) {}
+
+  /** Revenue for a period of business dates (TC-E09): customer funds and taxes kept apart. */
+  @Get('finance/revenue')
+  @Access('operations-session')
+  revenueReport(
+    @Query() query: unknown,
+    @CurrentPrincipal() principal: Principal,
+    @CorrelationId() correlationId: string | null,
+  ) {
+    const input = parseBody(revenueSchema, query);
+    return this.revenue.report(
+      requireSession(principal).userId,
+      input.from,
+      input.to,
+      correlationId,
+    );
+  }
 
   @Get('pricing/rules')
   @Access('operations-session')

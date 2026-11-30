@@ -304,6 +304,22 @@ describe('members, locations and tills', () => {
     const someone = await signUpActive(http);
     await grant(http, b.owner, b.orgId, someone, 'CASHIER', a.akwa, 404);
     await http().get('/v1/organizations/not-a-uuid').set(bearer(b.owner.businessToken)).expect(400);
+
+    // Each refusal is a security event for the security team (TC-A03), and tells a probe of a
+    // real organization from a mistyped id. The caller never sees the difference.
+    const { rows } = await ctx.owner.query<{ object_type: string; exists: boolean; n: number }>(
+      `SELECT object_type, (details->>'exists')::boolean AS exists, count(*)::int AS n
+         FROM app.audit_events
+        WHERE action = 'ORG_ACCESS_REFUSED' AND actor_user_id = (
+          SELECT user_id FROM app.organization_memberships WHERE organization_id = $1 LIMIT 1)
+        GROUP BY 1, 2 ORDER BY 1, 2`,
+      [b.orgId],
+    );
+    expect(rows).toEqual([
+      { object_type: 'merchant_location', exists: true, n: 2 },
+      { object_type: 'organization', exists: false, n: 5 },
+      { object_type: 'organization', exists: true, n: 5 },
+    ]);
   });
 
   it('tills belong to a location and have unique labels there', async () => {

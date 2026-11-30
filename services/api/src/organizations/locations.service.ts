@@ -136,7 +136,10 @@ export class LocationsService {
         `SELECT status FROM app.merchant_locations WHERE id = $1 AND organization_id = $2 FOR SHARE`,
         [locationId, orgId],
       );
-      if (!loc.rows[0]) throw new ApiError('NOT_FOUND', 'Not found');
+      if (!loc.rows[0]) {
+        await this.orgs.refused(userId, 'merchant_location', locationId, orgId);
+        throw new ApiError('NOT_FOUND', 'Not found');
+      }
       if (loc.rows[0].status !== 'ACTIVE') {
         throw new ApiError('CONFLICT', 'This location is closed');
       }
@@ -170,12 +173,14 @@ export class LocationsService {
 
   private async visibleLocation(m: Membership, locationId: string): Promise<void> {
     const scope = scopeOf(m);
-    if (scope && scope !== locationId) throw new ApiError('NOT_FOUND', 'Not found');
     const { rowCount } = await this.pool.query(
       'SELECT 1 FROM app.merchant_locations WHERE id = $1 AND organization_id = $2',
       [locationId, m.organizationId],
     );
-    if (!rowCount) throw new ApiError('NOT_FOUND', 'Not found');
+    if (!rowCount || (scope && scope !== locationId)) {
+      await this.orgs.refused(m.userId, 'merchant_location', locationId, m.organizationId);
+      throw new ApiError('NOT_FOUND', 'Not found');
+    }
   }
 }
 

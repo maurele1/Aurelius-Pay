@@ -53,6 +53,11 @@ export default function HomePage() {
                       <Link href="/checks">{t('nav.checks')}</Link>
                     </li>
                   ) : null}
+                  {me.roles.includes('FINANCE') || me.roles.includes('AUDITOR') ? (
+                    <li>
+                      <Link href="/revenue">{t('nav.revenue')}</Link>
+                    </li>
+                  ) : null}
                   {me.roles.includes('AUDITOR') ? (
                     <li>
                       <Link href="/audit">{t('nav.audit')}</Link>

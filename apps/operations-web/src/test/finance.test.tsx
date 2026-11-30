@@ -5,6 +5,7 @@ import CasePage from '../../app/cases/[type]/[id]/page';
 import ChecksPage from '../../app/checks/page';
 import HomePage from '../../app/home/page';
 import PricingPage from '../../app/pricing/page';
+import RevenuePage from '../../app/revenue/page';
 import { errorReply, fakeApi as scripted, renderPage, signIn, tokens } from './fake';
 import { params } from './setup';
 
@@ -171,6 +172,67 @@ describe('finance and audit screens', () => {
       counterpart: 'SUSPENSE',
       amount_minor: '2500',
     });
+  });
+
+  it('shows revenue apart from taxes and customer funds, for the period asked', async () => {
+    const asked: string[] = [];
+    const report = (from: string, to: string) => () => {
+      asked.push(`${from}..${to}`);
+      return {
+        status: 200,
+        body: {
+          from,
+          to,
+          simulation: true,
+          currencies: [
+            {
+              currency: 'XAF',
+              volumes: [{ kind: 'INTERNAL_TRANSFER', count: 3, amount_minor: '30000' }],
+              gross_revenue_minor: '1500',
+              revenue_by_source: [{ code: 'INTERNAL_TRANSFER', amount_minor: '1500' }],
+              agent_commissions_minor: '200',
+              losses_minor: '0',
+              variable_costs: 'NOT_TRACKED',
+              net_revenue_minor: '1300',
+              taxes_collected_minor: '290',
+              taxes_remitted_minor: '0',
+              taxes_by_code: [{ code: 'TVA', amount_minor: '290' }],
+              customer_funds_minor: {
+                customers: '1250000',
+                businesses: '0',
+                agents: '40000',
+                groups: '0',
+              },
+            },
+          ],
+        },
+      };
+    };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-30T10:00:00Z'));
+    const { api } = fakeApi({
+      'GET /ops/finance/revenue?from=2026-11-01&to=2026-11-30': report('2026-11-01', '2026-11-30'),
+      'GET /ops/finance/revenue?from=2026-10-01&to=2026-10-31': report('2026-10-01', '2026-10-31'),
+    });
+    await signIn(api);
+    renderPage(<RevenuePage />, api);
+    expect((await screen.findByTestId('revenue-gross')).textContent).toMatch(/1.500 FCFA/);
+    expect(screen.getByTestId('revenue-net').textContent).toMatch(/Revenu net.*1.300 FCFA/);
+    expect(screen.getByTestId('revenue-taxesCollected').textContent).toMatch(/290 FCFA/);
+    expect(screen.getByTestId('revenue-customers').textContent).toMatch(/1.250.000 FCFA/);
+    expect(screen.getByTestId('revenue-variable').textContent).toContain('Pas encore suivis');
+    expect(screen.getByTestId('volume-INTERNAL_TRANSFER').textContent).toMatch(/3.*30.000 FCFA/);
+    expect(screen.getByText(/ces revenus aussi/)).toBeTruthy();
+
+    field('from', '2026-10-01');
+    field('to', '2026-10-31');
+    fireEvent.click(screen.getByTestId('show-revenue'));
+    await waitFor(() =>
+      expect(asked).toEqual(['2026-11-01..2026-11-30', '2026-10-01..2026-10-31']),
+    );
+    field('to', '2026-09-01');
+    expect(screen.getByTestId<HTMLButtonElement>('show-revenue').disabled).toBe(true);
+    vi.useRealTimers();
   });
 
   it('lists daily checks; finance reports a settlement gap', async () => {

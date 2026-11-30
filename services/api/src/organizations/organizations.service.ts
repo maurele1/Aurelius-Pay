@@ -21,6 +21,7 @@ export interface OrganizationInput {
 
 export interface Membership {
   id: string;
+  userId: string;
   organizationId: string;
   role: OrgRole;
   locationId: string | null;
@@ -213,15 +214,40 @@ export class OrganizationsService {
       [orgId, userId],
     );
     const r = rows[0];
-    if (!r) throw new ApiError('NOT_FOUND', 'Not found');
+    if (!r) {
+      await this.refused(userId, 'organization', orgId, orgId);
+      throw new ApiError('NOT_FOUND', 'Not found');
+    }
     if (!can(r.role, permission)) throw new ApiError('PERMISSION_DENIED', 'Permission denied');
     return {
       id: r.id,
+      userId,
       organizationId: orgId,
       role: r.role,
       locationId: r.location_id,
       orgStatus: r.status,
     };
+  }
+
+  /**
+   * A security event for a refused request on another organization's object (spec ch. 25 TC-A03).
+   * The caller still gets the same 404 as for a missing object. Written outside the caller's
+   * transaction, so the refusal that follows does not roll it back. `exists` lets the security
+   * team tell a probe of a real organization from a mistyped id.
+   */
+  async refused(userId: string, objectType: string, objectId: string, orgId: string) {
+    const { rowCount } = await this.pool.query(
+      'SELECT 1 FROM app.organizations WHERE id::text = $1',
+      [orgId],
+    );
+    await this.audit.record({
+      actorUserId: userId,
+      action: 'ORG_ACCESS_REFUSED',
+      objectType,
+      objectId,
+      correlationId: null,
+      details: { organization_id: orgId, exists: (rowCount ?? 0) > 0 },
+    });
   }
 
   /** Writes need a verified, active organization. */
@@ -294,7 +320,10 @@ export class OrganizationsService {
           `SELECT 1 FROM app.merchant_locations WHERE id = $1 AND organization_id = $2 AND status = 'ACTIVE'`,
           [input.locationId, orgId],
         );
-        if (!loc.rowCount) throw new ApiError('NOT_FOUND', 'Not found');
+        if (!loc.rowCount) {
+          await this.refused(userId, 'merchant_location', input.locationId, orgId);
+          throw new ApiError('NOT_FOUND', 'Not found');
+        }
       }
       const person = await db.query<{ user_id: string }>(
         `SELECT pa.user_id FROM app.payment_accounts pa JOIN app.users u ON u.id = pa.user_id

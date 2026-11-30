@@ -3,6 +3,7 @@ import pg from 'pg';
 import {
   BillerConfirmationHandler,
   SimulatedBillerConfirmationConnector,
+  openUnconfirmedBillItems,
 } from './biller-confirmation.js';
 import { runCashTimeouts } from './cash-timeouts.js';
 import { runGroupSchedules } from './group-schedules.js';
@@ -56,6 +57,8 @@ async function main(): Promise<void> {
       const check = await runLedgerCheck(pool);
       if (check?.status === 'FAILED')
         stdoutLog.warn('daily ledger check found discrepancies', check);
+      const unconfirmed = await openUnconfirmedBillItems(pool);
+      if (unconfirmed > 0) stdoutLog.warn('bills paid but not confirmed', { count: unconfirmed });
       nextExpiry = Date.now() + 60_000;
     }
     if (Date.now() >= nextPurge) {

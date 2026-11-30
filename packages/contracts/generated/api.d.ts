@@ -1965,6 +1965,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ops/finance/revenue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Revenue for a period of business dates (1 to 366 days), per currency, from the ledger (TC-E09, ADR-0017). Revenue is fees only; taxes collected and customer funds are shown apart and never added to it. Agent commissions and losses are subtracted to give the net. Variable costs are NOT_TRACKED. Audited (OPS_REVENUE_VIEWED). FINANCE, AUDITOR. */
+        get: operations["opsRevenue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ops/pricing/rules": {
         parameters: {
             query?: never;
@@ -3390,6 +3407,35 @@ export interface components {
         };
         /** @enum {string} */
         PricedOperation: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL" | "GROUP_CONTRIBUTION";
+        /** @description One currency's revenue for the period. Amounts are strings in minor units; customer_funds are balances at the end of the period (liabilities, not revenue). */
+        RevenueByCurrency: {
+            currency: string;
+            volumes: {
+                kind: string;
+                count: number;
+                amount_minor: string;
+            }[];
+            gross_revenue_minor: string;
+            revenue_by_source: components["schemas"]["CodeAmount"][];
+            agent_commissions_minor: string;
+            losses_minor: string;
+            /** @enum {string} */
+            variable_costs: "NOT_TRACKED";
+            net_revenue_minor: string;
+            taxes_collected_minor: string;
+            taxes_remitted_minor: string;
+            taxes_by_code: components["schemas"]["CodeAmount"][];
+            customer_funds_minor: {
+                customers: string;
+                businesses: string;
+                agents: string;
+                groups: string;
+            };
+        };
+        CodeAmount: {
+            code: string;
+            amount_minor: string;
+        };
         /** @description A fee rule (rule_code) or a tax rule (tax_code) version as stored; amounts are strings in minor units, rates in basis points. */
         PricingRule: {
             /** Format: uuid */
@@ -7650,6 +7696,39 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    opsRevenue: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        from: string;
+                        /** Format: date */
+                        to: string;
+                        currencies: components["schemas"]["RevenueByCurrency"][];
+                        simulation: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     opsPricingRules: {

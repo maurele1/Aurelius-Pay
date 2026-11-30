@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.19.0
+  version: 0.20.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -3467,6 +3467,34 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/ops/finance/revenue:
+    get:
+      operationId: opsRevenue
+      summary: >
+        Revenue for a period of business dates (1 to 366 days), per currency, from the ledger
+        (TC-E09, ADR-0017). Revenue is fees only; taxes collected and customer funds are shown
+        apart and never added to it. Agent commissions and losses are subtracted to give the net.
+        Variable costs are NOT_TRACKED. Audited (OPS_REVENUE_VIEWED). FINANCE, AUDITOR.
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, currencies, simulation]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  currencies:
+                    { type: array, items: { $ref: '#/components/schemas/RevenueByCurrency' } }
+                  simulation: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /v1/ops/pricing/rules:
     get:
       operationId: opsPricingRules
@@ -5720,6 +5748,60 @@ components:
           PAYROLL,
           GROUP_CONTRIBUTION,
         ]
+    RevenueByCurrency:
+      type: object
+      description: >
+        One currency's revenue for the period. Amounts are strings in minor units; customer_funds
+        are balances at the end of the period (liabilities, not revenue).
+      required:
+        [
+          currency,
+          volumes,
+          gross_revenue_minor,
+          revenue_by_source,
+          agent_commissions_minor,
+          losses_minor,
+          variable_costs,
+          net_revenue_minor,
+          taxes_collected_minor,
+          taxes_remitted_minor,
+          taxes_by_code,
+          customer_funds_minor,
+        ]
+      properties:
+        currency: { type: string }
+        volumes:
+          type: array
+          items:
+            type: object
+            required: [kind, count, amount_minor]
+            properties:
+              kind: { type: string }
+              count: { type: integer }
+              amount_minor: { type: string }
+        gross_revenue_minor: { type: string }
+        revenue_by_source: { type: array, items: { $ref: '#/components/schemas/CodeAmount' } }
+        agent_commissions_minor: { type: string }
+        losses_minor: { type: string }
+        variable_costs: { type: string, enum: [NOT_TRACKED] }
+        net_revenue_minor: { type: string }
+        taxes_collected_minor: { type: string }
+        taxes_remitted_minor: { type: string }
+        taxes_by_code: { type: array, items: { $ref: '#/components/schemas/CodeAmount' } }
+        customer_funds_minor:
+          type: object
+          required: [customers, businesses, agents, groups]
+          properties:
+            customers: { type: string }
+            businesses: { type: string }
+            agents: { type: string }
+            groups: { type: string }
+    CodeAmount:
+      type: object
+      required: [code, amount_minor]
+      properties:
+        code: { type: string }
+        amount_minor: { type: string }
     PricingRule:
       type: object
       description: >
