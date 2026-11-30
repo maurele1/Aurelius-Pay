@@ -5,7 +5,6 @@ import { formatMinor } from '@aurelius/ui/src/money';
 import { StateView, useErrorText, useResource } from '@aurelius/ui/src/state';
 import { colors, space } from '@aurelius/ui/src/theme';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
@@ -24,7 +23,6 @@ const HANDED_OVER = ['DELIVERY_IN_PROGRESS', 'DELIVERY_DECLARED', 'COMPLETED'];
  * reserved and operations decide, without any promised refund.
  */
 export default function WithdrawalScreen() {
-  usePreventScreenCapture();
   const { t } = useTranslation();
   const { api } = useServices();
   const params = useLocalSearchParams<{ id?: string }>();

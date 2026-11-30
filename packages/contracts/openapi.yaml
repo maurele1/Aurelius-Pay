@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AURELIUS PAY API
-  version: 0.17.0
+  version: 0.18.0
   description: >
     Source of truth for the public API contract (spec ch. 18). Keep in sync with services/api;
     tests/e2e/src/contract.spec.ts checks that every route below exists and every API route is listed.
@@ -477,6 +477,9 @@ paths:
   /v1/recovery-cases/{id}/evidence:
     post:
       operationId: addRecoveryEvidence
+      summary: >
+        Adds a note to an identity review. Needs the case secret; a wrong or missing secret gets the
+        same 404 as an unknown case.
       security: []
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
@@ -486,8 +489,9 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [note]
+              required: [case_secret, note]
               properties:
+                case_secret: { type: string, writeOnly: true }
                 note: { type: string, maxLength: 1000 }
       responses:
         '200':
@@ -500,8 +504,16 @@ paths:
   /v1/recovery-cases/{id}/status:
     get:
       operationId: getRecoveryStatus
+      summary: >
+        Status of an identity review, for the holder of the case secret (sent in a header, never in
+        the URL). A wrong or missing secret gets the same 404 as an unknown case.
       security: []
-      parameters: [{ $ref: '#/components/parameters/Id' }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - name: X-Recovery-Case-Secret
+          in: header
+          required: true
+          schema: { type: string }
       responses:
         '200':
           description: Case status

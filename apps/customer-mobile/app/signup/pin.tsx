@@ -1,5 +1,4 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useServices } from '../../src/services';
@@ -12,7 +11,6 @@ import { useErrorText } from '@aurelius/ui/src/state';
  * is kept in a ref only until the confirmation, then both are sent once and dropped.
  */
 export default function CreatePin() {
-  usePreventScreenCapture();
   const { t } = useTranslation();
   const { api } = useServices();
   const router = useRouter();

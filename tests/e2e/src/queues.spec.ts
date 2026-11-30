@@ -159,7 +159,7 @@ describe('recovery without a backup code (two people)', () => {
     const secret = created.body.case_secret as string;
     await http()
       .post(`/v1/recovery-cases/${caseId}/evidence`)
-      .send({ note: 'Téléphone volé, pièce d’identité présentée en agence' })
+      .send({ case_secret: secret, note: 'Téléphone volé, pièce d’identité présentée en agence' })
       .expect(200);
 
     // Nothing to collect before the approval.
@@ -250,7 +250,10 @@ describe('recovery without a backup code (two people)', () => {
     }).expect(409);
     expect(refused.body.error.details.reason).toBe('CUSTOMER_NOT_FOUND');
     await decideCase(http, support, 'recovery', caseId, 'REJECT', 'Numéro inconnu').expect(201);
-    const status = await http().get(`/v1/recovery-cases/${caseId}/status`).expect(200);
+    const status = await http()
+      .get(`/v1/recovery-cases/${caseId}/status`)
+      .set('X-Recovery-Case-Secret', created.body.case_secret as string)
+      .expect(200);
     expect(status.body.status).toBe('REJECTED');
   });
 });

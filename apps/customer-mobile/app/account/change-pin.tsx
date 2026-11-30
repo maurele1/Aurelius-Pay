@@ -1,4 +1,3 @@
-import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isAppError } from '@aurelius/ui/src/api/errors';
@@ -12,7 +11,6 @@ type Stage = 'current' | 'new' | 'confirm';
 
 /** Change PIN (spec ch. 6): current PIN + new PIN twice, with a recent passkey check. */
 export default function ChangePin() {
-  usePreventScreenCapture();
   const { t } = useTranslation();
   const { api, passkey } = useServices();
   const errorText = useErrorText();

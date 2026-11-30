@@ -170,21 +170,27 @@ export class RecoveryService {
     };
   }
 
-  async addEvidence(caseId: string, note: string) {
+  /**
+   * Evidence and status need the case secret, not only the case id, which staff also see
+   * (finding L-3). A wrong or missing secret gets the same 404 as an unknown case.
+   */
+  async addEvidence(caseId: string, caseSecret: string, note: string) {
+    if (tokenKind(caseSecret) !== 'rcs') throw new ApiError('NOT_FOUND', 'Not found');
     const { rows } = await this.pool.query<{ status: string }>(
       `UPDATE app.recovery_cases
-          SET evidence_note = left(coalesce(evidence_note || E'\\n', '') || $2, 2000)
-        WHERE id = $1 AND status = 'REVIEW_REQUIRED' RETURNING status`,
-      [caseId, note],
+          SET evidence_note = left(coalesce(evidence_note || E'\\n', '') || $3, 2000)
+        WHERE id = $1 AND case_secret_hash = $2 AND status = 'REVIEW_REQUIRED' RETURNING status`,
+      [caseId, hashToken(caseSecret), note],
     );
     if (!rows[0]) throw new ApiError('NOT_FOUND', 'Not found');
     return { recovery_case_id: caseId, status: rows[0].status };
   }
 
-  async status(caseId: string) {
+  async status(caseId: string, caseSecret: string) {
+    if (tokenKind(caseSecret) !== 'rcs') throw new ApiError('NOT_FOUND', 'Not found');
     const { rows } = await this.pool.query<{ status: string }>(
-      'SELECT status FROM app.recovery_cases WHERE id = $1',
-      [caseId],
+      'SELECT status FROM app.recovery_cases WHERE id = $1 AND case_secret_hash = $2',
+      [caseId, hashToken(caseSecret)],
     );
     if (!rows[0]) throw new ApiError('NOT_FOUND', 'Not found');
     return { recovery_case_id: caseId, status: rows[0].status };

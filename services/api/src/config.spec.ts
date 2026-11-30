@@ -72,6 +72,28 @@ describe('loadConfig', () => {
     );
   });
 
+  it('accepts the previous pepper of a rotation, with an older version', () => {
+    const previous = Buffer.alloc(32, 2).toString('base64');
+    expect(loadConfig(base).previousPinPepper).toBeNull();
+    const env = { ...base, PIN_PEPPER_VERSION: '2', PIN_PEPPER_PREVIOUS: previous };
+    expect(loadConfig({ ...env, PIN_PEPPER_PREVIOUS_VERSION: '1' }).previousPinPepper).toEqual({
+      version: 1,
+      key: Buffer.alloc(32, 2),
+    });
+    expect(() => loadConfig({ ...env, PIN_PEPPER_PREVIOUS_VERSION: '2' })).toThrow(/below/);
+    expect(() => loadConfig({ ...env })).toThrow(/below/);
+    expect(() =>
+      loadConfig({ ...env, PIN_PEPPER_PREVIOUS_VERSION: '1', PIN_PEPPER_PREVIOUS: PEPPER }),
+    ).toThrow(/must differ/);
+    expect(() =>
+      loadConfig({
+        ...env,
+        PIN_PEPPER_PREVIOUS_VERSION: '1',
+        PIN_PEPPER_PREVIOUS: Buffer.alloc(16).toString('base64'),
+      }),
+    ).toThrow(/at least 32 bytes/);
+  });
+
   it("refuses the customer app's simulated passkey origin in production only", () => {
     const env = {
       ...base,

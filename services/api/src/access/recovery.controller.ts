@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { uuid } from '../common/schemas.js';
 import { parseBody } from '../common/validation.js';
@@ -9,8 +9,12 @@ const createSchema = z.strictObject({
   account_number: z.string().min(4).max(40),
   backup_code: z.string().min(16).max(32).optional(),
 });
-const evidenceSchema = z.strictObject({ note: z.string().trim().min(1).max(1000) });
-const tokenSchema = z.strictObject({ case_secret: z.string().min(10).max(80) });
+const caseSecret = z.string().min(10).max(80);
+const evidenceSchema = z.strictObject({
+  case_secret: caseSecret,
+  note: z.string().trim().min(1).max(1000),
+});
+const tokenSchema = z.strictObject({ case_secret: caseSecret });
 
 @Controller('recovery-cases')
 export class RecoveryController {
@@ -34,7 +38,8 @@ export class RecoveryController {
   @Access('public')
   @HttpCode(200)
   evidence(@Param('id') id: string, @Body() body: unknown) {
-    return this.recovery.addEvidence(parseBody(uuid, id), parseBody(evidenceSchema, body).note);
+    const input = parseBody(evidenceSchema, body);
+    return this.recovery.addEvidence(parseBody(uuid, id), input.case_secret, input.note);
   }
 
   /** The recovery token of an approved identity review, once, with the case secret. */
@@ -53,9 +58,10 @@ export class RecoveryController {
     );
   }
 
+  /** The secret travels in a header, never in the URL (kept out of access logs). */
   @Get(':id/status')
   @Access('public')
-  status(@Param('id') id: string) {
-    return this.recovery.status(parseBody(uuid, id));
+  status(@Param('id') id: string, @Headers('x-recovery-case-secret') secret: string | undefined) {
+    return this.recovery.status(parseBody(uuid, id), secret ?? '');
   }
 }
