@@ -296,6 +296,8 @@ export const fr = {
       TRIAL_BALANCE: 'balance générale déséquilibrée',
       SETTLEMENT_MISMATCH: 'écart de règlement partenaire',
       DAILY_CHECK: 'contrôle quotidien',
+      BILLER_UNCONFIRMED: 'facture payée, non confirmée par le facturier',
+      BILLER_WATCH: 'suivi des facturiers',
       FINANCE: 'finance',
       ADJUSTED: 'ajusté',
       CLOSED_NO_ADJUSTMENT: 'clos sans ajustement',

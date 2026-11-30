@@ -295,6 +295,8 @@ export const en: Messages = {
       TRIAL_BALANCE: 'trial balance does not balance',
       SETTLEMENT_MISMATCH: 'partner settlement gap',
       DAILY_CHECK: 'daily check',
+      BILLER_UNCONFIRMED: 'bill paid, not confirmed by the biller',
+      BILLER_WATCH: 'biller watch',
       FINANCE: 'finance',
       ADJUSTED: 'adjusted',
       CLOSED_NO_ADJUSTMENT: 'closed without adjustment',

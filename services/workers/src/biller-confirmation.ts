@@ -99,3 +99,27 @@ export class BillerConfirmationHandler implements NotificationConnector {
     }
   }
 }
+
+/**
+ * PLACEHOLDER (ADR-0017; set by each biller contract, lot L06): a biller has 24 hours to confirm a paid bill; then finance gets a
+ * reconciliation item, due within 2 days like the daily check's.
+ */
+export const BILLER_CONFIRMATION = {
+  deadline: '24 hours',
+  dueInterval: '2 days',
+} as const;
+
+/**
+ * Opens a reconciliation item for each paid bill its biller has not confirmed past the deadline
+ * (TC-D04). One item per payment, ever; the payment itself is never replayed. Safe every minute.
+ */
+export async function openUnconfirmedBillItems(
+  pool: pg.Pool,
+  deadline: string = BILLER_CONFIRMATION.deadline,
+): Promise<number> {
+  const { rows } = await pool.query<{ n: number }>(
+    'SELECT app.open_unconfirmed_bill_items($1::interval, $2::interval) AS n',
+    [deadline, BILLER_CONFIRMATION.dueInterval],
+  );
+  return rows[0]?.n ?? 0;
+}
