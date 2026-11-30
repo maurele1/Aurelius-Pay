@@ -106,6 +106,8 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Verified-link domain `APP_LINK_DOMAIN` (universal links, App Links, passkey credentials) is a build setting with no value yet; production builds refuse to start without it. Link paths `/pay` (customer) and `/agent` (agent) (security review L-2) | `apps/customer-mobile/app.config.ts`, `apps/agent-mobile/app.config.ts` | DEC-01 (domain), DEC-06 | 2026-11-30 |
 | Retention matrix: only 10 years for identity and transactions (CEMAC art. 50, from the spec); every other family to decide; no automatic deletion (ADR-0016) | `services/api/src/privacy/privacy.policy.ts`, `docs/data-retention.md` | DEC-17 | 2026-11-30 |
 | Closure needs an empty account (the customer empties it first); at most 3 open data-rights requests per person (ADR-0016) | `services/api/src/privacy/` | DEC-05, DEC-17 | 2026-11-30 |
+| A biller has 24 hours to confirm a paid bill, then finance gets a reconciliation item due within 2 days (ADR-0017) | `services/workers/src/biller-confirmation.ts` | Biller contracts (lot L06) | 2026-11-30 |
+| Revenue view: partner and hosting costs shown as not tracked until they are posted to the ledger (ADR-0017) | `services/api/src/operations/revenue.service.ts` | Finance | 2026-11-30 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
 | Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
 | Terms version `2026-11-draft` (no real terms yet) | `accounts.policy.ts` | Legal | 2026-11-29 |
@@ -140,3 +142,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0014 — Operations work queues](ADR-0014-ops-queues.md)
 - [ADR-0015 — Fee and tax rules, daily ledger check, reconciliation and audit](ADR-0015-ops-finance.md)
 - [ADR-0016 — Account closure and data rights](ADR-0016-closure-data-rights.md)
+- [ADR-0017 — Revenue view and the last acceptance gaps](ADR-0017-revenue-and-acceptance-gaps.md)
