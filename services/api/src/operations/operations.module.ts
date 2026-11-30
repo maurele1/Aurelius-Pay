@@ -12,6 +12,7 @@ import { FinanceController } from './finance.controller.js';
 import { FinanceService } from './finance.service.js';
 import { OperationsController } from './operations.controller.js';
 import { OperationsService } from './operations.service.js';
+import { RevenueService } from './revenue.service.js';
 import { StaffAccessService } from './staff-access.service.js';
 
 @Module({
@@ -29,6 +30,7 @@ import { StaffAccessService } from './staff-access.service.js';
     CasesService,
     FinanceService,
     AuditViewerService,
+    RevenueService,
     StaffAccessService,
   ],
   exports: [StaffAccessService],
