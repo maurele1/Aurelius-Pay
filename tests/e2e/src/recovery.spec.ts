@@ -47,10 +47,10 @@ describe('account recovery without SMS (spec ch. 6)', () => {
       .post('/v1/auth/passkeys/registration-options')
       .set(bearer(recoveryToken))
       .expect(401);
-    const status = await http()
-      .get(`/v1/recovery-cases/${created.body.recovery_case_id}/status`)
-      .expect(200);
-    expect(status.body.status).toBe('COMPLETED');
+    const closed = await ctx.owner.query('SELECT status FROM app.recovery_cases WHERE id = $1', [
+      created.body.recovery_case_id,
+    ]);
+    expect(closed.rows[0].status).toBe('COMPLETED');
 
     // The account is flagged for the risk policy, and the old backup codes are revoked.
     const { rows } = await ctx.owner.query(
@@ -99,10 +99,58 @@ describe('account recovery without SMS (spec ch. 6)', () => {
       .expect(201);
     expect(created.body).toMatchObject({ status: 'REVIEW_REQUIRED' });
     expect(created.body.recovery_token).toBeUndefined();
+    const caseId = created.body.recovery_case_id as string;
+    const secret = created.body.case_secret as string;
+    const note = 'Téléphone volé le 28/11, déclaration de police disponible';
     await http()
-      .post(`/v1/recovery-cases/${created.body.recovery_case_id}/evidence`)
-      .send({ note: 'Téléphone volé le 28/11, déclaration de police disponible' })
+      .post(`/v1/recovery-cases/${caseId}/evidence`)
+      .send({ case_secret: secret, note })
       .expect(200);
+    const status = await http()
+      .get(`/v1/recovery-cases/${caseId}/status`)
+      .set('X-Recovery-Case-Secret', secret)
+      .expect(200);
+    expect(status.body.status).toBe('REVIEW_REQUIRED');
+  });
+
+  it('evidence and status need the case secret, not only the case id (L-3)', async () => {
+    const user = await signUpActive(http);
+    const created = await http()
+      .post('/v1/recovery-cases')
+      .send({ account_number: user.accountNumber })
+      .expect(201);
+    const caseId = created.body.recovery_case_id as string;
+    const other = await http()
+      .post('/v1/recovery-cases')
+      .send({ account_number: user.accountNumber })
+      .expect(201);
+    const wrongSecret = other.body.case_secret as string;
+
+    // The id alone, or the secret of another case, gets the same answer as an unknown case.
+    const missing = await http().get(`/v1/recovery-cases/${caseId}/status`).expect(404);
+    const wrong = await http()
+      .get(`/v1/recovery-cases/${caseId}/status`)
+      .set('X-Recovery-Case-Secret', wrongSecret)
+      .expect(404);
+    const unknown = await http()
+      .get('/v1/recovery-cases/00000000-0000-4000-8000-000000000000/status')
+      .set('X-Recovery-Case-Secret', wrongSecret)
+      .expect(404);
+    expect(missing.body.error.message).toBe(unknown.body.error.message);
+    expect(wrong.body.error.message).toBe(unknown.body.error.message);
+    await http()
+      .post(`/v1/recovery-cases/${caseId}/evidence`)
+      .send({ note: 'Une note sans le secret' })
+      .expect(400);
+    await http()
+      .post(`/v1/recovery-cases/${caseId}/evidence`)
+      .send({ case_secret: wrongSecret, note: 'Une note avec le mauvais secret' })
+      .expect(404);
+    const { rows } = await ctx.owner.query(
+      'SELECT evidence_note FROM app.recovery_cases WHERE id = $1',
+      [caseId],
+    );
+    expect(rows[0].evidence_note).toBeNull();
   });
 
   it('backup codes need a recent session and are shown only once', async () => {

@@ -336,6 +336,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Adds a note to an identity review. Needs the case secret; a wrong or missing secret gets the same 404 as an unknown case. */
         post: operations["addRecoveryEvidence"];
         delete?: never;
         options?: never;
@@ -350,6 +351,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Status of an identity review, for the holder of the case secret (sent in a header, never in the URL). A wrong or missing secret gets the same 404 as an unknown case. */
         get: operations["getRecoveryStatus"];
         put?: never;
         post?: never;
@@ -3976,6 +3978,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    case_secret: string;
                     note: string;
                 };
             };
@@ -3997,7 +4000,9 @@ export interface operations {
     getRecoveryStatus: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Recovery-Case-Secret": string;
+            };
             path: {
                 id: components["parameters"]["Id"];
             };
