@@ -118,7 +118,9 @@ describe('the revenue view (TC-E09)', () => {
     const [payer, payee] = await Promise.all([signUpActive(http), signUpActive(http)]);
     await fund(ctx.owner, payer.accountId!, 50_000n);
     await pay(http, payer, payee, '1000');
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Douala' }).format(new Date());
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Douala' }).format(
+      new Date(),
+    );
     const res = await report(finance, today, today).expect(200);
     const xaf = res.body.currencies.find((c: { currency: string }) => c.currency === 'XAF');
     expect(xaf.volumes.length).toBeGreaterThan(0);
@@ -141,7 +143,10 @@ describe('the revenue view (TC-E09)', () => {
 
   it('only finance and audit read it, for a period of 1 to 366 real days', async () => {
     await report(support, '2026-01-01', '2026-01-31').expect(403);
-    await http().get('/v1/ops/finance/revenue').query({ from: '2026-01-01', to: '2026-01-31' }).expect(401);
+    await http()
+      .get('/v1/ops/finance/revenue')
+      .query({ from: '2026-01-01', to: '2026-01-31' })
+      .expect(401);
     for (const [from, to] of [
       ['2026-02-01', '2026-01-31'],
       ['2024-01-01', '2025-01-02'],

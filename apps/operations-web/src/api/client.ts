@@ -17,6 +17,12 @@ export type OpsCase = Schemas['OpsCase'];
 export type FeeRuleInput = Schemas['FeeRuleInput'];
 export type TaxRuleInput = Schemas['TaxRuleInput'];
 export type PricingRule = Schemas['PricingRule'] & Record<string, unknown>;
+export type RevenueReport = {
+  from: string;
+  to: string;
+  currencies: Schemas['RevenueByCurrency'][];
+  simulation: boolean;
+};
 export interface CheckRun {
   run_id: string;
   business_date: string;
@@ -282,6 +288,12 @@ export class Api {
     return this.send<{ fee_rules: PricingRule[]; tax_rules: PricingRule[]; simulation: boolean }>(
       'GET',
       '/ops/pricing/rules',
+    );
+  }
+  revenue(from: string, to: string) {
+    return this.send<RevenueReport>(
+      'GET',
+      `/ops/finance/revenue?${new URLSearchParams({ from, to }).toString()}`,
     );
   }
   ledgerChecks() {

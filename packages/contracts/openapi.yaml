@@ -3489,7 +3489,8 @@ paths:
                 properties:
                   from: { type: string, format: date }
                   to: { type: string, format: date }
-                  currencies: { type: array, items: { $ref: '#/components/schemas/RevenueByCurrency' } }
+                  currencies:
+                    { type: array, items: { $ref: '#/components/schemas/RevenueByCurrency' } }
                   simulation: { type: boolean }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
@@ -5753,9 +5754,20 @@ components:
         One currency's revenue for the period. Amounts are strings in minor units; customer_funds
         are balances at the end of the period (liabilities, not revenue).
       required:
-        [currency, volumes, gross_revenue_minor, revenue_by_source, agent_commissions_minor,
-         losses_minor, variable_costs, net_revenue_minor, taxes_collected_minor,
-         taxes_remitted_minor, taxes_by_code, customer_funds_minor]
+        [
+          currency,
+          volumes,
+          gross_revenue_minor,
+          revenue_by_source,
+          agent_commissions_minor,
+          losses_minor,
+          variable_costs,
+          net_revenue_minor,
+          taxes_collected_minor,
+          taxes_remitted_minor,
+          taxes_by_code,
+          customer_funds_minor,
+        ]
       properties:
         currency: { type: string }
         volumes:
