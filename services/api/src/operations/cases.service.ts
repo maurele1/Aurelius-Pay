@@ -11,6 +11,8 @@ import { AuthorizationService, businessDate } from '../payments/authorization.se
 import { displayName } from '../payments/beneficiaries.service.js';
 import { enqueueOutbox, type OrderRow } from '../payments/views.js';
 import { PG_POOL } from '../tokens.js';
+import { ClosureService } from '../privacy/closure.service.js';
+import { DataRightsService } from '../privacy/data-rights.service.js';
 import { StaffAccessService } from './staff-access.service.js';
 import type { StaffRole } from './staff.js';
 
@@ -21,6 +23,8 @@ export const CASE_TYPES = [
   'KYB',
   'DISPUTE',
   'RECONCILIATION',
+  'CLOSURE',
+  'DATA_RIGHTS',
 ] as const;
 export type CaseType = (typeof CASE_TYPES)[number];
 
@@ -32,6 +36,9 @@ export const DECISIONS = {
   DISPUTE: ['TAKE', 'NOTE', 'REJECT', 'CLOSE_NO_CREDIT'],
   // Resolved only by a two-person request (ADR-0015): one person takes the item and adds notes.
   RECONCILIATION: ['TAKE', 'NOTE'],
+  // ADR-0016: support closes an empty account or refuses; compliance answers a data request.
+  CLOSURE: ['CLOSE', 'REJECT'],
+  DATA_RIGHTS: ['ANSWER', 'REJECT'],
 } as const satisfies Record<CaseType, readonly string[]>;
 export type Decision = (typeof DECISIONS)[CaseType][number];
 
@@ -43,6 +50,8 @@ const READERS: Record<CaseType, readonly StaffRole[]> = {
   KYB: ['COMPLIANCE', 'AUDITOR'],
   DISPUTE: ['SUPPORT', 'FINANCE', 'AUDITOR'],
   RECONCILIATION: ['FINANCE', 'AUDITOR'],
+  CLOSURE: ['SUPPORT', 'COMPLIANCE', 'AUDITOR'],
+  DATA_RIGHTS: ['COMPLIANCE', 'SUPPORT', 'AUDITOR'],
 };
 /** Who decides each case alone (same table as app.ops_review_role). */
 const DECIDER: Record<CaseType, StaffRole> = {
@@ -52,6 +61,8 @@ const DECIDER: Record<CaseType, StaffRole> = {
   KYB: 'COMPLIANCE',
   DISPUTE: 'SUPPORT',
   RECONCILIATION: 'FINANCE',
+  CLOSURE: 'SUPPORT',
+  DATA_RIGHTS: 'COMPLIANCE',
 };
 
 /** Cases someone takes first (OPEN → UNDER_REVIEW), then decides. */
@@ -122,6 +133,8 @@ export class CasesService {
     private readonly organizations: OrganizationsService,
     private readonly ledger: LedgerService,
     private readonly audit: AuditService,
+    private readonly closures: ClosureService,
+    private readonly rights: DataRightsService,
   ) {}
 
   // ---- queues ----
@@ -148,7 +161,7 @@ export class CasesService {
     const types = CASE_TYPES.filter((t) => READERS[t].some((r) => me.roles.includes(r)));
     let customer: string | null = null;
     let reference: string | null = null;
-    if (/^(DS|RC)-[0-9A-Z]{10}$/.test(q)) reference = q;
+    if (/^(DS|RC|DR)-[0-9A-Z]{10}$/.test(q)) reference = q;
     else if (isValidAccountNumber(q)) {
       const { rows } = await this.pool.query<{ user_id: string | null; org_owner: string | null }>(
         `SELECT pa.user_id, o.created_by_user_id AS org_owner
@@ -323,6 +336,17 @@ export class CasesService {
         `UPDATE app.recovery_cases SET status = 'REJECTED', decided_at = now() WHERE id = $1`,
         [c.id],
       );
+      return null;
+    }
+    if (type === 'CLOSURE') {
+      const r = c.row as unknown as Parameters<ClosureService['close']>[1];
+      if (decision === 'CLOSE') await this.closures.close(db, r, actor);
+      else await this.closures.reject(db, r, actor);
+      return null;
+    }
+    if (type === 'DATA_RIGHTS') {
+      const r = c.row as unknown as Parameters<DataRightsService['decide']>[1];
+      await this.rights.decide(db, r, decision as 'ANSWER' | 'REJECT', note);
       return null;
     }
     if (type === 'RECONCILIATION') {
@@ -599,6 +623,34 @@ export class CasesService {
         creditAccountId: null,
       };
     }
+    if (type === 'CLOSURE') {
+      const r = await this.closures.loadRequest(db, id, lock);
+      if (!r) throw new ApiError('NOT_FOUND', 'Not found');
+      return {
+        ...base,
+        row: r as unknown as Record<string, unknown>,
+        customer: r.user_id,
+        status: r.status,
+        open: r.status === 'REQUESTED',
+        maxCredit: null,
+        currency: null,
+        creditAccountId: null,
+      };
+    }
+    if (type === 'DATA_RIGHTS') {
+      const r = await this.rights.load(db, id, lock);
+      if (!r) throw new ApiError('NOT_FOUND', 'Not found');
+      return {
+        ...base,
+        row: r as unknown as Record<string, unknown>,
+        customer: r.user_id,
+        status: r.status,
+        open: r.status === 'OPEN',
+        maxCredit: null,
+        currency: null,
+        creditAccountId: null,
+      };
+    }
     if (type === 'RECONCILIATION') {
       const { rows } = await db.query<{ status: string; currency: string }>(
         `SELECT status, currency FROM app.reconciliation_items WHERE id = $1${forUpdate}`,
@@ -794,6 +846,43 @@ export class CasesService {
         known_customer: !!r.user_id,
         ...(type === 'RECOVERY' ? { evidence_note: r.evidence_note } : {}),
         person,
+        created_at: r.created_at.toISOString(),
+      };
+    }
+    if (type === 'CLOSURE') {
+      const { rows } = await db.query<{
+        user_id: string;
+        payment_account_id: string;
+        reason: string | null;
+        created_at: Date;
+      }>(
+        'SELECT user_id, payment_account_id, reason, created_at FROM app.account_closure_requests WHERE id = $1',
+        [id],
+      );
+      const r = rows[0]!;
+      const balance = await db.query<{ posted: string; held: string }>(
+        `SELECT b.posted_minor::text AS posted, b.held_minor::text AS held
+           FROM app.payment_accounts pa JOIN ledger.account_balances b ON b.account_id = pa.ledger_account_id
+          WHERE pa.id = $1`,
+        [r.payment_account_id],
+      );
+      return {
+        person: await this.person(db, r.user_id),
+        reason: r.reason,
+        // The database refuses to close an account that is not empty; shown here for the reviewer.
+        posted_minor: balance.rows[0]?.posted ?? null,
+        held_minor: balance.rows[0]?.held ?? null,
+        created_at: r.created_at.toISOString(),
+      };
+    }
+    if (type === 'DATA_RIGHTS') {
+      const r = (await this.rights.load(db, id, false))!;
+      return {
+        reference: r.reference,
+        kind: r.kind,
+        details: r.details,
+        answer: r.answer,
+        person: await this.person(db, r.user_id),
         created_at: r.created_at.toISOString(),
       };
     }
@@ -1045,6 +1134,20 @@ const QUEUE_SQL: Record<CaseType, string> = {
       LEFT JOIN app.staff_members m ON m.user_id = i.assigned_to
      WHERE i.status IN ('OPEN', 'UNDER_REVIEW')
      ORDER BY i.due_at, i.created_at`,
+  CLOSURE: `
+    SELECT 'CLOSURE' AS case_type, c.id AS case_id, NULL::text AS reference, c.status,
+           NULL::text AS label, pa.currency, NULL::text AS amount_minor, NULL::text AS assigned_to,
+           NULL::uuid AS pending_request_id, c.created_at AS created, c.user_id AS customer
+      FROM app.account_closure_requests c JOIN app.payment_accounts pa ON pa.id = c.payment_account_id
+     WHERE c.status = 'REQUESTED'
+     ORDER BY c.created_at`,
+  DATA_RIGHTS: `
+    SELECT 'DATA_RIGHTS' AS case_type, r.id AS case_id, r.reference, r.status, r.kind AS label,
+           NULL::text AS currency, NULL::text AS amount_minor, NULL::text AS assigned_to,
+           NULL::uuid AS pending_request_id, r.created_at AS created, r.user_id AS customer
+      FROM app.data_rights_requests r
+     WHERE r.status = 'OPEN'
+     ORDER BY r.created_at`,
   DISPUTE: `
     SELECT 'DISPUTE' AS case_type, d.id AS case_id, d.reference, d.status, d.category AS label,
            coalesce(d.currency, c.currency) AS currency,

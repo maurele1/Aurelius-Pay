@@ -19,6 +19,8 @@ const SLUGS: Record<string, CaseType> = {
   kyb: 'KYB',
   dispute: 'DISPUTE',
   reconciliation: 'RECONCILIATION',
+  closure: 'CLOSURE',
+  'data-rights': 'DATA_RIGHTS',
 };
 function caseType(slug: string): CaseType {
   const type = SLUGS[slug];
@@ -27,7 +29,17 @@ function caseType(slug: string): CaseType {
 }
 
 const decisionSchema = z.strictObject({
-  decision: z.enum(['CAPTURE', 'RELEASE', 'APPROVE', 'REJECT', 'TAKE', 'NOTE', 'CLOSE_NO_CREDIT']),
+  decision: z.enum([
+    'CAPTURE',
+    'RELEASE',
+    'APPROVE',
+    'REJECT',
+    'TAKE',
+    'NOTE',
+    'CLOSE_NO_CREDIT',
+    'CLOSE',
+    'ANSWER',
+  ]),
   note: z.string().trim().min(3).max(500),
 });
 const searchSchema = z.string().trim().min(4).max(40);
