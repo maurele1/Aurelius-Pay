@@ -5,7 +5,6 @@ import { Body, Button, Notice, Screen } from '@aurelius/ui/src/components';
 import { PinPad } from '@aurelius/ui/src/pin-pad';
 import { useErrorText } from '@aurelius/ui/src/state';
 import { useRouter } from 'expo-router';
-import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WithdrawalRequest } from '../../src/api/client';
@@ -18,7 +17,6 @@ import { useWithdrawFlow } from '../../src/state/withdraw-flow';
  * resent as is with the same key, so the funds are never reserved twice.
  */
 export default function WithdrawPin() {
-  usePreventScreenCapture();
   const { t } = useTranslation();
   const { api, passkey, random } = useServices();
   const router = useRouter();

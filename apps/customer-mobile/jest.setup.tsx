@@ -13,7 +13,11 @@ jest.mock('expo-secure-store', () => {
     }),
   };
 });
-jest.mock('expo-screen-capture', () => ({ usePreventScreenCapture: jest.fn() }));
+jest.mock('expo-screen-capture', () => ({
+  usePreventScreenCapture: jest.fn(),
+  enableAppSwitcherProtectionAsync: jest.fn(() => Promise.resolve()),
+  disableAppSwitcherProtectionAsync: jest.fn(() => Promise.resolve()),
+}));
 jest.mock('react-native-passkey', () => ({ Passkey: { create: jest.fn(), get: jest.fn() } }));
 jest.mock('expo-camera', () => ({
   CameraView: () => null,

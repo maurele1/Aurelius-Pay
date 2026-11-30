@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isAppError } from '@aurelius/ui/src/api/errors';
@@ -17,7 +16,6 @@ import { useErrorText } from '@aurelius/ui/src/state';
  * biometrics never replace the PIN: both proofs are needed every time.
  */
 export default function PaymentPin() {
-  usePreventScreenCapture();
   const { t } = useTranslation();
   const { api, passkey, random } = useServices();
   const router = useRouter();

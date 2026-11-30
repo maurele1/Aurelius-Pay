@@ -1,4 +1,3 @@
-import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +12,6 @@ import { useErrorText } from '@aurelius/ui/src/state';
  * Business portal. Needs a recent passkey check on this phone; the code is valid 5 minutes.
  */
 export default function BusinessLink() {
-  usePreventScreenCapture();
   const { t, i18n } = useTranslation();
   // The same one-time code links the Business portal (a computer) or the agent app (a phone).
   const agent = useLocalSearchParams<{ audience?: string }>().audience === 'AGENT';
