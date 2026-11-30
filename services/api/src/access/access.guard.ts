@@ -2,8 +2,10 @@ import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@ne
 import { Reflector } from '@nestjs/core';
 import type pg from 'pg';
 import { ApiError } from '../common/api-error.js';
+import { NO_RATE_LIMIT, RateLimitService } from '../common/rate-limit.service.js';
 import { hashToken, tokenKind } from '../common/tokens.js';
-import { PG_POOL } from '../tokens.js';
+import type { AppConfig } from '../config.js';
+import { APP_CONFIG, PG_POOL } from '../tokens.js';
 import {
   ACCESS_KEY,
   type AccessKind,
@@ -23,6 +25,8 @@ export class AccessGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     @Inject(PG_POOL) private readonly pool: pg.Pool,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -35,6 +39,18 @@ export class AccessGuard implements CanActivate {
     }
     const req = ctx.switchToHttp().getRequest<RequestWithPrincipal>();
     if (kinds.includes('public')) {
+      // Anyone may call it, so each client is counted per endpoint (finding H-2).
+      const skip = this.reflector.getAllAndOverride<boolean | undefined>(NO_RATE_LIMIT, [
+        ctx.getHandler(),
+        ctx.getClass(),
+      ]);
+      if (!skip) {
+        await this.rateLimit.hit(
+          `public:${ctx.getClass().name}.${ctx.getHandler().name}:${req.ip ?? 'unknown'}`,
+          this.config.publicRateLimitPerMinute,
+          60,
+        );
+      }
       req.principal = { kind: 'public' };
       return true;
     }

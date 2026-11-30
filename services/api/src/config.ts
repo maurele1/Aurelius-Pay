@@ -21,6 +21,16 @@ export interface AppConfig {
    * agents, ADR-0008). Absent: settlement notices are refused. Refused when APP_ENV=production.
    */
   readonly simulatedBankKey: Buffer | null;
+  /**
+   * Calls per minute that one client may make to one public endpoint (sign-up, login, recovery…).
+   * PLACEHOLDER (docs/decisions/README.md); tests raise it.
+   */
+  readonly publicRateLimitPerMinute: number;
+  /**
+   * Reverse proxies in front of the API whose X-Forwarded-For is trusted to give the client
+   * address (0: none, the socket address is used).
+   */
+  readonly trustProxyHops: number;
   readonly webauthn: {
     readonly rpId: string;
     readonly rpName: string;
@@ -125,6 +135,24 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (appEnv === 'production' && origins.some((o) => o.startsWith(SIMULATED_PASSKEY_SCHEME))) {
     throw new Error('Simulated passkey origins are refused when APP_ENV=production');
   }
+  // Passkeys are bound to their origin: in production, https only (or an Android app's signature).
+  if (
+    appEnv === 'production' &&
+    origins.some((o) => !o.startsWith('https://') && !o.startsWith('android:apk-key-hash:'))
+  ) {
+    throw new Error('WebAuthn origins must use https when APP_ENV=production');
+  }
+
+  const rawRate = env['PUBLIC_RATE_LIMIT_PER_MINUTE'] ?? '30';
+  const publicRateLimitPerMinute = Number(rawRate);
+  if (!Number.isInteger(publicRateLimitPerMinute) || publicRateLimitPerMinute < 1) {
+    throw new Error(`Invalid PUBLIC_RATE_LIMIT_PER_MINUTE "${rawRate}"`);
+  }
+  const rawHops = env['TRUST_PROXY_HOPS'] ?? '0';
+  const trustProxyHops = Number(rawHops);
+  if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 5) {
+    throw new Error(`Invalid TRUST_PROXY_HOPS "${rawHops}"`);
+  }
 
   const rawBankKey = env['SIMULATED_BANK_KEY'];
   let simulatedBankKey: Buffer | null = null;
@@ -150,6 +178,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pinPepperVersion,
     paymentLinkKey,
     simulatedBankKey,
+    publicRateLimitPerMinute,
+    trustProxyHops,
     webauthn: {
       rpId,
       rpName: env['WEBAUTHN_RP_NAME'] ?? 'AURELIUS PAY',

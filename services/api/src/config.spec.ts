@@ -85,6 +85,35 @@ describe('loadConfig', () => {
     );
   });
 
+  it('accepts only https passkey origins in production (or an Android app signature)', () => {
+    const env = {
+      ...base,
+      APP_ENV: 'production',
+      DATABASE_URL: 'postgres://db/x',
+      WEBAUTHN_RP_ID: 'aurelius.example',
+    };
+    expect(() => loadConfig({ ...env, WEBAUTHN_ORIGINS: 'http://app.aurelius.example' })).toThrow(
+      /must use https/,
+    );
+    expect(
+      loadConfig({
+        ...env,
+        WEBAUTHN_ORIGINS: 'https://app.aurelius.example, android:apk-key-hash:abc',
+      }).webauthn.origins,
+    ).toHaveLength(2);
+  });
+
+  it('reads the public rate limit and the trusted proxies, refusing nonsense', () => {
+    expect(loadConfig(base)).toMatchObject({ publicRateLimitPerMinute: 30, trustProxyHops: 0 });
+    expect(
+      loadConfig({ ...base, PUBLIC_RATE_LIMIT_PER_MINUTE: '5', TRUST_PROXY_HOPS: '1' }),
+    ).toMatchObject({ publicRateLimitPerMinute: 5, trustProxyHops: 1 });
+    expect(() => loadConfig({ ...base, PUBLIC_RATE_LIMIT_PER_MINUTE: '0' })).toThrow(
+      /PUBLIC_RATE_LIMIT/,
+    );
+    expect(() => loadConfig({ ...base, TRUST_PROXY_HOPS: 'all' })).toThrow(/TRUST_PROXY_HOPS/);
+  });
+
   it('adds the Business portal origins to the accepted ones, never a simulated one', () => {
     const env = {
       ...base,
