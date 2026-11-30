@@ -58,8 +58,8 @@ export class BackupCodesService {
   async consume(db: Queryable, userId: string, code: string): Promise<boolean> {
     const { rowCount } = await db.query(
       `UPDATE app.backup_codes SET used_at = now()
-        WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL AND revoked_at IS NULL`,
-      [userId, this.digest(code)],
+        WHERE user_id = $1 AND code_hash = ANY($2::text[]) AND used_at IS NULL AND revoked_at IS NULL`,
+      [userId, this.digests(code)],
     );
     return rowCount === 1;
   }
@@ -72,11 +72,15 @@ export class BackupCodesService {
     );
   }
 
-  private digest(code: string): string {
+  private digest(code: string, pepper: Buffer = this.config.pinPepper): string {
     const normalized = code.toUpperCase().replace(/[^0-9A-Z]/g, '');
-    return createHmac('sha256', this.config.pinPepper)
-      .update(`backup:${normalized}`, 'utf8')
-      .digest('hex');
+    return createHmac('sha256', pepper).update(`backup:${normalized}`, 'utf8').digest('hex');
+  }
+
+  /** Digests under the current pepper and, during a rotation, the previous one (finding L-4). */
+  private digests(code: string): string[] {
+    const previous = this.config.previousPinPepper;
+    return previous ? [this.digest(code), this.digest(code, previous.key)] : [this.digest(code)];
   }
 }
 

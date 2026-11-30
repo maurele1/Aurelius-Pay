@@ -14,6 +14,11 @@ export interface AppConfig {
   /** Server-side secret mixed into PIN and backup-code verifiers. From the secret manager. */
   readonly pinPepper: Buffer;
   readonly pinPepperVersion: number;
+  /**
+   * The pepper used before the last rotation, kept until every PIN made with it has been used once
+   * (each is then re-derived with the current pepper). Absent: no rotation in progress.
+   */
+  readonly previousPinPepper: { readonly version: number; readonly key: Buffer } | null;
   /** Server-side key that signs payment links (HMAC). From the secret manager. */
   readonly paymentLinkKey: Buffer;
   /**
@@ -84,6 +89,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!Number.isInteger(pinPepperVersion) || pinPepperVersion < 1 || pinPepperVersion > 32767) {
     throw new Error('Invalid PIN_PEPPER_VERSION');
   }
+  let previousPinPepper: AppConfig['previousPinPepper'] = null;
+  const rawPrevious = env['PIN_PEPPER_PREVIOUS'];
+  if (rawPrevious) {
+    const key = Buffer.from(rawPrevious, 'base64');
+    if (key.length < 32) {
+      throw new Error('PIN_PEPPER_PREVIOUS must decode to at least 32 bytes');
+    }
+    const version = Number(env['PIN_PEPPER_PREVIOUS_VERSION']);
+    if (!Number.isInteger(version) || version < 1 || version >= pinPepperVersion) {
+      throw new Error('PIN_PEPPER_PREVIOUS_VERSION must be a whole number below PIN_PEPPER_VERSION');
+    }
+    if (key.equals(pinPepper)) {
+      throw new Error('PIN_PEPPER_PREVIOUS must differ from PIN_PEPPER');
+    }
+    previousPinPepper = { version, key };
+  }
 
   const rawLinkKey = env['PAYMENT_LINK_KEY'];
   if (!rawLinkKey) {
@@ -93,7 +114,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (paymentLinkKey.length < 32) {
     throw new Error('PAYMENT_LINK_KEY must decode to at least 32 bytes');
   }
-  if (paymentLinkKey.equals(pinPepper)) {
+  if (paymentLinkKey.equals(pinPepper) || previousPinPepper?.key.equals(paymentLinkKey)) {
     throw new Error('PAYMENT_LINK_KEY must differ from PIN_PEPPER');
   }
 
@@ -164,7 +185,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (simulatedBankKey.length < 32) {
       throw new Error('SIMULATED_BANK_KEY must decode to at least 32 bytes');
     }
-    if (simulatedBankKey.equals(pinPepper) || simulatedBankKey.equals(paymentLinkKey)) {
+    if (
+      simulatedBankKey.equals(pinPepper) ||
+      simulatedBankKey.equals(paymentLinkKey) ||
+      previousPinPepper?.key.equals(simulatedBankKey)
+    ) {
       throw new Error('SIMULATED_BANK_KEY must differ from the other keys');
     }
   }
@@ -176,6 +201,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseRole,
     pinPepper,
     pinPepperVersion,
+    previousPinPepper,
     paymentLinkKey,
     simulatedBankKey,
     publicRateLimitPerMinute,

@@ -71,7 +71,11 @@ export class PinService {
     });
   }
 
-  /** Voluntary change: needs the current PIN (counted as an attempt) and a recent session. */
+  /**
+   * Voluntary change: needs the current PIN (counted as an attempt) and a recent session. The check
+   * and the write happen in one transaction on the locked row, so two changes at once cannot both
+   * pass on the same current PIN (finding L-5).
+   */
   async changePin(
     userId: string,
     currentPin: string,
@@ -80,9 +84,10 @@ export class PinService {
     correlationId: string | null,
   ): Promise<void> {
     this.assertAcceptable(newPin, confirmation);
-    await this.verify(userId, currentPin, correlationId);
     const verifier = await this.derive(newPin);
-    await inTransaction(this.pool, async (db) => {
+    const outcome = await inTransaction(this.pool, async (db) => {
+      const checked = await this.check(db, userId, currentPin, correlationId);
+      if (checked.kind !== 'ok') return checked;
       await db.query(
         `UPDATE app.pin_verifiers
             SET verifier = $2, pepper_version = $3, version = version + 1, updated_at = now()
@@ -99,7 +104,9 @@ export class PinService {
         },
         db,
       );
+      return checked;
     });
+    throwUnlessOk(outcome);
   }
 
   /**
@@ -108,83 +115,100 @@ export class PinService {
    * which payment proofs (Phase 3) bind to.
    */
   async verify(userId: string, pin: string, correlationId: string | null): Promise<number> {
-    const outcome = await inTransaction(this.pool, async (db) => {
-      const { rows } = await db.query<{
-        verifier: string;
-        version: number;
-        failed_attempts: number;
-        locked_until: Date | null;
-        blocked: boolean;
-      }>(
-        `SELECT verifier, version, failed_attempts, locked_until, blocked
-           FROM app.pin_verifiers WHERE user_id = $1 FOR UPDATE`,
-        [userId],
-      );
-      const row = rows[0];
-      if (!row) return { kind: 'no-pin' as const };
-      if (row.blocked) return { kind: 'blocked' as const };
-      if (row.locked_until && row.locked_until.getTime() > Date.now()) {
-        return { kind: 'locked' as const, until: row.locked_until };
-      }
+    const outcome = await inTransaction(this.pool, (db) =>
+      this.check(db, userId, pin, correlationId),
+    );
+    return throwUnlessOk(outcome);
+  }
 
-      const ok = PIN_FORMAT.test(pin) && (await argon2.verify(row.verifier, this.prehash(pin)));
-      if (ok) {
-        if (row.failed_attempts > 0) {
-          await db.query(
-            'UPDATE app.pin_verifiers SET failed_attempts = 0, locked_until = NULL WHERE user_id = $1',
-            [userId],
-          );
-        }
-        return { kind: 'ok' as const, version: row.version };
-      }
+  /**
+   * One attempt on the locked row. Never throws for a wrong PIN, so that the failure counter is
+   * committed; the caller turns the outcome into an error after the transaction.
+   */
+  private async check(
+    db: Queryable,
+    userId: string,
+    pin: string,
+    correlationId: string | null,
+  ): Promise<CheckOutcome> {
+    const { rows } = await db.query<{
+      verifier: string;
+      pepper_version: number;
+      version: number;
+      failed_attempts: number;
+      locked_until: Date | null;
+      blocked: boolean;
+    }>(
+      `SELECT verifier, pepper_version, version, failed_attempts, locked_until, blocked
+         FROM app.pin_verifiers WHERE user_id = $1 FOR UPDATE`,
+      [userId],
+    );
+    const row = rows[0];
+    if (!row) return { kind: 'no-pin' };
+    if (row.blocked) return { kind: 'blocked' };
+    if (row.locked_until && row.locked_until.getTime() > Date.now()) {
+      return { kind: 'locked', until: row.locked_until };
+    }
 
-      const failures = row.failed_attempts + 1;
-      const lock = pinLockAfter(failures);
-      await db.query(
-        `UPDATE app.pin_verifiers
-            SET failed_attempts = $2,
-                locked_until = CASE WHEN $3::int > 0 THEN now() + make_interval(secs => $3::int) ELSE NULL END,
-                blocked = $4
-          WHERE user_id = $1`,
-        [userId, failures, lock === 'BLOCKED' ? 0 : lock, lock === 'BLOCKED'],
-      );
-      if (lock !== 0) {
-        await this.audit.record(
-          {
-            actorUserId: userId,
-            action: lock === 'BLOCKED' ? 'PIN_BLOCKED' : 'PIN_LOCKED',
-            objectType: 'pin',
-            objectId: userId,
-            correlationId,
-            details: { failures },
-          },
-          db,
+    // The verifier was made with the pepper of its version (finding L-4). An unknown version is a
+    // configuration error: the attempt is not counted against the holder.
+    const pepper = this.pepperFor(row.pepper_version);
+    if (!pepper) {
+      throw new Error(`PIN pepper version ${row.pepper_version} is not configured`);
+    }
+    const ok = PIN_FORMAT.test(pin) && (await argon2.verify(row.verifier, prehash(pepper, pin)));
+    if (ok) {
+      if (row.pepper_version !== this.config.pinPepperVersion) {
+        // Rotation: re-derive with the current pepper now that the PIN is known. Same PIN, so the
+        // verifier version (and any payment proof bound to it) stays.
+        await db.query(
+          `UPDATE app.pin_verifiers SET verifier = $2, pepper_version = $3, failed_attempts = 0,
+                  locked_until = NULL
+            WHERE user_id = $1`,
+          [userId, await this.derive(pin), this.config.pinPepperVersion],
+        );
+      } else if (row.failed_attempts > 0) {
+        await db.query(
+          'UPDATE app.pin_verifiers SET failed_attempts = 0, locked_until = NULL WHERE user_id = $1',
+          [userId],
         );
       }
-      return {
-        kind: 'invalid' as const,
-        remainingBeforeDelay: Math.max(0, ACCESS_POLICY.pinFailuresBeforeDelay - failures),
-      };
-    });
-
-    switch (outcome.kind) {
-      case 'ok':
-        return outcome.version;
-      case 'no-pin':
-        throw new ApiError('IDENTITY_REQUIRED', 'Create your payment PIN first');
-      case 'blocked':
-        throw new ApiError('PIN_RATE_LIMITED', 'PIN blocked; use account recovery', {
-          blocked: true,
-        });
-      case 'locked':
-        throw new ApiError('PIN_RATE_LIMITED', 'Too many attempts; try again later', {
-          retry_at: outcome.until.toISOString(),
-        });
-      case 'invalid':
-        throw new ApiError('PIN_INVALID', 'Incorrect PIN', {
-          attempts_before_delay: outcome.remainingBeforeDelay,
-        });
+      return { kind: 'ok', version: row.version };
     }
+
+    const failures = row.failed_attempts + 1;
+    const lock = pinLockAfter(failures);
+    await db.query(
+      `UPDATE app.pin_verifiers
+          SET failed_attempts = $2,
+              locked_until = CASE WHEN $3::int > 0 THEN now() + make_interval(secs => $3::int) ELSE NULL END,
+              blocked = $4
+        WHERE user_id = $1`,
+      [userId, failures, lock === 'BLOCKED' ? 0 : lock, lock === 'BLOCKED'],
+    );
+    if (lock !== 0) {
+      await this.audit.record(
+        {
+          actorUserId: userId,
+          action: lock === 'BLOCKED' ? 'PIN_BLOCKED' : 'PIN_LOCKED',
+          objectType: 'pin',
+          objectId: userId,
+          correlationId,
+          details: { failures },
+        },
+        db,
+      );
+    }
+    return {
+      kind: 'invalid',
+      remainingBeforeDelay: Math.max(0, ACCESS_POLICY.pinFailuresBeforeDelay - failures),
+    };
+  }
+
+  private pepperFor(version: number): Buffer | null {
+    if (version === this.config.pinPepperVersion) return this.config.pinPepper;
+    const previous = this.config.previousPinPepper;
+    return previous && previous.version === version ? previous.key : null;
   }
 
   private assertAcceptable(pin: string, confirmation: string): void {
@@ -202,12 +226,43 @@ export class PinService {
     }
   }
 
-  private prehash(pin: string): Buffer {
-    return createHmac('sha256', this.config.pinPepper).update(pin, 'utf8').digest();
-  }
-
   private derive(pin: string): Promise<string> {
-    return argon2.hash(this.prehash(pin), { type: argon2.argon2id, ...ACCESS_POLICY.argon2 });
+    return argon2.hash(prehash(this.config.pinPepper, pin), {
+      type: argon2.argon2id,
+      ...ACCESS_POLICY.argon2,
+    });
+  }
+}
+
+type CheckOutcome =
+  | { kind: 'ok'; version: number }
+  | { kind: 'no-pin' }
+  | { kind: 'blocked' }
+  | { kind: 'locked'; until: Date }
+  | { kind: 'invalid'; remainingBeforeDelay: number };
+
+function prehash(pepper: Buffer, pin: string): Buffer {
+  return createHmac('sha256', pepper).update(pin, 'utf8').digest();
+}
+
+function throwUnlessOk(outcome: CheckOutcome): number {
+  switch (outcome.kind) {
+    case 'ok':
+      return outcome.version;
+    case 'no-pin':
+      throw new ApiError('IDENTITY_REQUIRED', 'Create your payment PIN first');
+    case 'blocked':
+      throw new ApiError('PIN_RATE_LIMITED', 'PIN blocked; use account recovery', {
+        blocked: true,
+      });
+    case 'locked':
+      throw new ApiError('PIN_RATE_LIMITED', 'Too many attempts; try again later', {
+        retry_at: outcome.until.toISOString(),
+      });
+    case 'invalid':
+      throw new ApiError('PIN_INVALID', 'Incorrect PIN', {
+        attempts_before_delay: outcome.remainingBeforeDelay,
+      });
   }
 }
 
