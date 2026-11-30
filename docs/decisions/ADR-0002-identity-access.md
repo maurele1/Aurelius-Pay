@@ -16,7 +16,8 @@
 3. **Refresh rotation with family revocation.** Every refresh rotates both tokens. Presenting an
    already-rotated refresh token revokes the whole family (theft signal) and is audited.
 4. **PIN verifier.** `argon2id(HMAC-SHA256(pepper, pin))` with a per-user random salt; the pepper comes
-   from `PIN_PEPPER` (secret manager outside local dev) with a `pepper_version` for rotation. Trivial
+   from `PIN_PEPPER` (secret manager outside local dev) with a `pepper_version` for rotation (the previous pepper is kept until each PIN is re-derived:
+   `docs/runbooks/pin-pepper-rotation.md`). Trivial
    and common PINs are refused by rules that need no personal data. The attempt counter is per user and
    checked under a row lock, so neither a new IP nor parallel requests reset or bypass it. Only an
    authenticated holder can attempt a PIN, so nobody can lock someone else's PIN from outside.

@@ -98,7 +98,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
     const version = Number(env['PIN_PEPPER_PREVIOUS_VERSION']);
     if (!Number.isInteger(version) || version < 1 || version >= pinPepperVersion) {
-      throw new Error('PIN_PEPPER_PREVIOUS_VERSION must be a whole number below PIN_PEPPER_VERSION');
+      throw new Error(
+        'PIN_PEPPER_PREVIOUS_VERSION must be a whole number below PIN_PEPPER_VERSION',
+      );
     }
     if (key.equals(pinPepper)) {
       throw new Error('PIN_PEPPER_PREVIOUS must differ from PIN_PEPPER');
