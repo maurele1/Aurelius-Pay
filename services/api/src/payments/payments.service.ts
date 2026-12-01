@@ -74,11 +74,18 @@ export class PaymentsService {
         payee_account_id: string;
         display_name: string;
         masked_number: string;
-        source: 'ACCOUNT_NUMBER' | 'MERCHANT_ACCOUNT' | 'MERCHANT_LOCATION' | 'INVOICE';
+        source:
+          | 'ACCOUNT_NUMBER'
+          | 'MERCHANT_ACCOUNT'
+          | 'MERCHANT_LOCATION'
+          | 'INVOICE'
+          | 'PAYMENT_REQUEST';
         invoice_id: string | null;
         merchant_location_id: string | null;
+        payment_request_id: string | null;
       }>(
-        `SELECT payee_account_id, display_name, masked_number, source, invoice_id, merchant_location_id
+        `SELECT payee_account_id, display_name, masked_number, source, invoice_id, merchant_location_id,
+                payment_request_id
            FROM app.beneficiary_lookups
           WHERE id = $1 AND requester_user_id = $2 AND expires_at > now() AND payee_account_id IS NOT NULL`,
         [input.beneficiaryLookupId, userId],
@@ -117,6 +124,40 @@ export class PaymentsService {
         if (!org.rowCount || !(await this.flags.isEnabled('quick_pay_enabled', db))) {
           throw beneficiaryUnavailable();
         }
+      } else if (target.source === 'PAYMENT_REQUEST') {
+        // A request the payer opened (ADR-0019): still open, for them, at exactly this amount.
+        const r = (
+          await db.query<{
+            status: string;
+            expired: boolean;
+            payer_account_id: string;
+            amount_minor: string;
+            currency: string;
+            business: boolean;
+          }>(
+            `SELECT r.status, r.expires_at <= now() AS expired, r.payer_account_id,
+                    r.amount_minor, r.currency, pa.organization_id IS NOT NULL AS business
+               FROM app.payment_requests r
+               JOIN app.payment_accounts pa ON pa.id = r.payee_account_id
+              WHERE r.id = $1`,
+            [target.payment_request_id],
+          )
+        ).rows[0]!;
+        if (r.status !== 'OPEN' || r.expired) {
+          throw new ApiError('CONFLICT', 'This payment request cannot be paid', {
+            reason: 'REQUEST_NOT_PAYABLE',
+          });
+        }
+        if (r.payer_account_id !== payer.id || r.currency !== payer.currency) {
+          throw beneficiaryUnavailable();
+        }
+        if (BigInt(r.amount_minor) !== input.amountMinor) {
+          throw new ApiError('VALIDATION_FAILED', 'The amount is the one requested', {
+            fields: ['amount_minor'],
+            amount_minor: r.amount_minor,
+          });
+        }
+        operationType = r.business ? 'MERCHANT_PAYMENT' : 'INTERNAL_TRANSFER';
       } else if (target.source === 'INVOICE') {
         const invoice = (
           await db.query<InvoiceRow>('SELECT * FROM app.invoices WHERE id = $1', [
@@ -136,6 +177,7 @@ export class PaymentsService {
         invoiceId: target.invoice_id,
         merchantLocationId: target.merchant_location_id,
         contributionId: null,
+        paymentRequestId: target.payment_request_id,
         amountMinor: input.amountMinor,
       });
     });
@@ -189,6 +231,7 @@ export class PaymentsService {
       invoiceId: null,
       merchantLocationId: null,
       contributionId: target.contributionId,
+      paymentRequestId: null,
       amountMinor: target.amountMinor,
     });
   }
@@ -207,6 +250,7 @@ export class PaymentsService {
       invoiceId: string | null;
       merchantLocationId: string | null;
       contributionId: string | null;
+      paymentRequestId: string | null;
       amountMinor: bigint;
     },
   ) {
@@ -246,6 +290,7 @@ export class PaymentsService {
     const invoiceId = target.invoiceId;
     const merchantLocationId = target.merchantLocationId;
     const contributionId = target.contributionId;
+    const paymentRequestId = target.paymentRequestId;
     const hash = quoteHash({
       quoteId: id,
       operationType,
@@ -262,6 +307,7 @@ export class PaymentsService {
       invoiceId,
       merchantLocationId,
       contributionId,
+      paymentRequestId,
     });
     const storedTaxes = b.taxes.map((t) => ({
       tax_rule_id: t.taxRuleId,
@@ -275,9 +321,9 @@ export class PaymentsService {
       `INSERT INTO app.payment_quotes (id, user_id, operation_type, payer_account_id, payee_account_id,
          beneficiary_lookup_id, currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor,
          recipient_credit_minor, fee_rule_id, taxes, placeholder_pricing, quote_hash, expires_at,
-         invoice_id, merchant_location_id, contribution_id)
+         invoice_id, merchant_location_id, contribution_id, payment_request_id)
        VALUES ($1, $2, $17, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $18, $19,
-         $20)`,
+         $20, $21)`,
       [
         id,
         userId,
@@ -299,6 +345,7 @@ export class PaymentsService {
         invoiceId,
         merchantLocationId,
         contributionId,
+        paymentRequestId,
       ],
     );
     return {
@@ -307,6 +354,7 @@ export class PaymentsService {
       invoice_id: invoiceId,
       merchant_location_id: merchantLocationId,
       ...(contributionId ? { contribution_id: contributionId } : {}),
+      ...(paymentRequestId ? { payment_request_id: paymentRequestId } : {}),
       currency: payer.currency,
       payer_account_id: payer.id,
       recipient: {
@@ -348,9 +396,9 @@ export class PaymentsService {
         await db.query(
           `INSERT INTO app.payment_orders (id, user_id, quote_id, operation_type, payer_account_id, payee_account_id,
              currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor, status,
-             invoice_id, merchant_location_id, contribution_id)
+             invoice_id, merchant_location_id, contribution_id, payment_request_id)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'AWAITING_AUTHORIZATION', $12, $13,
-             $14)`,
+             $14, $15)`,
           [
             orderId,
             userId,
@@ -366,6 +414,7 @@ export class PaymentsService {
             q.invoice_id,
             q.merchant_location_id,
             q.contribution_id,
+            q.payment_request_id,
           ],
         );
       } catch (err) {

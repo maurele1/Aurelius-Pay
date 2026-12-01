@@ -27,6 +27,8 @@ const lookupSchema = z.union([
   z.strictObject({ account_number: z.string().min(1).max(40) }),
   // A merchant location's static QR (spec ch. 8): names the payee, never authorizes a debit.
   z.strictObject({ merchant_location_id: uuid }),
+  // A payment request addressed to the caller (ADR-0019): names the payee and the amount.
+  z.strictObject({ payment_request_id: uuid }),
 ]);
 const quoteSchema = z.strictObject({
   payer_account_id: uuid,
@@ -62,6 +64,9 @@ export class PaymentsController {
   lookup(@Body() body: unknown, @CurrentPrincipal() principal: Principal) {
     const input = parseBody(lookupSchema, body);
     const userId = requireSession(principal).userId;
+    if ('payment_request_id' in input) {
+      return this.beneficiaries.lookupRequest(userId, input.payment_request_id);
+    }
     return 'merchant_location_id' in input
       ? this.beneficiaries.lookupLocation(userId, input.merchant_location_id)
       : this.beneficiaries.lookup(userId, input.account_number);

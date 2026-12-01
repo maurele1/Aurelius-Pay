@@ -82,6 +82,14 @@ function CardContent({ card }: { card: ApCard }) {
         />
       ) : null}
       <Body muted>{t('card.payNotice')}</Body>
+      {card.channels.payment_requests ? (
+        <Button
+          label={t('requests.mine')}
+          onPress={() => router.push('/requests')}
+          variant="secondary"
+          testID="card-requests"
+        />
+      ) : null}
       <Heading>{t('card.receive')}</Heading>
       <Button
         label={t('card.receive')}

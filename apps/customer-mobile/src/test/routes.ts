@@ -8,6 +8,9 @@ import LimitsScreen from '../../app/account/limits';
 import Card from '../../app/card/index';
 import CardReceive from '../../app/card/receive';
 import ComingSoon from '../../app/coming-soon';
+import RequestScreen from '../../app/requests/[id]';
+import Requests from '../../app/requests/index';
+import NewRequest from '../../app/requests/new';
 import Deposit from '../../app/deposit';
 import GroupScreen from '../../app/groups/[id]/index';
 import Invite from '../../app/groups/[id]/invite';
@@ -54,6 +57,9 @@ export const allRoutes = {
   receive: Receive,
   'card/index': Card,
   'card/receive': CardReceive,
+  'requests/index': Requests,
+  'requests/new': NewRequest,
+  'requests/[id]': RequestScreen,
   'coming-soon': ComingSoon,
   deposit: Deposit,
   'withdraw/index': WithdrawPoint,

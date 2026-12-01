@@ -35,6 +35,7 @@ export interface QuoteRow {
   invoice_id: string | null;
   merchant_location_id: string | null;
   contribution_id: string | null;
+  payment_request_id: string | null;
 }
 
 export type OrderStatus =
@@ -62,6 +63,7 @@ export interface OrderRow {
   invoice_id: string | null;
   merchant_location_id: string | null;
   contribution_id: string | null;
+  payment_request_id: string | null;
   status: OrderStatus;
   status_reason: string | null;
   risk_outcome: string | null;
