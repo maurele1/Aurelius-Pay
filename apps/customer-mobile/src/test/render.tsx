@@ -6,6 +6,7 @@ import { Api } from '../api/client';
 import { SessionStore } from '@aurelius/ui/src/api/session-store';
 import type { PasskeyProvider } from '@aurelius/security/src/passkey';
 import { AppProviders } from '../app-providers';
+import { type ProximityRadio, unavailableRadio } from '../lib/radio';
 import { initI18n } from '../i18n';
 import type { Services } from '../services';
 import { FakeBackend } from './fake-backend';
@@ -50,7 +51,12 @@ export function fakePasskey(): PasskeyProvider & { gets: number } {
 export async function setup(
   routes: Record<string, ComponentType>,
   initialUrl: string,
-  opts: { backend?: FakeBackend; signedIn?: boolean; language?: 'fr' | 'en' } = {},
+  opts: {
+    backend?: FakeBackend;
+    signedIn?: boolean;
+    language?: 'fr' | 'en';
+    radio?: ProximityRadio;
+  } = {},
 ) {
   const backend = opts.backend ?? new FakeBackend();
   const session = new SessionStore(memoryStorage());
@@ -65,6 +71,7 @@ export async function setup(
     random: (n) => new Uint8Array(randomBytes(n)),
     appEnv: 'test',
     termsVersion: 'test-terms',
+    radio: opts.radio ?? unavailableRadio,
   };
   const i18n = initI18n(opts.language ?? 'fr');
   function Layout() {

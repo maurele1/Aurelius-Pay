@@ -10,7 +10,7 @@ recorded in the change log of the environment.
 | `qr_receive_enabled`         | Receive QR shown on the card                                         | on                                     |
 | `payment_requests_enabled`   | Creating and opening payment requests (ADR-0019)                     | on (migration 0019)                    |
 | `proximity_sessions_enabled` | Nearby by QR rendezvous: opening, joining, choosing roles (ADR-0020) | on (migration 0020)                    |
-| `proximity_ble_enabled`      | Nearby (Bluetooth) entry                                             | off until physical phone tests T25-T28 |
+| `proximity_ble_enabled`      | Nearby (Bluetooth) entry; needs a native module first (ADR-0021)     | off until physical phone tests T25-T28 |
 | `nfc_enabled`                | NFC                                                                  | off (no eligible scenario)             |
 
 ## Change a flag

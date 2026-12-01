@@ -240,9 +240,9 @@ export class Api extends ApiClient {
   }
 
   // ---- proximity sessions (ADR-0020): none of these moves money ----
-  openProximity(accountId?: string) {
+  openProximity(accountId?: string, channel: 'QR' | 'BLE' = 'QR') {
     return this.send<OpenedProximitySession>('POST', '/proximity-sessions', {
-      body: { channel: 'QR', ...(accountId ? { account_id: accountId } : {}) },
+      body: { channel, ...(accountId ? { account_id: accountId } : {}) },
     });
   }
   joinProximity(reference: string, accountId?: string) {
