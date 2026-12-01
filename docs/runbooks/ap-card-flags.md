@@ -4,13 +4,14 @@ The AP card's channels are switched on and off by the server, in `app.feature_fl
 application role can only read the table: a change is a deployment step run by the schema owner,
 recorded in the change log of the environment.
 
-| Flag                       | What it controls                                       | Initial value                          |
-| -------------------------- | ------------------------------------------------------ | -------------------------------------- |
-| `quick_pay_enabled`        | `GET /v1/ap-card` and paying a business by its AP code | on                                     |
-| `qr_receive_enabled`       | Receive QR shown on the card                           | on                                     |
-| `payment_requests_enabled` | Creating and opening payment requests (ADR-0019)       | on (migration 0019)                    |
-| `proximity_ble_enabled`    | Nearby (Bluetooth) entry                               | off until physical phone tests T25-T28 |
-| `nfc_enabled`              | NFC                                                    | off (no eligible scenario)             |
+| Flag                         | What it controls                                                     | Initial value                          |
+| ---------------------------- | -------------------------------------------------------------------- | -------------------------------------- |
+| `quick_pay_enabled`          | `GET /v1/ap-card` and paying a business by its AP code               | on                                     |
+| `qr_receive_enabled`         | Receive QR shown on the card                                         | on                                     |
+| `payment_requests_enabled`   | Creating and opening payment requests (ADR-0019)                     | on (migration 0019)                    |
+| `proximity_sessions_enabled` | Nearby by QR rendezvous: opening, joining, choosing roles (ADR-0020) | on (migration 0020)                    |
+| `proximity_ble_enabled`      | Nearby (Bluetooth) entry                                             | off until physical phone tests T25-T28 |
+| `nfc_enabled`                | NFC                                                                  | off (no eligible scenario)             |
 
 ## Change a flag
 

@@ -11,6 +11,9 @@ import ComingSoon from '../../app/coming-soon';
 import RequestScreen from '../../app/requests/[id]';
 import Requests from '../../app/requests/index';
 import NewRequest from '../../app/requests/new';
+import NearbySession from '../../app/nearby/[id]';
+import Nearby from '../../app/nearby/index';
+import NearbyScan from '../../app/nearby/scan';
 import Deposit from '../../app/deposit';
 import GroupScreen from '../../app/groups/[id]/index';
 import Invite from '../../app/groups/[id]/invite';
@@ -58,6 +61,9 @@ export const allRoutes = {
   'card/index': Card,
   'card/receive': CardReceive,
   'requests/index': Requests,
+  'nearby/index': Nearby,
+  'nearby/scan': NearbyScan,
+  'nearby/[id]': NearbySession,
   'requests/new': NewRequest,
   'requests/[id]': RequestScreen,
   'coming-soon': ComingSoon,

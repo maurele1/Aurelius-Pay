@@ -9,6 +9,7 @@ export const FEATURE_FLAGS = [
   'quick_pay_enabled',
   'payment_requests_enabled',
   'qr_receive_enabled',
+  'proximity_sessions_enabled',
   'proximity_ble_enabled',
   'nfc_enabled',
 ] as const;

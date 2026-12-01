@@ -64,6 +64,7 @@ export class ApCardService {
         quick_pay: flags.quick_pay_enabled,
         payment_requests: flags.payment_requests_enabled,
         qr_receive: flags.qr_receive_enabled,
+        proximity: flags.proximity_sessions_enabled,
         proximity_ble: flags.proximity_ble_enabled,
         nfc: flags.nfc_enabled,
       },

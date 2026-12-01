@@ -29,6 +29,8 @@ export interface QuoteHashInput {
   contributionId?: string | null;
   /** A payment request names the request it settles (ADR-0019). */
   paymentRequestId?: string | null;
+  /** A payment through a proximity session names the session (ADR-0020). */
+  proximitySessionId?: string | null;
 }
 
 /**
@@ -64,6 +66,7 @@ export function quoteHash(q: QuoteHashInput): string {
       ...(q.payrollContentHash ? { payroll_content_hash: q.payrollContentHash } : {}),
       ...(q.contributionId ? { contribution_id: q.contributionId } : {}),
       ...(q.paymentRequestId ? { payment_request_id: q.paymentRequestId } : {}),
+      ...(q.proximitySessionId ? { proximity_session_id: q.proximitySessionId } : {}),
     }),
   );
 }

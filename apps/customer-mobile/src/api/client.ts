@@ -18,6 +18,11 @@ export type Lookup = Schemas['BeneficiaryLookup'];
 export type ApCard = Schemas['ApCard'];
 export type ApReceiveAccount = Schemas['ApReceiveAccount'];
 export type PaymentRequest = Schemas['ApPaymentRequest'];
+export type ProximitySession = Schemas['ProximitySession'];
+export type OpenedProximitySession = ProximitySession & {
+  reference: string;
+  qr_payload: string | null;
+};
 export type Biller = Schemas['Biller'];
 export type InvoiceLookup = Schemas['InvoiceLookup'];
 export type PublicInvoice = Schemas['PublicInvoice'];
@@ -231,6 +236,34 @@ export class Api extends ApiClient {
   lookupRequest(id: string) {
     return this.send<Lookup>('POST', '/beneficiary-lookups', {
       body: { payment_request_id: id },
+    });
+  }
+
+  // ---- proximity sessions (ADR-0020): none of these moves money ----
+  openProximity(accountId?: string) {
+    return this.send<OpenedProximitySession>('POST', '/proximity-sessions', {
+      body: { channel: 'QR', ...(accountId ? { account_id: accountId } : {}) },
+    });
+  }
+  joinProximity(reference: string, accountId?: string) {
+    return this.send<ProximitySession>('POST', '/proximity-sessions/join', {
+      body: { reference, ...(accountId ? { account_id: accountId } : {}) },
+    });
+  }
+  proximitySession(id: string) {
+    return this.send<ProximitySession>('GET', `/proximity-sessions/${id}`);
+  }
+  chooseProximityRole(id: string, role: 'PAY' | 'RECEIVE', amountMinor?: string) {
+    return this.send<ProximitySession>('POST', `/proximity-sessions/${id}/role`, {
+      body: { role, ...(amountMinor ? { amount_minor: amountMinor } : {}) },
+    });
+  }
+  cancelProximity(id: string) {
+    return this.send<ProximitySession>('POST', `/proximity-sessions/${id}/cancel`);
+  }
+  lookupProximity(id: string) {
+    return this.send<Lookup>('POST', '/beneficiary-lookups', {
+      body: { proximity_session_id: id },
     });
   }
 

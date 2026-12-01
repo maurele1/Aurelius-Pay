@@ -79,13 +79,15 @@ export class PaymentsService {
           | 'MERCHANT_ACCOUNT'
           | 'MERCHANT_LOCATION'
           | 'INVOICE'
-          | 'PAYMENT_REQUEST';
+          | 'PAYMENT_REQUEST'
+          | 'PROXIMITY';
         invoice_id: string | null;
         merchant_location_id: string | null;
         payment_request_id: string | null;
+        proximity_session_id: string | null;
       }>(
         `SELECT payee_account_id, display_name, masked_number, source, invoice_id, merchant_location_id,
-                payment_request_id
+                payment_request_id, proximity_session_id
            FROM app.beneficiary_lookups
           WHERE id = $1 AND requester_user_id = $2 AND expires_at > now() AND payee_account_id IS NOT NULL`,
         [input.beneficiaryLookupId, userId],
@@ -158,6 +160,41 @@ export class PaymentsService {
           });
         }
         operationType = r.business ? 'MERCHANT_PAYMENT' : 'INTERNAL_TRANSFER';
+      } else if (target.source === 'PROXIMITY') {
+        // A proximity session where the caller pays (ADR-0020): direction set, still in its
+        // window, this payer, and the amount the receiver asked if any.
+        const s = (
+          await db.query<{
+            status: string;
+            expired: boolean;
+            payer_account_id: string | null;
+            amount_minor: string | null;
+            currency: string;
+            business: boolean;
+          }>(
+            `SELECT s.status, s.expires_at <= now() AS expired, s.payer_account_id,
+                    s.amount_minor, s.currency, pa.organization_id IS NOT NULL AS business
+               FROM app.proximity_sessions s
+               JOIN app.payment_accounts pa ON pa.id = s.payee_account_id
+              WHERE s.id = $1`,
+            [target.proximity_session_id],
+          )
+        ).rows[0];
+        if (!s || s.status !== 'READY' || s.expired) {
+          throw new ApiError('CONFLICT', 'This session is no longer active', {
+            reason: 'SESSION_NOT_ACTIVE',
+          });
+        }
+        if (s.payer_account_id !== payer.id || s.currency !== payer.currency) {
+          throw beneficiaryUnavailable();
+        }
+        if (s.amount_minor !== null && BigInt(s.amount_minor) !== input.amountMinor) {
+          throw new ApiError('VALIDATION_FAILED', 'The amount is the one asked', {
+            fields: ['amount_minor'],
+            amount_minor: s.amount_minor,
+          });
+        }
+        operationType = s.business ? 'MERCHANT_PAYMENT' : 'INTERNAL_TRANSFER';
       } else if (target.source === 'INVOICE') {
         const invoice = (
           await db.query<InvoiceRow>('SELECT * FROM app.invoices WHERE id = $1', [
@@ -178,6 +215,7 @@ export class PaymentsService {
         merchantLocationId: target.merchant_location_id,
         contributionId: null,
         paymentRequestId: target.payment_request_id,
+        proximitySessionId: target.proximity_session_id,
         amountMinor: input.amountMinor,
       });
     });
@@ -232,6 +270,7 @@ export class PaymentsService {
       merchantLocationId: null,
       contributionId: target.contributionId,
       paymentRequestId: null,
+      proximitySessionId: null,
       amountMinor: target.amountMinor,
     });
   }
@@ -251,6 +290,7 @@ export class PaymentsService {
       merchantLocationId: string | null;
       contributionId: string | null;
       paymentRequestId: string | null;
+      proximitySessionId: string | null;
       amountMinor: bigint;
     },
   ) {
@@ -291,6 +331,7 @@ export class PaymentsService {
     const merchantLocationId = target.merchantLocationId;
     const contributionId = target.contributionId;
     const paymentRequestId = target.paymentRequestId;
+    const proximitySessionId = target.proximitySessionId;
     const hash = quoteHash({
       quoteId: id,
       operationType,
@@ -308,6 +349,7 @@ export class PaymentsService {
       merchantLocationId,
       contributionId,
       paymentRequestId,
+      proximitySessionId,
     });
     const storedTaxes = b.taxes.map((t) => ({
       tax_rule_id: t.taxRuleId,
@@ -321,9 +363,9 @@ export class PaymentsService {
       `INSERT INTO app.payment_quotes (id, user_id, operation_type, payer_account_id, payee_account_id,
          beneficiary_lookup_id, currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor,
          recipient_credit_minor, fee_rule_id, taxes, placeholder_pricing, quote_hash, expires_at,
-         invoice_id, merchant_location_id, contribution_id, payment_request_id)
+         invoice_id, merchant_location_id, contribution_id, payment_request_id, proximity_session_id)
        VALUES ($1, $2, $17, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $18, $19,
-         $20, $21)`,
+         $20, $21, $22)`,
       [
         id,
         userId,
@@ -346,6 +388,7 @@ export class PaymentsService {
         merchantLocationId,
         contributionId,
         paymentRequestId,
+        proximitySessionId,
       ],
     );
     return {
@@ -355,6 +398,7 @@ export class PaymentsService {
       merchant_location_id: merchantLocationId,
       ...(contributionId ? { contribution_id: contributionId } : {}),
       ...(paymentRequestId ? { payment_request_id: paymentRequestId } : {}),
+      ...(proximitySessionId ? { proximity_session_id: proximitySessionId } : {}),
       currency: payer.currency,
       payer_account_id: payer.id,
       recipient: {
@@ -396,9 +440,10 @@ export class PaymentsService {
         await db.query(
           `INSERT INTO app.payment_orders (id, user_id, quote_id, operation_type, payer_account_id, payee_account_id,
              currency, principal_minor, fee_minor, tax_total_minor, total_debit_minor, status,
-             invoice_id, merchant_location_id, contribution_id, payment_request_id)
+             invoice_id, merchant_location_id, contribution_id, payment_request_id,
+             proximity_session_id)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'AWAITING_AUTHORIZATION', $12, $13,
-             $14, $15)`,
+             $14, $15, $16)`,
           [
             orderId,
             userId,
@@ -415,12 +460,19 @@ export class PaymentsService {
             q.merchant_location_id,
             q.contribution_id,
             q.payment_request_id,
+            q.proximity_session_id,
           ],
         );
       } catch (err) {
         await db.query('ROLLBACK TO SAVEPOINT create_order');
         if (isUniqueViolation(err, 'payment_orders_quote_id_key')) {
           throw new ApiError('CONFLICT', 'An order already exists for this quote');
+        }
+        // The proximity session closed or its window ended after the quote (ADR-0020).
+        if ((err as { code?: string }).code === 'AP020') {
+          throw new ApiError('CONFLICT', 'This session is no longer active', {
+            reason: 'SESSION_NOT_ACTIVE',
+          });
         }
         throw err;
       }

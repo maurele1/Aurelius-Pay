@@ -755,6 +755,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/proximity-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Opens a short proximity session (ADR-0020) bound to the caller, the account they act for (their own, or a business where they are OWNER, MANAGER or CASHIER) and their device. The answer carries, once, an opaque reference (and for QR its payload aurelius:meet?v=1&ref=…) to show the partner; only its hash is stored. Never moves money. Rate limited. 403 FEATURE_DISABLED while proximity_sessions_enabled (or, for BLE, proximity_ble_enabled) is off. */
+        post: operations["createProximitySession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/proximity-sessions/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The partner presents the reference under their own session. A malformed reference is 400; an unknown, expired, already joined or own reference is the same 404, so nothing can be probed and no partner is falsely confirmed (T24). Presenting it again from the same device gives the same answer. Rate limited. */
+        post: operations["joinProximitySession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/proximity-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One session, for its two participants from the devices they used (404 for anyone else). */
+        get: operations["getProximitySession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/proximity-sessions/{id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pay or Receive; the receiver may ask an amount. The server keeps one direction: the same role as the partner is 409 CONFLICT SAME_ROLE and nothing is set (T10); once the roles are complementary the session is READY and the payer may open it with a beneficiary lookup. A business account cannot pay (422 ACCOUNT_RESTRICTED). Never moves money. */
+        post: operations["chooseProximityRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/proximity-sessions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Either participant leaves. A payment already engaged is never erased (409). */
+        post: operations["cancelProximitySession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ap-card": {
         parameters: {
             query?: never;
@@ -2401,6 +2486,12 @@ export interface components {
                 amount_minor: components["schemas"]["PositiveAmount"];
                 reason: string | null;
             };
+            /** @description Present when the lookup opened a proximity session; amount_minor, when set, is the amount the receiver asked and the quote must match it */
+            proximity?: {
+                /** Format: uuid */
+                session_id: string;
+                amount_minor: components["schemas"]["PositiveAmount"] | null;
+            };
         };
         PaymentQuote: {
             /** Format: uuid */
@@ -2415,6 +2506,11 @@ export interface components {
              * @description Present when the quote settles a payment request (bound by the quote hash)
              */
             payment_request_id?: string;
+            /**
+             * Format: uuid
+             * @description Present when the quote pays through a proximity session (bound by the quote hash)
+             */
+            proximity_session_id?: string;
             currency: string;
             /** Format: uuid */
             payer_account_id: string;
@@ -2583,12 +2679,58 @@ export interface components {
             /** Format: date-time */
             closed_at: string | null;
         };
+        ProximitySession: {
+            /** Format: uuid */
+            session_id: string;
+            /** @enum {string} */
+            channel: "QR" | "BLE";
+            /**
+             * @description EXPIRED is computed for an open session past its window with no payment started
+             * @enum {string}
+             */
+            status: "WAITING" | "PAIRED" | "READY" | "COMPLETED" | "CANCELLED" | "EXPIRED";
+            /** @enum {string} */
+            side: "INITIATOR" | "JOINER";
+            me: {
+                /** @enum {string|null} */
+                role: "PAY" | "RECEIVE" | null;
+                /** @enum {string} */
+                account_kind: "PERSONAL" | "BUSINESS";
+            };
+            /** @description The partner's verified identity, only once the server accepted both */
+            partner: null | {
+                display_name: string;
+                /** @enum {string} */
+                account_kind: "PERSONAL" | "BUSINESS";
+                /** @enum {string|null} */
+                role: "PAY" | "RECEIVE" | null;
+            };
+            /**
+             * @description The caller's side once the server set the direction
+             * @enum {string|null}
+             */
+            direction: "PAY" | "RECEIVE" | null;
+            amount_minor: components["schemas"]["PositiveAmount"] | null;
+            currency: string;
+            /** @description The payment made through the session, the same reference on both phones */
+            order: null | {
+                /** Format: uuid */
+                order_id: string;
+                status: components["schemas"]["OrderStatus"];
+            };
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            created_at: string;
+        };
         ApCard: {
             /** @description Server flags; a channel that is off is also refused by the server. */
             channels: {
                 quick_pay: boolean;
                 payment_requests: boolean;
                 qr_receive: boolean;
+                /** @description Proximity sessions by QR rendezvous */
+                proximity: boolean;
                 proximity_ble: boolean;
                 nfc: boolean;
             };
@@ -4596,6 +4738,12 @@ export interface operations {
                      * @description A payment request addressed to the caller, still open (ADR-0019). 409 CONFLICT with reason REQUEST_NOT_PAYABLE otherwise. Opening it never debits.
                      */
                     payment_request_id: string;
+                } | {
+                    /**
+                     * Format: uuid
+                     * @description A proximity session where the caller is the payer, from the device they joined with, direction set and window open (ADR-0020). 409 CONFLICT with reason SESSION_NOT_ACTIVE otherwise. Opening it never debits.
+                     */
+                    proximity_session_id: string;
                 };
             };
         };
@@ -5215,6 +5363,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApPaymentRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    createProximitySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default QR
+                     * @enum {string}
+                     */
+                    channel?: "QR" | "BLE";
+                    /** Format: uuid */
+                    account_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Session opened, waiting for the partner */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProximitySession"] & {
+                        reference: string;
+                        qr_payload: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    joinProximitySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reference: string;
+                    /** Format: uuid */
+                    account_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Paired; each side now sees the other's verified identity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProximitySession"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getProximitySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProximitySession"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    chooseProximityRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    role: "PAY" | "RECEIVE";
+                    amount_minor?: components["schemas"]["PositiveAmount"];
+                };
+            };
+        };
+        responses: {
+            /** @description Role recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProximitySession"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    cancelProximitySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProximitySession"];
                 };
             };
             401: components["responses"]["Error"];

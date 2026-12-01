@@ -1,5 +1,5 @@
 import { checkDigits } from '../../../../services/api/src/accounts/account-number';
-import { parsePayUri, parseReceiveQr, receiveQrPayload } from './qr';
+import { parseMeetQr, parsePayUri, parseReceiveQr, receiveQrPayload } from './qr';
 
 const body = 'APCM12345678901234';
 const number = `${body}${checkDigits(body)}`;
@@ -56,5 +56,29 @@ describe('pay codes', () => {
       expect(parsePayUri(bad)).toBeNull();
     }
     expect(parseReceiveQr(`aurelius:pay?v=1&loc=${loc}`)).toBeNull();
+  });
+});
+
+describe('rendezvous QR (ADR-0020)', () => {
+  const ref = 'PX0123456789ABCDEFGHJK';
+
+  it('reads back the opaque reference', () => {
+    expect(parseMeetQr(`aurelius:meet?v=1&ref=${ref}`)).toBe(ref);
+  });
+
+  it('accepts nothing else: versioned, small, exact', () => {
+    for (const bad of [
+      ref,
+      `aurelius:meet?v=2&ref=${ref}`,
+      `aurelius:meet?v=1&ref=${ref}&amount=5000`,
+      `aurelius:meet?v=1&ref=${ref}&ref=${ref}`,
+      'aurelius:meet?v=1&ref=PX0123456789ABCDEFGHJI',
+      'aurelius:meet?v=1&ref=px0123456789abcdefghjk',
+      `https://evil.example/?ref=${ref}`,
+      `aurelius:pay?v=1&ref=${ref}`,
+      `aurelius:meet?v=1&ref=${ref}${'0'.repeat(40)}`,
+    ]) {
+      expect(parseMeetQr(bad)).toBeNull();
+    }
   });
 });

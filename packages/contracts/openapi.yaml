@@ -735,6 +735,17 @@ paths:
                       description: >
                         A payment request addressed to the caller, still open (ADR-0019). 409
                         CONFLICT with reason REQUEST_NOT_PAYABLE otherwise. Opening it never debits.
+                - type: object
+                  additionalProperties: false
+                  required: [proximity_session_id]
+                  properties:
+                    proximity_session_id:
+                      type: string
+                      format: uuid
+                      description: >
+                        A proximity session where the caller is the payer, from the device they
+                        joined with, direction set and window open (ADR-0020). 409 CONFLICT with
+                        reason SESSION_NOT_ACTIVE otherwise. Opening it never debits.
       responses:
         '201':
           description: Beneficiary found; use the lookup id in a quote before it expires
@@ -1201,6 +1212,136 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApPaymentRequest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/proximity-sessions:
+    post:
+      operationId: createProximitySession
+      summary: >
+        Opens a short proximity session (ADR-0020) bound to the caller, the account they act for
+        (their own, or a business where they are OWNER, MANAGER or CASHIER) and their device. The
+        answer carries, once, an opaque reference (and for QR its payload aurelius:meet?v=1&ref=…)
+        to show the partner; only its hash is stored. Never moves money. Rate limited. 403
+        FEATURE_DISABLED while proximity_sessions_enabled (or, for BLE, proximity_ble_enabled) is
+        off.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                channel: { type: string, enum: [QR, BLE], default: QR }
+                account_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Session opened, waiting for the partner
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/ProximitySession' }
+                  - type: object
+                    required: [reference, qr_payload]
+                    properties:
+                      reference: { type: string, pattern: '^PX[0-9A-HJKMNP-TV-Z]{20}$' }
+                      qr_payload: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/proximity-sessions/join:
+    post:
+      operationId: joinProximitySession
+      summary: >
+        The partner presents the reference under their own session. A malformed reference is 400;
+        an unknown, expired, already joined or own reference is the same 404, so nothing can be
+        probed and no partner is falsely confirmed (T24). Presenting it again from the same device
+        gives the same answer. Rate limited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reference]
+              properties:
+                reference: { type: string, maxLength: 64 }
+                account_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Paired; each side now sees the other's verified identity
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProximitySession' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/proximity-sessions/{id}:
+    get:
+      operationId: getProximitySession
+      summary: >
+        One session, for its two participants from the devices they used (404 for anyone else).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: The session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProximitySession' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/proximity-sessions/{id}/role:
+    post:
+      operationId: chooseProximityRole
+      summary: >
+        Pay or Receive; the receiver may ask an amount. The server keeps one direction: the same role
+        as the partner is 409 CONFLICT SAME_ROLE and nothing is set (T10); once the roles are
+        complementary the session is READY and the payer may open it with a beneficiary lookup. A
+        business account cannot pay (422 ACCOUNT_RESTRICTED). Never moves money.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: { type: string, enum: [PAY, RECEIVE] }
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+      responses:
+        '200':
+          description: Role recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProximitySession' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/proximity-sessions/{id}/cancel:
+    post:
+      operationId: cancelProximitySession
+      summary: >
+        Either participant leaves. A payment already engaged is never erased (409).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProximitySession' }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
@@ -4253,6 +4394,16 @@ components:
             request_id: { type: string, format: uuid }
             amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
             reason: { type: [string, 'null'] }
+        proximity:
+          type: object
+          description: >
+            Present when the lookup opened a proximity session; amount_minor, when set, is the
+            amount the receiver asked and the quote must match it
+          required: [session_id, amount_minor]
+          properties:
+            session_id: { type: string, format: uuid }
+            amount_minor:
+              oneOf: [{ $ref: '#/components/schemas/PositiveAmount' }, { type: 'null' }]
     PaymentQuote:
       type: object
       required:
@@ -4283,6 +4434,10 @@ components:
           type: string
           format: uuid
           description: Present when the quote settles a payment request (bound by the quote hash)
+        proximity_session_id:
+          type: string
+          format: uuid
+          description: Present when the quote pays through a proximity session (bound by the quote hash)
         currency: { type: string }
         payer_account_id: { type: string, format: uuid }
         recipient: { $ref: '#/components/schemas/Recipient' }
@@ -4532,6 +4687,65 @@ components:
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
         closed_at: { type: [string, 'null'], format: date-time }
+    ProximitySession:
+      type: object
+      required:
+        [
+          session_id,
+          channel,
+          status,
+          side,
+          me,
+          partner,
+          direction,
+          amount_minor,
+          currency,
+          order,
+          expires_at,
+          created_at,
+        ]
+      properties:
+        session_id: { type: string, format: uuid }
+        channel: { type: string, enum: [QR, BLE] }
+        status:
+          type: string
+          enum: [WAITING, PAIRED, READY, COMPLETED, CANCELLED, EXPIRED]
+          description: EXPIRED is computed for an open session past its window with no payment started
+        side: { type: string, enum: [INITIATOR, JOINER] }
+        me:
+          type: object
+          required: [role, account_kind]
+          properties:
+            role: { type: [string, 'null'], enum: [PAY, RECEIVE, null] }
+            account_kind: { type: string, enum: [PERSONAL, BUSINESS] }
+        partner:
+          description: The partner's verified identity, only once the server accepted both
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [display_name, account_kind, role]
+              properties:
+                display_name: { type: string }
+                account_kind: { type: string, enum: [PERSONAL, BUSINESS] }
+                role: { type: [string, 'null'], enum: [PAY, RECEIVE, null] }
+        direction:
+          type: [string, 'null']
+          enum: [PAY, RECEIVE, null]
+          description: The caller's side once the server set the direction
+        amount_minor:
+          oneOf: [{ $ref: '#/components/schemas/PositiveAmount' }, { type: 'null' }]
+        currency: { type: string }
+        order:
+          description: The payment made through the session, the same reference on both phones
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [order_id, status]
+              properties:
+                order_id: { type: string, format: uuid }
+                status: { $ref: '#/components/schemas/OrderStatus' }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
     ApCard:
       type: object
       required: [channels, receive_accounts]
@@ -4539,11 +4753,12 @@ components:
         channels:
           type: object
           description: Server flags; a channel that is off is also refused by the server.
-          required: [quick_pay, payment_requests, qr_receive, proximity_ble, nfc]
+          required: [quick_pay, payment_requests, qr_receive, proximity, proximity_ble, nfc]
           properties:
             quick_pay: { type: boolean }
             payment_requests: { type: boolean }
             qr_receive: { type: boolean }
+            proximity: { type: boolean, description: 'Proximity sessions by QR rendezvous' }
             proximity_ble: { type: boolean }
             nfc: { type: boolean }
         receive_accounts:

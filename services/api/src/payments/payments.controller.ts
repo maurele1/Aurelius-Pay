@@ -29,6 +29,8 @@ const lookupSchema = z.union([
   z.strictObject({ merchant_location_id: uuid }),
   // A payment request addressed to the caller (ADR-0019): names the payee and the amount.
   z.strictObject({ payment_request_id: uuid }),
+  // A proximity session where the caller pays (ADR-0020): names the partner who receives.
+  z.strictObject({ proximity_session_id: uuid }),
 ]);
 const quoteSchema = z.strictObject({
   payer_account_id: uuid,
@@ -63,7 +65,14 @@ export class PaymentsController {
   @HttpCode(201)
   lookup(@Body() body: unknown, @CurrentPrincipal() principal: Principal) {
     const input = parseBody(lookupSchema, body);
-    const userId = requireSession(principal).userId;
+    const session = requireSession(principal);
+    const userId = session.userId;
+    if ('proximity_session_id' in input) {
+      return this.beneficiaries.lookupProximity(
+        { userId, credentialId: session.credentialId },
+        input.proximity_session_id,
+      );
+    }
     if ('payment_request_id' in input) {
       return this.beneficiaries.lookupRequest(userId, input.payment_request_id);
     }

@@ -33,7 +33,8 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Placeholder | Where | Waiting on | Since |
 |-------------|-------|-----------|-------|
 | Payment requests: 20 creation attempts per creator per hour, 3 open per creator and payer, expiry 24 h by default (5 min to 7 days) (ADR-0019) | `services/api/src/payment-requests/payment-requests.policy.ts` | Marc (product) | 2026-12-01 |
-| AP card flags start as: card and pay-by-code on, receive QR on, payment requests on from migration 0019, Bluetooth off until physical phone tests, NFC off (ADR-0018). Paying a business by its AP code uses the existing FICTIONAL `MERCHANT_PAYMENT` rule; the guide's 25 FCFA is not coded | `database/migrations/0018_ap_card.sql`, `docs/runbooks/ap-card-flags.md` | Marc (tariff, channel opening) | 2026-12-01 |
+| Proximity sessions: 2 min to join and to choose the roles, 5 min after the direction is set to create the order, 30 sessions and 30 join attempts per person per hour (ADR-0020) | `services/api/src/proximity/proximity.policy.ts` | Marc (product) | 2026-12-01 |
+| AP card flags start as: card and pay-by-code on, receive QR on, payment requests on from migration 0019, proximity sessions by QR on from migration 0020, Bluetooth off until physical phone tests, NFC off (ADR-0018). Paying a business by its AP code uses the existing FICTIONAL `MERCHANT_PAYMENT` rule; the guide's 25 FCFA is not coded | `database/migrations/0018_ap_card.sql`, `docs/runbooks/ap-card-flags.md` | Marc (tariff, channel opening) | 2026-12-01 |
 | Legal entity `AURELIUS_SIM` | `tests/financial`, future ledger seeding | DEC-05 (operating entity and partner bank) | 2026-11-29 |
 | Chart of accounts = the 11 families of spec ch. 15 only, no detailed accounts | `database/migrations/0001_ledger.sql` | Finance and the regulated partner (spec ch. 15) | 2026-11-29 |
 | Only XAF in `ledger.currencies` | `database/migrations/0001_ledger.sql` | DEC-11 (first diaspora corridor) | 2026-11-29 |
@@ -147,3 +148,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0017 — Revenue view and the last acceptance gaps](ADR-0017-revenue-and-acceptance-gaps.md)
 - [ADR-0018 — The AP card: one entry point over the existing account](ADR-0018-ap-card.md)
 - [ADR-0019 — Payment requests of the AP card](ADR-0019-payment-requests.md)
+- [ADR-0020 — Proximity sessions and QR rendezvous of the AP card](ADR-0020-proximity-sessions.md)

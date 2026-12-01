@@ -8,6 +8,7 @@ import { APP_FILTER } from '@nestjs/core';
 import { AccessModule } from './access/access.module.js';
 import { ApCardModule } from './ap-card/ap-card.module.js';
 import { PaymentRequestsModule } from './payment-requests/payment-requests.module.js';
+import { ProximityModule } from './proximity/proximity.module.js';
 import { AgentsModule } from './agents/agents.module.js';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { CommonModule } from './common/common.module.js';
@@ -52,6 +53,7 @@ export class AppModule implements NestModule {
         PrivacyModule,
         ApCardModule,
         PaymentRequestsModule,
+        ProximityModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],
