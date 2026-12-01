@@ -62,6 +62,16 @@ export const en: Messages = {
     you: 'you',
     since: 'since {{date}}',
   },
+  poster: {
+    title: 'Collect with the AP code',
+    brand: 'AURELIUS PAY',
+    intro:
+      'Display this code in the shop. Customers type it or scan the QR, check the name, then confirm with their own PIN. You confirm nothing to receive.',
+    code: 'AP code: {{code}}',
+    qrLabel: 'Receive QR of {{name}}',
+    howTo: 'Pay with AURELIUS PAY: scan or type this code, check the name, confirm with your PIN.',
+    print: 'Print the poster',
+  },
   till: {
     title: 'Till',
     noSalesLocation: 'No active location with in-store sales.',

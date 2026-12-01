@@ -5,6 +5,8 @@ import CloseAccount from '../../app/account/close';
 import MyData from '../../app/account/my-data';
 import Devices from '../../app/account/devices';
 import LimitsScreen from '../../app/account/limits';
+import Card from '../../app/card/index';
+import CardReceive from '../../app/card/receive';
 import ComingSoon from '../../app/coming-soon';
 import Deposit from '../../app/deposit';
 import GroupScreen from '../../app/groups/[id]/index';
@@ -50,6 +52,8 @@ export const allRoutes = {
   recovery: Recovery,
   home: Home,
   receive: Receive,
+  'card/index': Card,
+  'card/receive': CardReceive,
   'coming-soon': ComingSoon,
   deposit: Deposit,
   'withdraw/index': WithdrawPoint,

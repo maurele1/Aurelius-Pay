@@ -32,6 +32,7 @@ Values used while a decision is open. Each one is simulation-only and must be re
 
 | Placeholder | Where | Waiting on | Since |
 |-------------|-------|-----------|-------|
+| AP card flags start as: card and pay-by-code on, receive QR on, payment requests off (PR 26), Bluetooth off until physical phone tests, NFC off (ADR-0018). Paying a business by its AP code uses the existing FICTIONAL `MERCHANT_PAYMENT` rule; the guide's 25 FCFA is not coded | `database/migrations/0018_ap_card.sql`, `docs/runbooks/ap-card-flags.md` | Marc (tariff, channel opening) | 2026-12-01 |
 | Legal entity `AURELIUS_SIM` | `tests/financial`, future ledger seeding | DEC-05 (operating entity and partner bank) | 2026-11-29 |
 | Chart of accounts = the 11 families of spec ch. 15 only, no detailed accounts | `database/migrations/0001_ledger.sql` | Finance and the regulated partner (spec ch. 15) | 2026-11-29 |
 | Only XAF in `ledger.currencies` | `database/migrations/0001_ledger.sql` | DEC-11 (first diaspora corridor) | 2026-11-29 |
@@ -143,3 +144,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0015 — Fee and tax rules, daily ledger check, reconciliation and audit](ADR-0015-ops-finance.md)
 - [ADR-0016 — Account closure and data rights](ADR-0016-closure-data-rights.md)
 - [ADR-0017 — Revenue view and the last acceptance gaps](ADR-0017-revenue-and-acceptance-gaps.md)
+- [ADR-0018 — The AP card: one entry point over the existing account](ADR-0018-ap-card.md)

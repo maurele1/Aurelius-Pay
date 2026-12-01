@@ -15,6 +15,8 @@ export type Favorite = Schemas['Favorite'];
 export type Device = Schemas['Device'];
 export type RegistrationStatus = Schemas['RegistrationStatus'];
 export type Lookup = Schemas['BeneficiaryLookup'];
+export type ApCard = Schemas['ApCard'];
+export type ApReceiveAccount = Schemas['ApReceiveAccount'];
 export type Biller = Schemas['Biller'];
 export type InvoiceLookup = Schemas['InvoiceLookup'];
 export type PublicInvoice = Schemas['PublicInvoice'];
@@ -183,6 +185,11 @@ export class Api extends ApiClient {
   }
   removeFavorite(id: string) {
     return this.send<void>('DELETE', `/favorites/${id}`);
+  }
+
+  // ---- AP card (ADR-0018) ----
+  apCard() {
+    return this.send<ApCard>('GET', '/ap-card');
   }
 
   // ---- payment (spec ch. 7) ----

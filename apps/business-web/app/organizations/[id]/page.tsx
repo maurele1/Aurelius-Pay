@@ -15,6 +15,7 @@ import { useServices } from '../../../src/services';
 import { Field, Notice, Page, useErrorText, useStepUp } from '../../../src/ui/components';
 import { payrollRights } from '../../../src/ui/payroll';
 import { StateView } from '../../../src/ui/state';
+import { ApCodePoster } from '../../../src/ui/poster';
 import { Till } from '../../../src/ui/till';
 import { useResource } from '../../../src/ui/use-resource';
 
@@ -61,6 +62,15 @@ function OrganizationView({ org }: { org: Organization }) {
             {t('payroll.open')}
           </Link>
         </section>
+      ) : null}
+      {org.status === 'ACTIVE' &&
+      org.account?.account_number &&
+      org.account.account_number_display ? (
+        <ApCodePoster
+          name={org.trade_name ?? org.legal_name}
+          accountNumber={org.account.account_number}
+          display={org.account.account_number_display}
+        />
       ) : null}
       {sales && org.status === 'ACTIVE' ? <Till orgId={org.organization_id} /> : null}
       {sales ? <Locations orgId={org.organization_id} canManage={manager} /> : null}

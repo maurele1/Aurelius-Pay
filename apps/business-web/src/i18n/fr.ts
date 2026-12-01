@@ -61,6 +61,17 @@ export const fr = {
     you: 'toi',
     since: 'depuis le {{date}}',
   },
+  poster: {
+    title: 'Encaisser avec le code AP',
+    brand: 'AURELIUS PAY',
+    intro:
+      'Affichez ce code dans la boutique. Le client le saisit ou scanne le QR, vérifie le nom puis confirme avec son propre PIN. Vous n’avez rien à confirmer pour recevoir.',
+    code: 'Code AP : {{code}}',
+    qrLabel: 'QR de réception de {{name}}',
+    howTo:
+      'Payez avec AURELIUS PAY : scannez ou saisissez ce code, vérifiez le nom, confirmez avec votre PIN.',
+    print: 'Imprimer l’affiche',
+  },
   till: {
     title: 'Caisse',
     noSalesLocation: 'Aucun point de vente actif avec les ventes en caisse.',

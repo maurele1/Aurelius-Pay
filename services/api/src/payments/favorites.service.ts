@@ -99,6 +99,19 @@ export class FavoritesService {
     });
   }
 
+  /** Only the personal label changes; the account it points to never does. */
+  async rename(userId: string, favoriteId: string, nickname: string | null) {
+    const { rowCount } = await this.pool.query(
+      'UPDATE app.favorites SET nickname = $3 WHERE id = $1 AND user_id = $2',
+      [favoriteId, userId, nickname],
+    );
+    if (rowCount !== 1) throw new ApiError('NOT_FOUND', 'Not found');
+    const { rows } = await this.pool.query<FavoriteRow>(`${FAVORITE_SELECT} WHERE f.id = $1`, [
+      favoriteId,
+    ]);
+    return view(rows[0]!);
+  }
+
   async remove(userId: string, favoriteId: string): Promise<void> {
     const { rowCount } = await this.pool.query(
       'DELETE FROM app.favorites WHERE id = $1 AND user_id = $2',

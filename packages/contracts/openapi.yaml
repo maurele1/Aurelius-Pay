@@ -1047,6 +1047,31 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /v1/favorites/{id}:
+    patch:
+      operationId: renameFavorite
+      summary: >
+        Changes the personal label of one of the caller's favorites (null removes it). The account
+        the favorite points to never changes; paying it still goes through a new lookup and quote.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nickname]
+              properties:
+                nickname: { type: [string, 'null'], minLength: 1, maxLength: 40 }
+      responses:
+        '200':
+          description: Renamed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Favorite' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
     delete:
       operationId: removeFavorite
       summary: Removes one of the caller's favorites.
@@ -1055,6 +1080,23 @@ paths:
         '204': { description: Removed }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /v1/ap-card:
+    get:
+      operationId: getApCard
+      summary: >
+        The AP card (ADR-0018): where the caller can receive (their own account and each business
+        where they are OWNER, MANAGER or CASHIER), with the AP code (the existing account number),
+        the name a payer sees, the real status, and the channels the server allows. No balance and
+        no history. Reading it never creates an account or a code. 403 FEATURE_DISABLED while
+        quick_pay_enabled is off.
+      responses:
+        '200':
+          description: The card
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApCard' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /v1/billers:
     get:
       operationId: listBillers
@@ -4068,7 +4110,17 @@ components:
         account_number_masked: { type: string }
         currency: { type: string }
         expires_at: { type: string, format: date-time }
-        merchant: { type: boolean, description: 'True for a merchant location (static QR)' }
+        merchant:
+          {
+            type: boolean,
+            description: 'True for a business: its AP code (account number) or a location QR',
+          }
+        account_kind:
+          {
+            type: string,
+            enum: [PERSONAL, BUSINESS],
+            description: 'BUSINESS is paid as a MERCHANT_PAYMENT (ADR-0018)',
+          }
     PaymentQuote:
       type: object
       required:
@@ -4297,6 +4349,42 @@ components:
         daily: { $ref: '#/components/schemas/LimitPeriod' }
         monthly: { $ref: '#/components/schemas/LimitPeriod' }
         placeholder: { type: boolean, description: 'true while limits are undecided (DEC-07)' }
+    ApCard:
+      type: object
+      required: [channels, receive_accounts]
+      properties:
+        channels:
+          type: object
+          description: Server flags; a channel that is off is also refused by the server.
+          required: [quick_pay, payment_requests, qr_receive, proximity_ble, nfc]
+          properties:
+            quick_pay: { type: boolean }
+            payment_requests: { type: boolean }
+            qr_receive: { type: boolean }
+            proximity_ble: { type: boolean }
+            nfc: { type: boolean }
+        receive_accounts:
+          type: array
+          items: { $ref: '#/components/schemas/ApReceiveAccount' }
+    ApReceiveAccount:
+      type: object
+      required:
+        [kind, account_id, ap_code, ap_code_display, display_name, currency, status, can_receive]
+      properties:
+        kind: { type: string, enum: [PERSONAL, BUSINESS] }
+        account_id: { type: string, format: uuid }
+        ap_code:
+          type: string
+          description: The account number; an address to receive, never a secret or a right to debit
+        ap_code_display: { type: string }
+        display_name:
+          { type: string, description: 'The name a payer sees after resolving the code' }
+        currency: { type: string }
+        status:
+          { type: string, description: 'Account status, or the organization status if not ACTIVE' }
+        can_receive: { type: boolean }
+        organization_id: { type: string, format: uuid }
+        role: { $ref: '#/components/schemas/OrgRole' }
     Favorite:
       type: object
       required:
