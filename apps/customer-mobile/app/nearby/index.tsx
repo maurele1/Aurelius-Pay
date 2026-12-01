@@ -90,6 +90,16 @@ function Start({ card }: { card: ApCard }) {
         </>
       ) : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
+      {card.channels.proximity_ble ? (
+        <Button
+          label={t('nearby.radio')}
+          onPress={() =>
+            router.push({ pathname: '/nearby/radio', params: { accountId: accountId ?? '' } })
+          }
+          disabled={busy}
+          testID="nearby-radio"
+        />
+      ) : null}
       <Button
         label={t('nearby.show')}
         onPress={() => void show()}

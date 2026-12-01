@@ -186,6 +186,21 @@ export const en: Messages = {
     },
   },
   nearby: {
+    radio: 'Search around me (Bluetooth)',
+    radioTitle: 'Nearby · Bluetooth',
+    radioSearching: 'Looking for AURELIUS PAY phones around you…',
+    radioNotice:
+      'Your phone only broadcasts a temporary reference: no name, no AP code, no amount. Pick the phone of the person in front of you; their verified name shows next.',
+    radioNone: 'No phone found yet. Ask the other person to open “Nearby”.',
+    radioPeer: 'Nearby phone no. {{n}}',
+    radioAllow: 'Allow Bluetooth',
+    radioState: {
+      ready: 'Bluetooth ready.',
+      off: 'Bluetooth is off. Turn it on, or use the QR.',
+      unauthorized: 'Bluetooth access is refused. Allow it, or use the QR.',
+      unsupported: 'Bluetooth is not available on this phone or in this version of the app.',
+    },
+    useQr: 'Use the QR instead',
     title: 'Nearby',
     intro:
       'Stand close. One shows their QR, the other scans it. Nothing is debited without the payer’s PIN.',

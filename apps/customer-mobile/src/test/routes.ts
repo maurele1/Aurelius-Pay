@@ -13,6 +13,7 @@ import Requests from '../../app/requests/index';
 import NewRequest from '../../app/requests/new';
 import NearbySession from '../../app/nearby/[id]';
 import Nearby from '../../app/nearby/index';
+import NearbyRadio from '../../app/nearby/radio';
 import NearbyScan from '../../app/nearby/scan';
 import Deposit from '../../app/deposit';
 import GroupScreen from '../../app/groups/[id]/index';
@@ -63,6 +64,7 @@ export const allRoutes = {
   'requests/index': Requests,
   'nearby/index': Nearby,
   'nearby/scan': NearbyScan,
+  'nearby/radio': NearbyRadio,
   'nearby/[id]': NearbySession,
   'requests/new': NewRequest,
   'requests/[id]': RequestScreen,

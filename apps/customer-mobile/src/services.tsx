@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext } from 'react';
 import type { Api } from './api/client';
 import type { PasskeyProvider } from '@aurelius/security/src/passkey';
+import type { ProximityRadio } from './lib/radio';
 
 export type SettingKey = 'language' | 'hide-balance' | 'registration-id';
 
@@ -19,6 +20,8 @@ export interface Services {
   appEnv: string;
   /** Terms version shown at signup (placeholder until legal provides real terms). */
   termsVersion: string;
+  /** Bluetooth for Nearby (ADR-0021); `unavailableRadio` until a native module is plugged in. */
+  radio: ProximityRadio;
 }
 
 const ServicesContext = createContext<Services | null>(null);

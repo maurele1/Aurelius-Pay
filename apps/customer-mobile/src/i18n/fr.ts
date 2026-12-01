@@ -191,6 +191,23 @@ export const fr = {
     },
   },
   nearby: {
+    radio: 'Chercher autour de moi (Bluetooth)',
+    radioTitle: 'À proximité · Bluetooth',
+    radioSearching: 'Recherche des téléphones AURELIUS PAY autour de toi…',
+    radioNotice:
+      'Ton téléphone ne diffuse qu’une référence temporaire : ni nom, ni identifiant, ni montant. Choisis le téléphone de la personne en face de toi ; son nom vérifié s’affiche ensuite.',
+    radioNone:
+      'Aucun téléphone trouvé pour l’instant. Demande à l’autre personne d’ouvrir « À proximité ».',
+    radioPeer: 'Téléphone à proximité n° {{n}}',
+    radioAllow: 'Autoriser le Bluetooth',
+    radioState: {
+      ready: 'Bluetooth prêt.',
+      off: 'Le Bluetooth est désactivé. Active-le, ou utilise le QR.',
+      unauthorized: 'L’accès au Bluetooth est refusé. Autorise-le, ou utilise le QR.',
+      unsupported:
+        'Le Bluetooth n’est pas disponible sur ce téléphone ou cette version de l’application.',
+    },
+    useQr: 'Utiliser le QR à la place',
     title: 'À proximité',
     intro:
       'Rapprochez-vous. L’un montre son QR, l’autre le scanne. Rien n’est prélevé sans le PIN du payeur.',

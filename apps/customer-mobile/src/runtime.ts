@@ -6,6 +6,7 @@ import { SessionStore } from '@aurelius/ui/src/api/session-store';
 import { NativePasskey } from '@aurelius/security/src/native-passkey';
 import type { PasskeyProvider } from '@aurelius/security/src/passkey';
 import { SimulatedPasskey } from '@aurelius/security/src/simulated-passkey';
+import { unavailableRadio } from './lib/radio';
 import type { Services, Settings } from './services';
 
 // Tokens and keys stay on this phone: never restored to another device from a backup.
@@ -34,5 +35,7 @@ export function createServices(): Services {
     random,
     appEnv,
     termsVersion: '2026-11-draft',
+    // No native Bluetooth module yet (ADR-0021): Nearby offers QR, AP code and favorites.
+    radio: unavailableRadio,
   };
 }
