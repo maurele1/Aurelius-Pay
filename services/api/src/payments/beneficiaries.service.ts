@@ -110,6 +110,73 @@ export class BeneficiariesService {
   }
 
   /**
+   * POST /beneficiary-lookups with a payment request (ADR-0019): only its targeted payer, while it
+   * is open. Names who asks and fixes the amount; the payer still gets a quote and uses the PIN.
+   */
+  async lookupRequest(userId: string, requestId: string) {
+    const { rows } = await this.pool.query<{
+      payee_account_id: string;
+      account_number: string;
+      currency: string;
+      amount_minor: string;
+      reason: string | null;
+      org_name: string | null;
+      given_name: string | null;
+      family_name: string | null;
+    }>(
+      `SELECT r.payee_account_id, pe.account_number, r.currency, r.amount_minor, r.reason,
+              coalesce(o.trade_name, o.legal_name) AS org_name, pp.given_name, pp.family_name
+         FROM app.payment_requests r
+         JOIN app.payment_accounts pa ON pa.id = r.payer_account_id AND pa.user_id = $2
+         JOIN app.payment_accounts pe ON pe.id = r.payee_account_id AND pe.status = 'ACTIVE'
+         LEFT JOIN app.organizations o ON o.id = pe.organization_id
+         LEFT JOIN app.person_profiles pp ON pp.user_id = pe.user_id
+        WHERE r.id = $1 AND r.status = 'OPEN' AND r.expires_at > now()
+          AND (pe.organization_id IS NULL OR o.status = 'ACTIVE')
+          AND EXISTS (SELECT 1 FROM app.feature_flags
+                       WHERE key = 'payment_requests_enabled' AND enabled)`,
+      [requestId, userId],
+    );
+    const target = rows[0];
+    if (!target) {
+      throw new ApiError('CONFLICT', 'This payment request cannot be paid', {
+        reason: 'REQUEST_NOT_PAYABLE',
+      });
+    }
+    const business = target.org_name !== null;
+    const name = business ? target.org_name! : displayName(target.given_name!, target.family_name!);
+    const masked = maskAccountNumber(target.account_number);
+    const inserted = await this.pool.query<{ id: string; expires_at: Date }>(
+      `INSERT INTO app.beneficiary_lookups (requester_user_id, payee_account_id, display_name,
+         masked_number, expires_at, source, payment_request_id)
+       VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), 'PAYMENT_REQUEST', $6)
+       RETURNING id, expires_at`,
+      [
+        userId,
+        target.payee_account_id,
+        name,
+        masked,
+        PAYMENTS_POLICY.beneficiaryLookupTtlSeconds,
+        requestId,
+      ],
+    );
+    return {
+      beneficiary_lookup_id: inserted.rows[0]!.id,
+      display_name: name,
+      account_number_masked: masked,
+      currency: target.currency,
+      expires_at: inserted.rows[0]!.expires_at.toISOString(),
+      merchant: business,
+      account_kind: business ? 'BUSINESS' : 'PERSONAL',
+      payment_request: {
+        request_id: requestId,
+        amount_minor: target.amount_minor,
+        reason: target.reason,
+      },
+    };
+  }
+
+  /**
    * POST /beneficiary-lookups with a merchant location (its static QR, spec ch. 8). The QR only
    * names the payee: the customer still enters the amount, gets a quote and confirms with the PIN.
    */

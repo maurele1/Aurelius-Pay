@@ -8,7 +8,7 @@ recorded in the change log of the environment.
 | -------------------------- | ------------------------------------------------------ | -------------------------------------- |
 | `quick_pay_enabled`        | `GET /v1/ap-card` and paying a business by its AP code | on                                     |
 | `qr_receive_enabled`       | Receive QR shown on the card                           | on                                     |
-| `payment_requests_enabled` | Payment requests between people (PR 26)                | off                                    |
+| `payment_requests_enabled` | Creating and opening payment requests (ADR-0019)       | on (migration 0019)                    |
 | `proximity_ble_enabled`    | Nearby (Bluetooth) entry                               | off until physical phone tests T25-T28 |
 | `nfc_enabled`              | NFC                                                    | off (no eligible scenario)             |
 

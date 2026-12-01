@@ -20,7 +20,8 @@ export default function Amount() {
   const lookup = flow.get().lookup;
   // Paying a bill or a request: the amount is what remains, editable only if partial is allowed.
   const invoice = flow.get().invoice;
-  const fixed = invoice !== undefined && !invoice.allow_partial;
+  const request = flow.get().request;
+  const fixed = request !== undefined || (invoice !== undefined && !invoice.allow_partial);
   const [text, setText] = useState(flow.get().amountMinor ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -71,7 +72,13 @@ export default function Amount() {
     <Screen title={t('send.amount')}>
       <Heading>{invoice ? t('pay.issuer') : t('send.recipient')}</Heading>
       <Body>{`${lookup.display_name} · ${lookup.account_number_masked}`}</Body>
-      {invoice ? (
+      {request ? (
+        <Body muted>
+          {request.reason
+            ? t('requests.reasonLine', { reason: request.reason })
+            : t('requests.fixedAmount')}
+        </Body>
+      ) : invoice ? (
         <Body muted>{`${t('pay.referenceLabel')} : ${invoice.reference}`}</Body>
       ) : (
         <Body muted>{t('send.checkName')}</Body>

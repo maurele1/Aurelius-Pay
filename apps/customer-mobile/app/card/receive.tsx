@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Share, Text, View } from 'react-native';
@@ -65,10 +66,25 @@ function ReceiveContent({ card }: { card: ApCard }) {
           </View>
         </>
       ) : null}
+      {account && card.channels.payment_requests && account.can_receive ? (
+        <RequestButton accountId={account.account_id} />
+      ) : null}
       {account ? (
         <AccountCode account={account} qr={card.channels.qr_receive} label={label(account)} />
       ) : null}
     </>
+  );
+}
+
+function RequestButton({ accountId }: { accountId: string }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  return (
+    <Button
+      label={t('requests.new')}
+      onPress={() => router.push({ pathname: '/requests/new', params: { accountId } })}
+      testID="receive-request"
+    />
   );
 }
 

@@ -27,6 +27,8 @@ export interface QuoteHashInput {
   payrollContentHash?: string | null;
   /** A tontine contribution names the due it pays (ADR-0012). */
   contributionId?: string | null;
+  /** A payment request names the request it settles (ADR-0019). */
+  paymentRequestId?: string | null;
 }
 
 /**
@@ -61,6 +63,7 @@ export function quoteHash(q: QuoteHashInput): string {
       ...(q.originalOrderId ? { original_order_id: q.originalOrderId } : {}),
       ...(q.payrollContentHash ? { payroll_content_hash: q.payrollContentHash } : {}),
       ...(q.contributionId ? { contribution_id: q.contributionId } : {}),
+      ...(q.paymentRequestId ? { payment_request_id: q.paymentRequestId } : {}),
     }),
   );
 }

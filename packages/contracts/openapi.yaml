@@ -725,6 +725,16 @@ paths:
                   required: [merchant_location_id]
                   properties:
                     merchant_location_id: { type: string, format: uuid }
+                - type: object
+                  additionalProperties: false
+                  required: [payment_request_id]
+                  properties:
+                    payment_request_id:
+                      type: string
+                      format: uuid
+                      description: >
+                        A payment request addressed to the caller, still open (ADR-0019). 409
+                        CONFLICT with reason REQUEST_NOT_PAYABLE otherwise. Opening it never debits.
       responses:
         '201':
           description: Beneficiary found; use the lookup id in a quote before it expires
@@ -734,6 +744,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
   /v1/payment-quotes:
     post:
@@ -1080,6 +1091,119 @@ paths:
         '204': { description: Removed }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /v1/payment-requests:
+    post:
+      operationId: createPaymentRequest
+      summary: >
+        Asks one targeted payer (by AP code) for an exact amount (ADR-0019). The account to credit is
+        the caller's own, or a business where they are OWNER, MANAGER or CASHIER. Never moves money.
+        Rate limited per creator and per pair; an unknown, blocked or unusable payer code gets the
+        same 422 BENEFICIARY_UNAVAILABLE. 403 FEATURE_DISABLED while payment_requests_enabled is off.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [payer_account_number, amount_minor, currency]
+              properties:
+                payer_account_number: { type: string, maxLength: 40 }
+                payee_account_id: { type: string, format: uuid }
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                reason: { type: string, minLength: 1, maxLength: 80 }
+                expires_in_seconds: { type: integer, minimum: 300, maximum: 604800 }
+      responses:
+        '201':
+          description: Request created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApPaymentRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listPaymentRequests
+      summary: The caller's requests to answer (incoming) or that they made (outgoing), newest first.
+      parameters:
+        - name: box
+          in: query
+          schema: { type: string, enum: [incoming, outgoing], default: incoming }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    { type: array, items: { $ref: '#/components/schemas/ApPaymentRequest' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/payment-requests/{id}:
+    get:
+      operationId: getPaymentRequest
+      summary: One request; only its creator and its targeted payer see it (404 for anyone else).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApPaymentRequest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/payment-requests/{id}/decline:
+    post:
+      operationId: declinePaymentRequest
+      summary: >
+        The targeted payer declines (no money moves), and may block the creator and report the
+        request. 409 when it is no longer open or a payment of it is in progress.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                block: { type: boolean, default: false }
+                report: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Declined
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApPaymentRequest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/payment-requests/{id}/cancel:
+    post:
+      operationId: cancelPaymentRequest
+      summary: >
+        The creator withdraws an open request. A payment already engaged is never erased (409).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApPaymentRequest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /v1/ap-card:
     get:
       operationId: getApCard
@@ -4121,6 +4245,14 @@ components:
             enum: [PERSONAL, BUSINESS],
             description: 'BUSINESS is paid as a MERCHANT_PAYMENT (ADR-0018)',
           }
+        payment_request:
+          type: object
+          description: Present when the lookup opened a payment request; the amount is fixed
+          required: [request_id, amount_minor, reason]
+          properties:
+            request_id: { type: string, format: uuid }
+            amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+            reason: { type: [string, 'null'] }
     PaymentQuote:
       type: object
       required:
@@ -4147,6 +4279,10 @@ components:
         operation_type: { $ref: '#/components/schemas/OperationType' }
         invoice_id: { type: [string, 'null'], format: uuid }
         merchant_location_id: { type: [string, 'null'], format: uuid }
+        payment_request_id:
+          type: string
+          format: uuid
+          description: Present when the quote settles a payment request (bound by the quote hash)
         currency: { type: string }
         payer_account_id: { type: string, format: uuid }
         recipient: { $ref: '#/components/schemas/Recipient' }
@@ -4349,6 +4485,53 @@ components:
         daily: { $ref: '#/components/schemas/LimitPeriod' }
         monthly: { $ref: '#/components/schemas/LimitPeriod' }
         placeholder: { type: boolean, description: 'true while limits are undecided (DEC-07)' }
+    ApPaymentRequest:
+      type: object
+      required:
+        [
+          request_id,
+          direction,
+          status,
+          payment_in_progress,
+          amount_minor,
+          currency,
+          reason,
+          payee,
+          payer,
+          paid_order_id,
+          expires_at,
+          created_at,
+          closed_at,
+        ]
+      properties:
+        request_id: { type: string, format: uuid }
+        direction: { type: string, enum: [INCOMING, OUTGOING] }
+        status:
+          type: string
+          enum: [OPEN, PAID, DECLINED, CANCELLED, EXPIRED]
+          description: Separate from the payment's status; PAID only after the ledger posting
+        payment_in_progress: { type: boolean }
+        amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+        currency: { type: string }
+        reason: { type: [string, 'null'] }
+        payee:
+          type: object
+          required: [display_name, account_kind, account_number_masked]
+          properties:
+            display_name: { type: string }
+            account_kind: { type: string, enum: [PERSONAL, BUSINESS] }
+            account_number_masked: { type: string }
+        payer:
+          type: object
+          required: [display_name, account_number_masked]
+          properties:
+            display_name: { type: string }
+            account_number_masked: { type: string }
+            ap_code_display: { type: string, description: 'Shown to the creator only' }
+        paid_order_id: { type: [string, 'null'], format: uuid }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        closed_at: { type: [string, 'null'], format: date-time }
     ApCard:
       type: object
       required: [channels, receive_accounts]

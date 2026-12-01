@@ -38,9 +38,10 @@ describe('AP card', () => {
   it('shows the server-assigned AP code of the person and of their shop, stable across reads (T37)', async () => {
     const { owner, org } = await shop();
     const first = await http().get('/v1/ap-card').set(bearer(owner.accessToken)).expect(200);
+    // payment_requests is toggled by its own spec file, which may run at the same time.
     expect(first.body.channels).toEqual({
       quick_pay: true,
-      payment_requests: false,
+      payment_requests: expect.any(Boolean),
       qr_receive: true,
       proximity_ble: false,
       nfc: false,

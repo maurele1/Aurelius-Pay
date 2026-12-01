@@ -686,6 +686,75 @@ export interface paths {
         patch: operations["renameFavorite"];
         trace?: never;
     };
+    "/v1/payment-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's requests to answer (incoming) or that they made (outgoing), newest first. */
+        get: operations["listPaymentRequests"];
+        put?: never;
+        /** Asks one targeted payer (by AP code) for an exact amount (ADR-0019). The account to credit is the caller's own, or a business where they are OWNER, MANAGER or CASHIER. Never moves money. Rate limited per creator and per pair; an unknown, blocked or unusable payer code gets the same 422 BENEFICIARY_UNAVAILABLE. 403 FEATURE_DISABLED while payment_requests_enabled is off. */
+        post: operations["createPaymentRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payment-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One request; only its creator and its targeted payer see it (404 for anyone else). */
+        get: operations["getPaymentRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payment-requests/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The targeted payer declines (no money moves), and may block the creator and report the request. 409 when it is no longer open or a payment of it is in progress. */
+        post: operations["declinePaymentRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payment-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The creator withdraws an open request. A payment already engaged is never erased (409). */
+        post: operations["cancelPaymentRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ap-card": {
         parameters: {
             query?: never;
@@ -2325,6 +2394,13 @@ export interface components {
              * @enum {string}
              */
             account_kind?: "PERSONAL" | "BUSINESS";
+            /** @description Present when the lookup opened a payment request; the amount is fixed */
+            payment_request?: {
+                /** Format: uuid */
+                request_id: string;
+                amount_minor: components["schemas"]["PositiveAmount"];
+                reason: string | null;
+            };
         };
         PaymentQuote: {
             /** Format: uuid */
@@ -2334,6 +2410,11 @@ export interface components {
             invoice_id?: string | null;
             /** Format: uuid */
             merchant_location_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Present when the quote settles a payment request (bound by the quote hash)
+             */
+            payment_request_id?: string;
             currency: string;
             /** Format: uuid */
             payer_account_id: string;
@@ -2466,6 +2547,41 @@ export interface components {
             monthly: components["schemas"]["LimitPeriod"];
             /** @description true while limits are undecided (DEC-07) */
             placeholder: boolean;
+        };
+        ApPaymentRequest: {
+            /** Format: uuid */
+            request_id: string;
+            /** @enum {string} */
+            direction: "INCOMING" | "OUTGOING";
+            /**
+             * @description Separate from the payment's status; PAID only after the ledger posting
+             * @enum {string}
+             */
+            status: "OPEN" | "PAID" | "DECLINED" | "CANCELLED" | "EXPIRED";
+            payment_in_progress: boolean;
+            amount_minor: components["schemas"]["PositiveAmount"];
+            currency: string;
+            reason: string | null;
+            payee: {
+                display_name: string;
+                /** @enum {string} */
+                account_kind: "PERSONAL" | "BUSINESS";
+                account_number_masked: string;
+            };
+            payer: {
+                display_name: string;
+                account_number_masked: string;
+                /** @description Shown to the creator only */
+                ap_code_display?: string;
+            };
+            /** Format: uuid */
+            paid_order_id: string | null;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            closed_at: string | null;
         };
         ApCard: {
             /** @description Server flags; a channel that is off is also refused by the server. */
@@ -4474,6 +4590,12 @@ export interface operations {
                 } | {
                     /** Format: uuid */
                     merchant_location_id: string;
+                } | {
+                    /**
+                     * Format: uuid
+                     * @description A payment request addressed to the caller, still open (ADR-0019). 409 CONFLICT with reason REQUEST_NOT_PAYABLE otherwise. Opening it never debits.
+                     */
+                    payment_request_id: string;
                 };
             };
         };
@@ -4489,6 +4611,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
@@ -4945,6 +5068,158 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listPaymentRequests: {
+        parameters: {
+            query?: {
+                box?: "incoming" | "outgoing";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["ApPaymentRequest"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    createPaymentRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    payer_account_number: string;
+                    /** Format: uuid */
+                    payee_account_id?: string;
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                    currency: string;
+                    reason?: string;
+                    expires_in_seconds?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Request created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApPaymentRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getPaymentRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApPaymentRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    declinePaymentRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @default false */
+                    block?: boolean;
+                    /** @default false */
+                    report?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Declined */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApPaymentRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cancelPaymentRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApPaymentRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getApCard: {

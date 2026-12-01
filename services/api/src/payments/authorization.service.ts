@@ -312,6 +312,24 @@ export class AuthorizationService {
       }
     }
 
+    // A payment request is locked next (order, request, accounts): still open, not expired and
+    // not being paid by another order (ADR-0019). The database checks it again on completion.
+    if (order.payment_request_id) {
+      const refused = await requestRefusal(db, order, true);
+      if (refused) {
+        await transition(db, order, 'FAILED', 'REQUEST_NOT_PAYABLE', {
+          ...actor,
+          reason: 'REQUEST_NOT_PAYABLE',
+        });
+        return {
+          error: new ApiError('CONFLICT', 'This payment request cannot be paid', {
+            reason: 'REQUEST_NOT_PAYABLE',
+            request_status: refused,
+          }),
+        };
+      }
+    }
+
     const accounts = await db.query<PartyRow>(
       `SELECT id, user_id, organization_id, status, country, legal_entity, ledger_account_id
          FROM app.payment_accounts WHERE id IN ($1, $2) ORDER BY id FOR SHARE`,
@@ -454,6 +472,10 @@ export class AuthorizationService {
     }
     if (order.contribution_id && (await contributionRefusal(db, order, q))) {
       return fail('CONTRIBUTION_NOT_PAYABLE');
+    }
+    // Authorized before the request expired: the review may end after it (ADR-0019).
+    if (order.payment_request_id && (await requestRefusal(db, order, false))) {
+      return fail('REQUEST_NOT_PAYABLE');
     }
     const accounts = await db.query<PartyRow>(
       `SELECT id, user_id, organization_id, status, country, legal_entity, ledger_account_id
@@ -821,7 +843,34 @@ function recomputeHash(q: QuoteRow): string {
     invoiceId: q.invoice_id,
     merchantLocationId: q.merchant_location_id,
     contributionId: q.contribution_id,
+    paymentRequestId: q.payment_request_id,
   });
+}
+
+/**
+ * Why the request of this order may not be paid now (its effective status), or null when it may.
+ * Locks the request row; `checkExpiry` is false when a held payment is approved after review.
+ */
+async function requestRefusal(
+  db: Queryable,
+  order: OrderRow,
+  checkExpiry: boolean,
+): Promise<string | null> {
+  const { rows } = await db.query<{ status: string; expired: boolean; other_order: boolean }>(
+    `SELECT r.status, r.expires_at <= now() AS expired,
+            EXISTS (SELECT 1 FROM app.payment_orders o
+                     WHERE o.payment_request_id = r.id AND o.id <> $2
+                       AND o.status IN ('AWAITING_REVIEW', 'AUTHORIZED', 'PROCESSING', 'COMPLETED'))
+              AS other_order
+       FROM app.payment_requests r WHERE r.id = $1 FOR UPDATE`,
+    [order.payment_request_id, order.id],
+  );
+  const r = rows[0];
+  if (!r) return 'NOT_FOUND';
+  if (r.status !== 'OPEN') return r.status;
+  if (r.other_order) return 'PAID';
+  if (checkExpiry && r.expired) return 'EXPIRED';
+  return null;
 }
 
 /** Why a contribution order may not be paid now, or null when it may. */

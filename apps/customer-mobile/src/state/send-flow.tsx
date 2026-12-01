@@ -11,6 +11,8 @@ export interface SendFlow {
   lookup?: Lookup;
   /** Set when paying a bill or a payment request: what is due, as the server said. */
   invoice?: PublicInvoice;
+  /** Set when paying a payment request (ADR-0019): the amount is the one asked, not editable. */
+  request?: { request_id: string; amount_minor: string; reason: string | null };
   amountMinor?: string;
   /** Set when paying a tontine contribution: a new quote is asked from the group's calendar. */
   contribution?: ContributionQuote['contribution'];

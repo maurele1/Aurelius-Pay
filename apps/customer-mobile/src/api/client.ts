@@ -17,6 +17,7 @@ export type RegistrationStatus = Schemas['RegistrationStatus'];
 export type Lookup = Schemas['BeneficiaryLookup'];
 export type ApCard = Schemas['ApCard'];
 export type ApReceiveAccount = Schemas['ApReceiveAccount'];
+export type PaymentRequest = Schemas['ApPaymentRequest'];
 export type Biller = Schemas['Biller'];
 export type InvoiceLookup = Schemas['InvoiceLookup'];
 export type PublicInvoice = Schemas['PublicInvoice'];
@@ -190,6 +191,47 @@ export class Api extends ApiClient {
   // ---- AP card (ADR-0018) ----
   apCard() {
     return this.send<ApCard>('GET', '/ap-card');
+  }
+
+  // ---- payment requests (ADR-0019): none of these moves money ----
+  createPaymentRequest(
+    input: {
+      payerAccountNumber: string;
+      payeeAccountId: string;
+      amountMinor: string;
+      currency: string;
+      reason?: string;
+    },
+    idempotencyKey: string,
+  ) {
+    return this.send<PaymentRequest>('POST', '/payment-requests', {
+      idempotencyKey,
+      body: {
+        payer_account_number: input.payerAccountNumber,
+        payee_account_id: input.payeeAccountId,
+        amount_minor: input.amountMinor,
+        currency: input.currency,
+        ...(input.reason ? { reason: input.reason } : {}),
+      },
+    });
+  }
+  paymentRequests(box: 'incoming' | 'outgoing') {
+    return this.send<{ requests: PaymentRequest[] }>('GET', `/payment-requests?box=${box}`);
+  }
+  paymentRequest(id: string) {
+    return this.send<PaymentRequest>('GET', `/payment-requests/${id}`);
+  }
+  declinePaymentRequest(id: string, opts: { block: boolean; report: boolean }) {
+    return this.send<PaymentRequest>('POST', `/payment-requests/${id}/decline`, { body: opts });
+  }
+  cancelPaymentRequest(id: string) {
+    return this.send<PaymentRequest>('POST', `/payment-requests/${id}/cancel`);
+  }
+  /** Opens a request addressed to me: names who asks and fixes the amount. No debit. */
+  lookupRequest(id: string) {
+    return this.send<Lookup>('POST', '/beneficiary-lookups', {
+      body: { payment_request_id: id },
+    });
   }
 
   // ---- payment (spec ch. 7) ----
