@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import LinkPage from '../../app/link/page';
 import OrganizationPage from '../../app/organizations/[id]/page';
 import OrganizationsPage from '../../app/organizations/page';
@@ -275,6 +275,23 @@ describe('organizations', () => {
     expect(await screen.findByText('Test U. (you)')).toBeTruthy();
   });
 
+  it('an owner gets the printable AP code poster: name, code and receive QR, never the balance', async () => {
+    const { api } = fakeApi(orgRoutes('OWNER'));
+    await signIn(api);
+    params.id = ORG;
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    renderPage(<OrganizationPage />, api, { language: 'en' });
+    const poster = await screen.findByTestId('ap-poster');
+    const code = screen.getByTestId('poster-code').textContent;
+    expect(code).toMatch(/^AP code: APCM( \d{4}){4}$/);
+    const uri = poster.querySelector('[data-testid="qr-uri"]')!.textContent;
+    expect(uri).toBe(`aurelius:pay?v=1&acct=${code.replace('AP code: ', '').replace(/ /g, '')}`);
+    expect(poster.textContent).not.toMatch(/FCFA|PIN:|Available/);
+    fireEvent.click(screen.getByText('Print the poster'));
+    expect(print).toHaveBeenCalled();
+    print.mockRestore();
+  });
+
   it('a cashier sees its location, never the balance or the team', async () => {
     const { api, calls } = fakeApi(orgRoutes('CASHIER'));
     await signIn(api);
@@ -284,6 +301,8 @@ describe('organizations', () => {
     expect(screen.queryByTestId('balance')).toBeNull();
     expect(screen.queryByText('Team')).toBeNull();
     expect(screen.queryByText('Add a location')).toBeNull();
+    // The portal gives cashiers no account; they show the code from the app's AP card.
+    expect(screen.queryByTestId('ap-poster')).toBeNull();
     expect(calls.some((c) => c.key.endsWith('/balance') || c.key.endsWith('/memberships'))).toBe(
       false,
     );

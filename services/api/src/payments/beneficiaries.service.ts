@@ -24,6 +24,10 @@ export function displayName(given: string, family: string): string {
 export class BeneficiariesService {
   constructor(@Inject(PG_POOL) private readonly pool: pg.Pool) {}
 
+  /**
+   * By account number, which is also the AP code of a person or a business (ADR-0018). A business
+   * is found only while the AP card is open (`quick_pay_enabled`) and is then paid as a merchant.
+   */
   async lookup(userId: string, rawNumber: string) {
     const number = rawNumber.replace(/\s+/g, '').toUpperCase();
     if (!isValidAccountNumber(number)) {
@@ -39,7 +43,7 @@ export class BeneficiariesService {
       );
       const recent = await db.query<{ n: string }>(
         `SELECT count(*) AS n FROM app.beneficiary_lookups
-          WHERE requester_user_id = $1 AND source = 'ACCOUNT_NUMBER'
+          WHERE requester_user_id = $1 AND source IN ('ACCOUNT_NUMBER', 'MERCHANT_ACCOUNT')
             AND created_at > now() - interval '1 hour'`,
         [userId],
       );
@@ -50,36 +54,58 @@ export class BeneficiariesService {
       const { rows } = await db.query<{
         id: string;
         currency: string;
-        given_name: string;
-        family_name: string;
+        given_name: string | null;
+        family_name: string | null;
+        org_name: string | null;
       }>(
-        `SELECT pa.id, pa.currency, pp.given_name, pp.family_name
+        `SELECT pa.id, pa.currency, pp.given_name, pp.family_name, NULL AS org_name
            FROM app.payment_accounts pa
            JOIN app.users u ON u.id = pa.user_id AND u.status = 'ACTIVE'
            JOIN app.person_profiles pp ON pp.user_id = pa.user_id
-          WHERE pa.account_number = $1 AND pa.status = 'ACTIVE'`,
+          WHERE pa.account_number = $1 AND pa.status = 'ACTIVE'
+         UNION ALL
+         SELECT pa.id, pa.currency, NULL, NULL, coalesce(o.trade_name, o.legal_name)
+           FROM app.payment_accounts pa
+           JOIN app.organizations o ON o.id = pa.organization_id AND o.status = 'ACTIVE'
+          WHERE pa.account_number = $1 AND pa.status = 'ACTIVE'
+            AND EXISTS (SELECT 1 FROM app.feature_flags
+                         WHERE key = 'quick_pay_enabled' AND enabled)`,
         [number],
       );
       const target = rows[0];
-      const name = target ? displayName(target.given_name, target.family_name) : null;
+      const name = !target
+        ? null
+        : target.org_name !== null
+          ? target.org_name
+          : displayName(target.given_name!, target.family_name!);
       const masked = target ? maskAccountNumber(number) : null;
       const inserted = await db.query<{ id: string; expires_at: Date }>(
-        `INSERT INTO app.beneficiary_lookups (requester_user_id, payee_account_id, display_name, masked_number, expires_at)
-         VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5)) RETURNING id, expires_at`,
-        [userId, target?.id ?? null, name, masked, PAYMENTS_POLICY.beneficiaryLookupTtlSeconds],
+        `INSERT INTO app.beneficiary_lookups (requester_user_id, payee_account_id, display_name,
+           masked_number, expires_at, source)
+         VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), $6) RETURNING id, expires_at`,
+        [
+          userId,
+          target?.id ?? null,
+          name,
+          masked,
+          PAYMENTS_POLICY.beneficiaryLookupTtlSeconds,
+          target?.org_name != null ? 'MERCHANT_ACCOUNT' : 'ACCOUNT_NUMBER',
+        ],
       );
       return { target, name, masked, inserted };
     });
     if (!target) {
       throw new ApiError('BENEFICIARY_UNAVAILABLE', 'This account cannot receive payments');
     }
+    const business = target.org_name !== null;
     return {
       beneficiary_lookup_id: inserted.rows[0]!.id,
       display_name: name,
       account_number_masked: masked,
       currency: target.currency,
       expires_at: inserted.rows[0]!.expires_at.toISOString(),
-      merchant: false,
+      merchant: business,
+      account_kind: business ? 'BUSINESS' : 'PERSONAL',
     };
   }
 
@@ -130,6 +156,7 @@ export class BeneficiariesService {
       currency: target.currency,
       expires_at: inserted.rows[0]!.expires_at.toISOString(),
       merchant: true,
+      account_kind: 'BUSINESS',
     };
   }
 }

@@ -55,6 +55,8 @@ function HomeContent({ account }: { account: Account }) {
   const money = (m: string) => formatMinor(m, account.currency, i18n.language);
 
   const actions: Array<{ key: string; label: string; go: () => void }> = [
+    // The AP card (ADR-0018): quick access to Pay and Receive on the same account.
+    { key: 'card', label: t('card.open'), go: () => router.push('/card') },
     {
       key: 'send',
       label: t('home.send'),

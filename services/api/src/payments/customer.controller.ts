@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import {
@@ -31,6 +42,11 @@ const favoriteSchema = z
     message: 'Give exactly one of beneficiary_lookup_id and order_id',
     path: ['beneficiary_lookup_id'],
   });
+
+const renameSchema = z.strictObject({
+  // null removes the label; the favorite then shows the verified name.
+  nickname: z.string().trim().min(1).max(40).nullable(),
+});
 
 /** Routes the customer app needs around payments: activity, limits, favorites (ADR-0004). */
 @Controller()
@@ -81,6 +97,21 @@ export class CustomerController {
     });
     res.status(result.created ? 201 : 200);
     return result.favorite;
+  }
+
+  @Patch('favorites/:id')
+  @Access('session')
+  renameFavorite(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @CurrentPrincipal() principal: Principal,
+  ) {
+    const input = parseBody(renameSchema, body);
+    return this.favorites.rename(
+      requireSession(principal).userId,
+      parseBody(uuid, id),
+      input.nickname,
+    );
   }
 
   @Delete('favorites/:id')

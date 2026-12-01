@@ -4,6 +4,7 @@ import type pg from 'pg';
 import { ApiError } from '../common/api-error.js';
 import { AuditService, type Queryable } from '../common/audit.service.js';
 import { inTransaction, isUniqueViolation } from '../common/db.js';
+import { FeatureFlagsService } from '../common/feature-flags.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { type InvoiceRow, payable, remainingOf } from '../invoices/invoice.js';
 import { PG_POOL } from '../tokens.js';
@@ -46,6 +47,7 @@ export class PaymentsService {
     private readonly pricing: PricingService,
     private readonly ledger: LedgerService,
     private readonly audit: AuditService,
+    private readonly flags: FeatureFlagsService,
   ) {}
 
   async createQuote(
@@ -72,7 +74,7 @@ export class PaymentsService {
         payee_account_id: string;
         display_name: string;
         masked_number: string;
-        source: 'ACCOUNT_NUMBER' | 'MERCHANT_LOCATION' | 'INVOICE';
+        source: 'ACCOUNT_NUMBER' | 'MERCHANT_ACCOUNT' | 'MERCHANT_LOCATION' | 'INVOICE';
         invoice_id: string | null;
         merchant_location_id: string | null;
       }>(
@@ -103,6 +105,18 @@ export class PaymentsService {
           [target.merchant_location_id],
         );
         if (!loc.rowCount) throw beneficiaryUnavailable();
+      } else if (target.source === 'MERCHANT_ACCOUNT') {
+        // A business paid by its AP code (ADR-0018): still an active business, card still open.
+        operationType = 'MERCHANT_PAYMENT';
+        const org = await db.query(
+          `SELECT 1 FROM app.payment_accounts pa
+             JOIN app.organizations o ON o.id = pa.organization_id AND o.status = 'ACTIVE'
+            WHERE pa.id = $1`,
+          [target.payee_account_id],
+        );
+        if (!org.rowCount || !(await this.flags.isEnabled('quick_pay_enabled', db))) {
+          throw beneficiaryUnavailable();
+        }
       } else if (target.source === 'INVOICE') {
         const invoice = (
           await db.query<InvoiceRow>('SELECT * FROM app.invoices WHERE id = $1', [

@@ -682,6 +682,24 @@ export interface paths {
         delete: operations["removeFavorite"];
         options?: never;
         head?: never;
+        /** Changes the personal label of one of the caller's favorites (null removes it). The account the favorite points to never changes; paying it still goes through a new lookup and quote. */
+        patch: operations["renameFavorite"];
+        trace?: never;
+    };
+    "/v1/ap-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The AP card (ADR-0018): where the caller can receive (their own account and each business where they are OWNER, MANAGER or CASHIER), with the AP code (the existing account number), the name a payer sees, the real status, and the channels the server allows. No balance and no history. Reading it never creates an account or a code. 403 FEATURE_DISABLED while quick_pay_enabled is off. */
+        get: operations["getApCard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -2300,8 +2318,13 @@ export interface components {
             currency: string;
             /** Format: date-time */
             expires_at: string;
-            /** @description True for a merchant location (static QR) */
+            /** @description True for a business: its AP code (account number) or a location QR */
             merchant?: boolean;
+            /**
+             * @description BUSINESS is paid as a MERCHANT_PAYMENT (ADR-0018)
+             * @enum {string}
+             */
+            account_kind?: "PERSONAL" | "BUSINESS";
         };
         PaymentQuote: {
             /** Format: uuid */
@@ -2443,6 +2466,35 @@ export interface components {
             monthly: components["schemas"]["LimitPeriod"];
             /** @description true while limits are undecided (DEC-07) */
             placeholder: boolean;
+        };
+        ApCard: {
+            /** @description Server flags; a channel that is off is also refused by the server. */
+            channels: {
+                quick_pay: boolean;
+                payment_requests: boolean;
+                qr_receive: boolean;
+                proximity_ble: boolean;
+                nfc: boolean;
+            };
+            receive_accounts: components["schemas"]["ApReceiveAccount"][];
+        };
+        ApReceiveAccount: {
+            /** @enum {string} */
+            kind: "PERSONAL" | "BUSINESS";
+            /** Format: uuid */
+            account_id: string;
+            /** @description The account number; an address to receive, never a secret or a right to debit */
+            ap_code: string;
+            ap_code_display: string;
+            /** @description The name a payer sees after resolving the code */
+            display_name: string;
+            currency: string;
+            /** @description Account status, or the organization status if not ACTIVE */
+            status: string;
+            can_receive: boolean;
+            /** Format: uuid */
+            organization_id?: string;
+            role?: components["schemas"]["OrgRole"];
         };
         Favorite: {
             /** Format: uuid */
@@ -4862,6 +4914,59 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    renameFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    nickname: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favorite"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getApCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApCard"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listBillers: {
