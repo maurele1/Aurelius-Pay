@@ -37,6 +37,7 @@ const card = {
     quick_pay: true,
     payment_requests: true,
     qr_receive: true,
+    proximity: false,
     proximity_ble: false,
     nfc: false,
   },

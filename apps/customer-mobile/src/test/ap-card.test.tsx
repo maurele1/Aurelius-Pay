@@ -30,6 +30,7 @@ const channels = {
   quick_pay: true,
   payment_requests: false,
   qr_receive: true,
+  proximity: false,
   proximity_ble: false,
   nfc: false,
 };

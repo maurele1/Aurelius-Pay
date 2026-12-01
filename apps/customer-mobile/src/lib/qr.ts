@@ -51,3 +51,26 @@ export function parsePayUri(raw: string): PayTarget | null {
   if (link !== undefined) return LINK.test(link) ? { kind: 'link', token: link } : null;
   return null;
 }
+
+/**
+ * Rendezvous QR of a proximity session (ADR-0020): "aurelius:meet?v=1&ref=PX…". It carries only an
+ * opaque, short-lived reference: no name, no AP code, no amount, no PIN. The server checks it and
+ * shows each person the other's verified identity.
+ */
+const MEET_PREFIX = 'aurelius:meet?';
+export const MEET_REFERENCE = /^PX[0-9A-HJKMNP-TV-Z]{20}$/;
+
+export function parseMeetQr(raw: string): string | null {
+  const data = raw.trim();
+  // Versioned, small and exact: anything else is refused, never interpreted.
+  if (data.length > 64 || !data.startsWith(MEET_PREFIX)) return null;
+  const params = new Map<string, string>();
+  for (const part of data.slice(MEET_PREFIX.length).split('&')) {
+    const [k, v, ...rest] = part.split('=');
+    if (!k || v === undefined || rest.length || params.has(k)) return null;
+    params.set(k, v);
+  }
+  if (params.size !== 2 || params.get('v') !== '1') return null;
+  const ref = params.get('ref');
+  return ref !== undefined && MEET_REFERENCE.test(ref) ? ref : null;
+}

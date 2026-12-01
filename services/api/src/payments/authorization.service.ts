@@ -330,6 +330,25 @@ export class AuthorizationService {
       }
     }
 
+    // A proximity session is locked at the same place (ADR-0020): still READY and not paid by
+    // another order. Its window bounds the order's creation, not the PIN: the database checks on
+    // completion that the order was created in time.
+    if (order.proximity_session_id) {
+      const refused = await sessionRefusal(db, order);
+      if (refused) {
+        await transition(db, order, 'FAILED', 'SESSION_NOT_PAYABLE', {
+          ...actor,
+          reason: 'SESSION_NOT_PAYABLE',
+        });
+        return {
+          error: new ApiError('CONFLICT', 'This session is no longer active', {
+            reason: 'SESSION_NOT_ACTIVE',
+            session_status: refused,
+          }),
+        };
+      }
+    }
+
     const accounts = await db.query<PartyRow>(
       `SELECT id, user_id, organization_id, status, country, legal_entity, ledger_account_id
          FROM app.payment_accounts WHERE id IN ($1, $2) ORDER BY id FOR SHARE`,
@@ -476,6 +495,9 @@ export class AuthorizationService {
     // Authorized before the request expired: the review may end after it (ADR-0019).
     if (order.payment_request_id && (await requestRefusal(db, order, false))) {
       return fail('REQUEST_NOT_PAYABLE');
+    }
+    if (order.proximity_session_id && (await sessionRefusal(db, order))) {
+      return fail('SESSION_NOT_PAYABLE');
     }
     const accounts = await db.query<PartyRow>(
       `SELECT id, user_id, organization_id, status, country, legal_entity, ledger_account_id
@@ -844,7 +866,26 @@ function recomputeHash(q: QuoteRow): string {
     merchantLocationId: q.merchant_location_id,
     contributionId: q.contribution_id,
     paymentRequestId: q.payment_request_id,
+    proximitySessionId: q.proximity_session_id,
   });
+}
+
+/** Why the proximity session of this order may not be paid now (its status), or null. Locks it. */
+async function sessionRefusal(db: Queryable, order: OrderRow): Promise<string | null> {
+  const { rows } = await db.query<{ status: string; other_order: boolean }>(
+    `SELECT s.status,
+            EXISTS (SELECT 1 FROM app.payment_orders o
+                     WHERE o.proximity_session_id = s.id AND o.id <> $2
+                       AND o.status IN ('AWAITING_REVIEW', 'AUTHORIZED', 'PROCESSING', 'COMPLETED'))
+              AS other_order
+       FROM app.proximity_sessions s WHERE s.id = $1 FOR UPDATE`,
+    [order.proximity_session_id, order.id],
+  );
+  const s = rows[0];
+  if (!s) return 'NOT_FOUND';
+  if (s.status !== 'READY') return s.status;
+  if (s.other_order) return 'COMPLETED';
+  return null;
 }
 
 /**

@@ -21,7 +21,11 @@ export default function Amount() {
   // Paying a bill or a request: the amount is what remains, editable only if partial is allowed.
   const invoice = flow.get().invoice;
   const request = flow.get().request;
-  const fixed = request !== undefined || (invoice !== undefined && !invoice.allow_partial);
+  const proximity = flow.get().proximity;
+  const fixed =
+    request !== undefined ||
+    (proximity?.amount_minor ?? null) !== null ||
+    (invoice !== undefined && !invoice.allow_partial);
   const [text, setText] = useState(flow.get().amountMinor ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,6 +81,10 @@ export default function Amount() {
           {request.reason
             ? t('requests.reasonLine', { reason: request.reason })
             : t('requests.fixedAmount')}
+        </Body>
+      ) : proximity ? (
+        <Body muted>
+          {proximity.amount_minor ? t('nearby.fixedAmount') : t('nearby.checkName')}
         </Body>
       ) : invoice ? (
         <Body muted>{`${t('pay.referenceLabel')} : ${invoice.reference}`}</Body>

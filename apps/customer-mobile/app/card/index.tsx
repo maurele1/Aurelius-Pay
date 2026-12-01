@@ -73,10 +73,11 @@ function CardContent({ card }: { card: ApCard }) {
         variant="secondary"
         testID="card-scan"
       />
-      {card.channels.proximity_ble ? (
+      {card.channels.proximity || card.channels.proximity_ble ? (
         <Button
           label={t('card.nearby')}
-          onPress={() => router.push('/coming-soon')}
+          // QR rendezvous works on every phone; Bluetooth comes later behind its own flag.
+          onPress={() => router.push(card.channels.proximity ? '/nearby' : '/coming-soon')}
           variant="secondary"
           testID="card-nearby"
         />
