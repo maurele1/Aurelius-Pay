@@ -30,6 +30,9 @@ export type AgentPoint = Schemas['AgentPoint'];
 export type WithdrawalQuote = Schemas['CashWithdrawalQuote'];
 export type Withdrawal = Schemas['CashWithdrawal'];
 export type Dispute = Schemas['Dispute'];
+export type SupportCase = Schemas['SupportCase'];
+export type SupportSubjectKind = Schemas['SupportCaseSummary']['subject_kind'];
+export type SupportTopic = Schemas['SupportCaseSummary']['topic'];
 export type PaymentDisputeCategory = Extract<
   Schemas['DisputeCategory'],
   | 'DUPLICATE_PAYMENT'
@@ -410,6 +413,27 @@ export class Api extends ApiClient {
       idempotencyKey,
       body: { category, payment_order_id: orderId, description },
     });
+  }
+  // ---- support cases (spec ch. 23, ADR-0023) ----
+  openSupportCase(
+    body: {
+      subject_kind: SupportSubjectKind;
+      subject_id?: string;
+      topic: SupportTopic;
+      message: string;
+    },
+    idempotencyKey: string,
+  ) {
+    return this.send<SupportCase>('POST', '/support-cases', { idempotencyKey, body });
+  }
+  supportCases() {
+    return this.send<{ support_cases: Schemas['SupportCaseSummary'][] }>('GET', '/support-cases');
+  }
+  supportCase(id: string) {
+    return this.send<SupportCase>('GET', `/support-cases/${id}`);
+  }
+  replySupportCase(id: string, message: string) {
+    return this.send<SupportCase>('POST', `/support-cases/${id}/messages`, { body: { message } });
   }
   /** Someone else uses the account: debits stop and other sessions end at once. */
   reportAccountCompromised(description: string, idempotencyKey: string) {

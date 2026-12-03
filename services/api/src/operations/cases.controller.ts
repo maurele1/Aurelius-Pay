@@ -21,6 +21,7 @@ const SLUGS: Record<string, CaseType> = {
   reconciliation: 'RECONCILIATION',
   closure: 'CLOSURE',
   'data-rights': 'DATA_RIGHTS',
+  support: 'SUPPORT',
 };
 function caseType(slug: string): CaseType {
   const type = SLUGS[slug];
@@ -38,6 +39,7 @@ const decisionSchema = z.strictObject({
     'NOTE',
     'CLOSE_NO_CREDIT',
     'LIFT_RESTRICTION',
+    'REPLY',
     'CLOSE',
     'ANSWER',
   ]),

@@ -57,6 +57,17 @@ export default function ReceiptScreen() {
                   testID="report-problem"
                 />
               ) : null}
+              <Button
+                label={t('support.askAbout')}
+                onPress={() =>
+                  router.push({
+                    pathname: '/support/new',
+                    params: { kind: 'PAYMENT', id: orderId },
+                  })
+                }
+                variant="secondary"
+                testID="ask-support"
+              />
             </>
           );
         }}

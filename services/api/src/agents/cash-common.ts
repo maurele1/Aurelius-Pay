@@ -43,7 +43,7 @@ export function recipientView(c: CustomerRow) {
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 /** A public reference such as `DP-…`, `WD-…` or `DS-…` (crypto-random, unique in the database). */
-export function newReference(prefix: 'DP' | 'WD' | 'DS'): string {
+export function newReference(prefix: 'DP' | 'WD' | 'DS' | 'SC'): string {
   return `${prefix}-${Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')}`;
 }
 

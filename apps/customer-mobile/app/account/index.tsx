@@ -51,6 +51,12 @@ export default function AccountScreen() {
         variant="secondary"
       />
       <Button
+        label={t('account.support')}
+        onPress={() => router.push('/support')}
+        variant="secondary"
+        testID="account-support"
+      />
+      <Button
         label={t('account.compromised')}
         onPress={() => router.push('/account/compromised')}
         variant="secondary"

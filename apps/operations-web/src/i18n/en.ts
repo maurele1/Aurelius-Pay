@@ -149,6 +149,7 @@ export const en: Messages = {
       RECONCILIATION: 'Reconciliation',
       CLOSURE: 'Account closures',
       DATA_RIGHTS: 'Data requests',
+      SUPPORT: 'Support questions',
     },
     help: {
       RISK_REVIEW:
@@ -157,13 +158,16 @@ export const en: Messages = {
         'Recoveries without a backup code. Support prepares, compliance approves; the customer collects their access themselves.',
       KYC: 'Identities the (simulated) verifier could not confirm.',
       KYB: 'Businesses the (simulated) verifier could not confirm.',
-      DISPUTE: 'Agent disputes. Support takes them; a credit needs finance’s approval.',
+      DISPUTE:
+        'Disputes about cash and payments. Support takes them; a credit needs finance’s approval.',
       RECONCILIATION:
         'Gaps found by the daily check or reported by finance. Nothing is fixed automatically: finance prepares an adjustment and another finance member approves it.',
       CLOSURE:
         'Customers who asked to close an empty account. Close it, or refuse it and the account is active again. The database refuses to close an account that is not empty.',
       DATA_RIGHTS:
         'Rectification and erasure requests. Your note is the answer the customer reads. Never erase what must be kept (retention matrix).',
+      SUPPORT:
+        'Questions about one operation, or general questions. Take it, then reply: your note is the answer the customer reads. Never ask for a PIN or a code. A claim for money is a dispute.',
     },
   },
   search: {
@@ -222,6 +226,7 @@ export const en: Messages = {
       NOTE: 'Note',
       CLOSE_NO_CREDIT: 'Closed without credit',
       LIFT_RESTRICTION: 'Restriction lifted',
+      REPLY: 'Answer',
       CLOSE: 'Closed',
       ANSWER: 'Answered',
     },
@@ -240,8 +245,11 @@ export const en: Messages = {
       RECONCILIATION: { TAKE: 'Take the case', NOTE: 'Add the note' },
       CLOSURE: { CLOSE: 'Close the account', REJECT: 'Refuse the closure' },
       DATA_RIGHTS: { ANSWER: 'Send the answer', REJECT: 'Refuse the request' },
+      SUPPORT: { TAKE: 'Take the question', REPLY: 'Send the answer', CLOSE: 'Close the question' },
     },
     statuses: {
+      IN_PROGRESS: 'in progress',
+      CLOSED: 'closed',
       AWAITING_REVIEW: 'in review',
       AUTHORIZED: 'authorized',
       COMPLETED: 'completed',
@@ -271,6 +279,14 @@ export const en: Messages = {
       INCORRECT_AMOUNT: 'Incorrect amount',
       CASH_DELIVERY_UNCERTAIN: 'Cash delivery uncertain',
       DUPLICATE_PAYMENT: 'Duplicate payment',
+      STATUS: 'Status of an operation',
+      RECEIPT: 'Receipt',
+      AMOUNT: 'Amount',
+      ACCOUNT: 'Account',
+      OTHER: 'Other',
+      NONE: 'None',
+      PAYMENT: 'Payment',
+      SALARY: 'Salary',
       WRONG_BENEFICIARY: 'Wrong beneficiary',
       BILL_NOT_RECONCILED: 'Bill not reconciled',
       UNEXPECTED_FEES: 'Unexpected fees',
@@ -319,6 +335,12 @@ export const en: Messages = {
       payer_account_number: 'Payer account',
       payee_account_number: 'Beneficiary account',
       payment: 'Payment in dispute',
+      subject: 'Operation concerned',
+      subject_kind: 'Kind of operation',
+      topic: 'Topic',
+      messages: 'Messages',
+      body: 'Message',
+      sent_by_customer: 'Sent by the customer',
       order_id: 'Order',
       account_restricted: 'Account restricted (debits stopped)',
       payee_name: 'Beneficiary',

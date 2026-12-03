@@ -154,6 +154,17 @@ function WithdrawalView({ initial }: { initial: Withdrawal }) {
         )
       ) : null}
       <Button
+        label={t('support.askAbout')}
+        onPress={() =>
+          router.push({
+            pathname: '/support/new',
+            params: { kind: 'CASH_WITHDRAWAL', id: op.cash_operation_id },
+          })
+        }
+        variant="secondary"
+        testID="ask-support"
+      />
+      <Button
         label={t('common.refresh')}
         onPress={() => void act(() => Promise.resolve())}
         disabled={busy}

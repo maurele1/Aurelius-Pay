@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type pg from 'pg';
 import { AccountsService } from '../accounts/accounts.service.js';
@@ -26,6 +27,7 @@ export const CASE_TYPES = [
   'RECONCILIATION',
   'CLOSURE',
   'DATA_RIGHTS',
+  'SUPPORT',
 ] as const;
 export type CaseType = (typeof CASE_TYPES)[number];
 
@@ -41,6 +43,8 @@ export const DECISIONS = {
   // ADR-0016: support closes an empty account or refuses; compliance answers a data request.
   CLOSURE: ['CLOSE', 'REJECT'],
   DATA_RIGHTS: ['ANSWER', 'REJECT'],
+  // ADR-0023: the note of REPLY is the answer the customer reads.
+  SUPPORT: ['TAKE', 'REPLY', 'CLOSE'],
 } as const satisfies Record<CaseType, readonly string[]>;
 export type Decision = (typeof DECISIONS)[CaseType][number];
 
@@ -54,6 +58,7 @@ const READERS: Record<CaseType, readonly StaffRole[]> = {
   RECONCILIATION: ['FINANCE', 'AUDITOR'],
   CLOSURE: ['SUPPORT', 'COMPLIANCE', 'AUDITOR'],
   DATA_RIGHTS: ['COMPLIANCE', 'SUPPORT', 'AUDITOR'],
+  SUPPORT: ['SUPPORT', 'AUDITOR'],
 };
 /** Who decides each case alone (same table as app.ops_review_role). */
 const DECIDER: Record<CaseType, StaffRole> = {
@@ -65,10 +70,14 @@ const DECIDER: Record<CaseType, StaffRole> = {
   RECONCILIATION: 'FINANCE',
   CLOSURE: 'SUPPORT',
   DATA_RIGHTS: 'COMPLIANCE',
+  SUPPORT: 'SUPPORT',
 };
 
 /** Cases someone takes first (OPEN → UNDER_REVIEW), then decides. */
-const TAKEN: readonly CaseType[] = ['DISPUTE', 'RECONCILIATION'];
+const TAKEN: readonly CaseType[] = ['DISPUTE', 'RECONCILIATION', 'SUPPORT'];
+/** A taken case: UNDER_REVIEW, or for a support case any status after OPEN. */
+const isTaken = (type: CaseType, status: string) =>
+  type === 'SUPPORT' ? status !== 'OPEN' : status === 'UNDER_REVIEW';
 
 export type CaseRequestInput =
   | { kind: 'RECOVERY_APPROVAL'; reason: string; recovery_case_id: string }
@@ -163,7 +172,7 @@ export class CasesService {
     const types = CASE_TYPES.filter((t) => READERS[t].some((r) => me.roles.includes(r)));
     let customer: string | null = null;
     let reference: string | null = null;
-    if (/^(DS|RC|DR)-[0-9A-Z]{10}$/.test(q)) reference = q;
+    if (/^(DS|RC|DR|SC)-[0-9A-Z]{10}$/.test(q)) reference = q;
     else if (isValidAccountNumber(q)) {
       const { rows } = await this.pool.query<{ user_id: string | null; org_owner: string | null }>(
         `SELECT pa.user_id, o.created_by_user_id AS org_owner
@@ -243,7 +252,7 @@ export class CasesService {
           purpose: 'CASE_DECISION',
         });
       }
-      if (!c.open || (TAKEN.includes(type) && decision !== 'TAKE' && c.status !== 'UNDER_REVIEW')) {
+      if (!c.open || (TAKEN.includes(type) && decision !== 'TAKE' && !isTaken(type, c.status))) {
         throw new ApiError('CONFLICT', 'This case is already decided', {
           reason: c.open ? 'CASE_NOT_TAKEN' : 'CASE_DECIDED',
         });
@@ -363,6 +372,10 @@ export class CasesService {
       }
       return null;
     }
+    if (type === 'SUPPORT') {
+      await this.applySupport(db, c, decision, note, actor);
+      return null;
+    }
     // DISPUTE
     if (decision === 'LIFT_RESTRICTION') {
       await this.liftRestriction(db, c, actor);
@@ -400,6 +413,49 @@ export class CasesService {
       });
     }
     return null;
+  }
+
+  // ---- support cases (ADR-0023) ----
+
+  private async applySupport(
+    db: Queryable,
+    c: LoadedCase,
+    decision: Decision,
+    note: string,
+    actor: { actorUserId: string; correlationId: string | null },
+  ) {
+    if (decision === 'TAKE') {
+      await db.query(
+        `UPDATE app.support_cases SET status = 'IN_PROGRESS', assigned_to = $2, updated_at = now()
+          WHERE id = $1`,
+        [c.id, actor.actorUserId],
+      );
+      return;
+    }
+    if (decision === 'REPLY') {
+      await db.query(
+        `INSERT INTO app.support_messages (case_id, author_user_id, from_staff, body)
+         VALUES ($1, $2, true, $3)`,
+        [c.id, actor.actorUserId, note],
+      );
+      await db.query(
+        `UPDATE app.support_cases SET status = 'ANSWERED', updated_at = now() WHERE id = $1`,
+        [c.id],
+      );
+    } else {
+      await db.query(
+        `UPDATE app.support_cases SET status = 'CLOSED', closed_at = now(), updated_at = now()
+          WHERE id = $1`,
+        [c.id],
+      );
+    }
+    await enqueueOutbox(db, {
+      topic: decision === 'REPLY' ? 'support.answered' : 'support.closed',
+      aggregateType: 'support_case',
+      aggregateId: c.id,
+      dedupeKey: `${c.id}:${decision}:${randomUUID()}`,
+      payload: { support_case_id: c.id, user_id: c.customer! },
+    });
   }
 
   // ---- account compromised (ADR-0022) ----
@@ -719,6 +775,24 @@ export class CasesService {
         creditAccountId: null,
       };
     }
+    if (type === 'SUPPORT') {
+      const { rows } = await db.query<{ customer_user_id: string; status: string }>(
+        `SELECT customer_user_id, status FROM app.support_cases WHERE id = $1${forUpdate}`,
+        [id],
+      );
+      const r = rows[0];
+      if (!r) throw new ApiError('NOT_FOUND', 'Not found');
+      return {
+        ...base,
+        row: r,
+        customer: r.customer_user_id,
+        status: r.status,
+        open: r.status !== 'CLOSED',
+        maxCredit: null,
+        currency: null,
+        creditAccountId: null,
+      };
+    }
     if (type === 'RECONCILIATION') {
       const { rows } = await db.query<{ status: string; currency: string }>(
         `SELECT status, currency FROM app.reconciliation_items WHERE id = $1${forUpdate}`,
@@ -797,6 +871,8 @@ export class CasesService {
     if (decider && c.open) {
       if (type === 'RECONCILIATION') {
         allowed.push(c.status === 'OPEN' ? 'TAKE' : 'NOTE');
+      } else if (type === 'SUPPORT') {
+        allowed.push(...(c.status === 'OPEN' ? ['TAKE'] : ['REPLY', 'CLOSE']));
       } else if (type === 'DISPUTE') {
         if (c.status === 'OPEN') allowed.push('TAKE');
         else {
@@ -855,6 +931,7 @@ export class CasesService {
     type: CaseType,
     id: string,
   ): Promise<Record<string, unknown>> {
+    if (type === 'SUPPORT') return this.supportDetails(db, id);
     if (type === 'RISK_REVIEW') {
       const { rows } = await db.query<{
         operation_type: string;
@@ -1155,6 +1232,80 @@ export class CasesService {
     };
   }
 
+  /**
+   * A support case: the messages and the one operation it is about (amounts, status, dates and
+   * references), never the customer's other activity (spec ch. 23: a targeted question).
+   */
+  private async supportDetails(db: Queryable, id: string): Promise<Record<string, unknown>> {
+    const { rows } = await db.query<{
+      reference: string;
+      subject_kind: string;
+      subject_id: string | null;
+      topic: string;
+      created_at: Date;
+      customer_user_id: string;
+      assigned_name: string | null;
+    }>(
+      `SELECT s.reference, s.subject_kind, s.subject_id, s.topic, s.created_at, s.customer_user_id,
+              m.display_name AS assigned_name
+         FROM app.support_cases s LEFT JOIN app.staff_members m ON m.user_id = s.assigned_to
+        WHERE s.id = $1`,
+      [id],
+    );
+    const r = rows[0]!;
+    const subjectSql: Record<string, string> = {
+      PAYMENT: `SELECT o.operation_type, o.status, o.currency, o.principal_minor::text,
+                       o.fee_minor::text, o.tax_total_minor::text, o.total_debit_minor::text,
+                       (pa.user_id = $2) AS sent_by_customer, o.created_at, o.completed_at
+                  FROM app.payment_orders o JOIN app.payment_accounts pa ON pa.id = o.payer_account_id
+                 WHERE o.id = $1`,
+      REFUND: `SELECT r.status, r.currency, r.principal_minor::text, r.created_at, r.completed_at
+                 FROM app.refund_orders r WHERE r.id = $1 AND $2::uuid IS NOT NULL`,
+      CASH_DEPOSIT: `SELECT c.kind, c.status, c.currency, c.principal_minor::text, c.receipt_number,
+                            c.created_at, c.completed_at
+                       FROM app.cash_operations c WHERE c.id = $1 AND $2::uuid IS NOT NULL`,
+      SALARY: `SELECT i.status, i.currency, i.net_minor::text, i.period, i.paid_at
+                 FROM app.payroll_items i WHERE i.id = $1 AND $2::uuid IS NOT NULL`,
+    };
+    subjectSql['CASH_WITHDRAWAL'] = subjectSql['CASH_DEPOSIT']!;
+    const subject: Record<string, unknown> | null =
+      r.subject_id && subjectSql[r.subject_kind]
+        ? ((
+            await db.query<Record<string, unknown>>(subjectSql[r.subject_kind]!, [
+              r.subject_id,
+              r.customer_user_id,
+            ])
+          ).rows[0] ?? null)
+        : null;
+    const messages = await db.query<{ from_staff: boolean; body: string; created_at: Date }>(
+      `SELECT from_staff, body, created_at FROM app.support_messages
+        WHERE case_id = $1 ORDER BY created_at, id`,
+      [id],
+    );
+    const person = await this.person(db, r.customer_user_id);
+    const iso2 = (v: unknown) => (v instanceof Date ? v.toISOString() : v);
+    return {
+      reference: r.reference,
+      topic: r.topic,
+      subject_kind: r.subject_kind,
+      subject_id: r.subject_id,
+      subject: subject
+        ? Object.fromEntries(Object.entries(subject).map(([k, v]) => [k, iso2(v)]))
+        : null,
+      currency: (subject as { currency?: string } | null)?.currency ?? null,
+      assigned_to: r.assigned_name,
+      customer: person
+        ? { display_name: person.display_name, account_number: person.account_number }
+        : null,
+      messages: messages.rows.map((m) => ({
+        by_staff: m.from_staff,
+        body: m.body,
+        at: m.created_at.toISOString(),
+      })),
+      created_at: r.created_at.toISOString(),
+    };
+  }
+
   /** Identity data for a review: names, birth date, document type and last 4 only. */
   private async person(db: Queryable, userId: string) {
     const { rows } = await db.query<{
@@ -1253,6 +1404,15 @@ const QUEUE_SQL: Record<CaseType, string> = {
       FROM app.data_rights_requests r
      WHERE r.status = 'OPEN'
      ORDER BY r.created_at`,
+  SUPPORT: `
+    SELECT 'SUPPORT' AS case_type, s.id AS case_id, s.reference, s.status,
+           s.topic || ':' || s.subject_kind AS label, NULL::text AS currency,
+           NULL::text AS amount_minor, m.display_name AS assigned_to,
+           NULL::uuid AS pending_request_id, s.created_at AS created, s.customer_user_id AS customer
+      FROM app.support_cases s
+      LEFT JOIN app.staff_members m ON m.user_id = s.assigned_to
+     WHERE s.status <> 'CLOSED'
+     ORDER BY s.status = 'ANSWERED', s.created_at`,
   DISPUTE: `
     SELECT 'DISPUTE' AS case_type, d.id AS case_id, d.reference, d.status, d.category AS label,
            coalesce(d.currency, c.currency) AS currency,

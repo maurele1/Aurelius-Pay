@@ -35,6 +35,9 @@ import Receive from '../../app/receive';
 import ReceiptScreen from '../../app/receipt/[orderId]';
 import ProblemScreen from '../../app/problem/[orderId]';
 import Compromised from '../../app/account/compromised';
+import SupportCases from '../../app/support/index';
+import NewSupportCase from '../../app/support/new';
+import SupportCaseScreen from '../../app/support/[id]';
 import Recovery from '../../app/recovery';
 import Amount from '../../app/send/amount';
 import Recipient from '../../app/send/index';
@@ -95,6 +98,9 @@ export const allRoutes = {
   'receipt/[orderId]': ReceiptScreen,
   'problem/[orderId]': ProblemScreen,
   'account/compromised': Compromised,
+  'support/index': SupportCases,
+  'support/new': NewSupportCase,
+  'support/[id]': SupportCaseScreen,
   'account/index': AccountScreen,
   'account/devices': Devices,
   'account/limits': LimitsScreen,
