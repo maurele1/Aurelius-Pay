@@ -44,6 +44,7 @@ export function Page({
             <Link href="/search">{t('nav.search')}</Link>
             <Link href="/staff">{t('nav.staff')}</Link>
             <Link href="/requests">{t('nav.requests')}</Link>
+            <Link href="/circuits">{t('nav.circuits')}</Link>
           </nav>
         ) : null}
         <span className="menu">

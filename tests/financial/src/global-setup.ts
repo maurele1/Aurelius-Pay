@@ -20,13 +20,20 @@ declare module 'vitest' {
   }
 }
 
-export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  const dbName = `aurelius_test_${randomBytes(6).toString('hex')}`;
-  const admin = new pg.Client({ connectionString: ADMIN_URL });
+/**
+ * Creates a fresh database next to the one `adminUrl` points to, migrated and seeded, and returns
+ * its URL and how to drop it. Also used by end-to-end files that change global state (ADR-0024).
+ */
+export async function createTestDatabase(
+  adminUrl: string,
+  prefix = 'aurelius_test',
+): Promise<{ url: string; drop: () => Promise<void> }> {
+  const dbName = `${prefix}_${randomBytes(6).toString('hex')}`;
+  const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
   await admin.query(`CREATE DATABASE ${dbName}`);
 
-  const url = new URL(ADMIN_URL);
+  const url = new URL(adminUrl);
   url.pathname = `/${dbName}`;
   const owner = new pg.Client({ connectionString: url.toString() });
   await owner.connect();
@@ -44,10 +51,27 @@ export default async function setup(project: TestProject): Promise<() => Promise
     await admin.query('SELECT pg_advisory_unlock(424242)');
     await owner.end();
   }
-  project.provide('databaseUrl', url.toString());
-
-  return async () => {
-    await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+  if (prefix !== 'aurelius_test') {
+    // A file's own database: dropped with the shared one (below), so nothing is held open here.
     await admin.end();
+    return { url: url.toString(), drop: () => Promise.resolve() };
+  }
+  return {
+    url: url.toString(),
+    drop: async () => {
+      // Databases that test files made for themselves (named after this one) go with it.
+      const { rows } = await admin.query<{ datname: string }>(
+        `SELECT datname FROM pg_database WHERE datname = $1 OR datname LIKE $1 || '\\_own\\_%'`,
+        [dbName],
+      );
+      for (const r of rows) await admin.query(`DROP DATABASE IF EXISTS ${r.datname} WITH (FORCE)`);
+      await admin.end();
+    },
   };
+}
+
+export default async function setup(project: TestProject): Promise<() => Promise<void>> {
+  const { url, drop } = await createTestDatabase(ADMIN_URL);
+  project.provide('databaseUrl', url);
+  return drop;
 }

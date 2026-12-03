@@ -82,6 +82,9 @@ export function useErrorText() {
   const { t } = useI18n();
   return (e: unknown) => {
     if (e instanceof PasskeyCancelled) return t('errors.PASSKEY_CANCELLED');
+    // An emergency stop (ADR-0024) is not a missing permission of this person.
+    if (isAppError(e) && e.details['reason'] === 'CIRCUIT_STOPPED')
+      return t('errors.CIRCUIT_STOPPED');
     const code = isAppError(e) ? e.code : 'DEFAULT';
     const text = t(`errors.${code}`);
     return text === `errors.${code}` ? t('errors.DEFAULT') : text;

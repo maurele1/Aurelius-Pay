@@ -194,6 +194,8 @@ export const en: Messages = {
     CONFLICT: 'This operation was already handled or can no longer be done.',
     OPERATION_IMMUTABLE: 'This operation can no longer be changed.',
     reasons: {
+      CIRCUIT_STOPPED:
+        'This service is paused by AURELIUS PAY for now. No money moved; try again later.',
       AGENT_CASH:
         'The till does not hold enough cash for this withdrawal. The customer can cancel and go to another point.',
       AGENT_FLOAT: 'The agent’s electronic float is too low for this deposit.',

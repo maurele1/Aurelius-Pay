@@ -9,6 +9,7 @@ import {
 } from '../access/access.decorators.js';
 import { uuid } from '../common/schemas.js';
 import { parseBody, UuidParam } from '../common/validation.js';
+import { CIRCUITS } from './circuits.service.js';
 import { OPERATION_TYPES } from './finance.service.js';
 import { OperationsService } from './operations.service.js';
 import { STAFF_ROLES } from './staff.js';
@@ -34,6 +35,7 @@ const requestSchema = z.discriminatedUnion('kind', [
     dispute_id: uuid,
     amount_minor: z.string().regex(/^[1-9][0-9]{0,15}$/),
   }),
+  z.strictObject({ kind: z.literal('CIRCUIT_REOPEN'), reason, circuit: z.enum(CIRCUITS) }),
 ]);
 const minor = z.string().regex(/^(0|[1-9][0-9]{0,15})$/);
 const positive = z.string().regex(/^[1-9][0-9]{0,15}$/);

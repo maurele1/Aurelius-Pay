@@ -696,6 +696,8 @@ export const fr = {
     CASH_DELIVERY_UNCERTAIN:
       'Ce retrait est contesté : l’équipe des opérations décide. Ton argent reste réservé.',
     reasons: {
+      CIRCUIT_STOPPED:
+        'Ce service est momentanément suspendu. Ton argent ne bouge pas ; tu peux consulter ton solde et tes opérations. Réessaie plus tard.',
       CYCLE_STARTED: 'Le cycle a commencé : cette opération n’est plus possible.',
       GROUP_FULL: 'Ce groupe a atteint le nombre maximum de membres.',
       TOO_MANY_RESPONSIBLES: 'Ce groupe a déjà le nombre maximum de responsables.',

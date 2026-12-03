@@ -272,6 +272,8 @@ export const en: Messages = {
     stepUp: 'For this action, confirm with your passkey first.',
   },
   errors: {
+    CIRCUIT_STOPPED:
+      'This service is paused by AURELIUS PAY for now. No money moved; try again later.',
     OFFLINE: 'No connection. Check your network and try again.',
     AUTHENTICATION_REQUIRED: 'Your session expired. Sign in again.',
     PERMISSION_DENIED: 'Your role does not allow this action.',

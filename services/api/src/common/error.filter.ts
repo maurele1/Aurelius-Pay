@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { LedgerError } from '../ledger/ledger.errors.js';
+import { stoppedCircuit } from '../operations/circuits.service.js';
 import { ApiError, type ErrorCode } from './api-error.js';
 
 const HTTP_TO_CODE: Record<number, ErrorCode> = {
@@ -55,6 +56,16 @@ export class ErrorFilter implements ExceptionFilter {
         code: exception.code,
         message: exception.message,
         ...(exception.details ? { details: exception.details } : {}),
+      };
+    }
+    // An emergency stop (ADR-0024): no new error code outside spec ch. 18.
+    const circuit = stoppedCircuit(exception);
+    if (circuit) {
+      return {
+        status: 403,
+        code: 'PERMISSION_DENIED',
+        message: 'This service is paused for now',
+        details: { reason: 'CIRCUIT_STOPPED', circuit },
       };
     }
     if (exception instanceof LedgerError) {

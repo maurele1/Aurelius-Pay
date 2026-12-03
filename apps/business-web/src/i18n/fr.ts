@@ -274,6 +274,8 @@ export const fr = {
     stepUp: 'Pour cette action, confirme d’abord avec ta passkey.',
   },
   errors: {
+    CIRCUIT_STOPPED:
+      'Ce service est momentanément suspendu par AURELIUS PAY. Aucun argent n’a bougé ; réessaie plus tard.',
     OFFLINE: 'Pas de connexion. Vérifie ton réseau puis réessaie.',
     AUTHENTICATION_REQUIRED: 'Ta session a expiré. Reconnecte-toi.',
     PERMISSION_DENIED: 'Ton rôle ne permet pas cette action.',

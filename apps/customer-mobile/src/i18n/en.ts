@@ -679,6 +679,8 @@ export const en: Messages = {
     CASH_DELIVERY_UNCERTAIN:
       'This withdrawal is disputed: the operations team decides. Your money stays reserved.',
     reasons: {
+      CIRCUIT_STOPPED:
+        'This service is paused for now. Your money does not move; you can still see your balance and activity. Try again later.',
       CYCLE_STARTED: 'The cycle has started: this is no longer possible.',
       GROUP_FULL: 'This group has reached the maximum number of members.',
       TOO_MANY_RESPONSIBLES: 'This group already has the maximum number of responsibles.',

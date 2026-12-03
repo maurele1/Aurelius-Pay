@@ -110,7 +110,19 @@ export type NewOpsRequest =
       counterpart: 'SUSPENSE' | 'LOSSES_AND_RETURNS';
       amount_minor: string;
     }
-  | { kind: 'RECONCILIATION_CLOSE'; reason: string; reconciliation_item_id: string };
+  | { kind: 'RECONCILIATION_CLOSE'; reason: string; reconciliation_item_id: string }
+  | { kind: 'CIRCUIT_REOPEN'; reason: string; circuit: Circuit };
+
+/** Emergency stop per circuit (ADR-0024). */
+export type Circuit = Schemas['Circuit'];
+export type CircuitState = Schemas['CircuitState'];
+export interface CircuitEvent {
+  action: 'STOP' | 'REOPEN';
+  reason: string;
+  by: { staff_user_id: string; display_name: string };
+  request_id: string | null;
+  at: string;
+}
 
 /** WebAuthn JSON as produced and consumed by @simplewebauthn/browser. */
 export type PasskeyOptions = Record<string, unknown>;
@@ -284,6 +296,25 @@ export class Api {
   }
   cancel(id: string) {
     return this.send<OpsRequest>('POST', `/ops/requests/${id}/cancel`);
+  }
+
+  // ---- emergency stop per circuit (ADR-0024) ----
+  circuits() {
+    return this.send<{
+      circuits: CircuitState[];
+      can_stop: boolean;
+      can_request_reopen: boolean;
+      simulation: boolean;
+    }>('GET', '/ops/circuits');
+  }
+  circuitEvents(circuit: Circuit) {
+    return this.send<{ circuit: Circuit; events: CircuitEvent[] }>(
+      'GET',
+      `/ops/circuits/${circuit}/events`,
+    );
+  }
+  stopCircuit(circuit: Circuit, reason: string) {
+    return this.send<CircuitState>('POST', `/ops/circuits/${circuit}/stop`, { body: { reason } });
   }
 
   // ---- finance and audit (ADR-0015) ----

@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, inject } from 'vitest';
 import { createApp } from '../../../services/api/src/app.js';
 import { loadConfig } from '../../../services/api/src/config.js';
+import { createTestDatabase } from '../../financial/src/global-setup.js';
 import { FakeAuthenticator } from './fake-authenticator.js';
 
 export const PEPPER = Buffer.alloc(32, 7).toString('base64'); // test-only
@@ -16,10 +17,17 @@ export const GOOD_PIN = '483920';
  * Boots the real API against the throwaway database, plus an owner pool for inspection. Every
  * test client shares one address, so the public rate limit is raised unless a test sets it.
  */
-export function useApi(env: Record<string, string> = {}) {
+export function useApi(env: Record<string, string> = {}, opts: { ownDatabase?: boolean } = {}) {
   const ctx = {} as { app: Awaited<ReturnType<typeof createApp>>; owner: pg.Pool };
   beforeAll(async () => {
-    const databaseUrl = inject('databaseUrl');
+    let databaseUrl = inject('databaseUrl');
+    // A file that changes global state (an emergency stop) gets a database of its own, so that
+    // the files running in parallel never see it.
+    // It is dropped with the shared one, once every file has ended.
+    if (opts.ownDatabase) {
+      const shared = new URL(databaseUrl).pathname.slice(1);
+      ({ url: databaseUrl } = await createTestDatabase(databaseUrl, `${shared}_own`));
+    }
     ctx.app = await createApp(
       loadConfig({
         APP_ENV: 'test',

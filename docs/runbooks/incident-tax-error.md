@@ -21,7 +21,7 @@ Compliance (owner of tax rules), with finance for the amounts.
    request (initiated by finance, approved by compliance). Quotes made after that use the new
    version; quotes already accepted keep theirs (they are bound to the authorization).
 2. If the error is large or its scope unknown, stop new debits on the circuits that use the rule
-   (emergency stop, once available) until the corrected version is approved.
+   ([emergency stop](emergency-stop.md)) until the corrected version is approved.
 
 ## Evidence
 

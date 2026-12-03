@@ -126,6 +126,7 @@ function RequestCard({
   const currency = r.payload['currency'];
   const rule = r.payload['rule'] as Record<string, unknown> | undefined;
   const direction = r.payload['direction'];
+  const circuit = r.payload['circuit'];
 
   return (
     <section className="card" data-testid={`request-${r.request_id}`}>
@@ -156,6 +157,11 @@ function RequestCard({
       ) : null}
       {r.payload['action'] === 'END' && typeof r.payload['ends_at'] === 'string' ? (
         <p>{t('requests.payloadEnd', { date: date(r.payload['ends_at']) })}</p>
+      ) : null}
+      {typeof circuit === 'string' ? (
+        <p data-testid="request-circuit">
+          {t('requests.payloadCircuit', { circuit: t(`circuits.names.${circuit}`) })}
+        </p>
       ) : null}
       {typeof direction === 'string' ? (
         <p data-testid="request-adjustment">

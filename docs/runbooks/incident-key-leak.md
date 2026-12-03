@@ -27,7 +27,7 @@ settlement notices). Access admin joins when the key gives access to staff tools
    - Database credentials: create a new role password, redeploy, then remove the old one.
    - Partner key: ask the partner to revoke it on their side too.
 3. If the key could have signed money movements (settlement notices, payment links), stop the
-   circuit concerned until step 2 is done (see the emergency stop runbook once it exists, and the
+   circuit concerned until step 2 is done (see the [emergency stop](emergency-stop.md) runbook, and the
    AP card flags in [ap-card-flags.md](ap-card-flags.md)).
 
 ## Evidence

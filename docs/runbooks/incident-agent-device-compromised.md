@@ -24,7 +24,8 @@ Operations (agent network) with the fraud team. Finance joins when a till or the
 3. Cash operations already in progress are not forced through and not cancelled by hand:
    a delivery left in progress becomes `DISPUTED` with a case, and the customer's funds stay
    reserved until the case is decided (ADR-0009). No withdrawal code is re-issued.
-4. If several points are hit, stop new cash debits on the circuit (emergency stop, once available).
+4. If several points are hit, stop new cash debits on the circuit ([emergency stop](emergency-stop.md), circuit
+   `CASH_DEPOSIT` or `CASH_WITHDRAWAL`).
 
 ## Evidence
 

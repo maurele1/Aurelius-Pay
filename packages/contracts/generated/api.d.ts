@@ -2206,6 +2206,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ops/circuits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The state of each circuit's emergency stop (spec ch. 22, ADR-0024), for every active staff member. can_stop for FRAUD and FINANCE; can_request_reopen for FINANCE. */
+        get: operations["listCircuits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/circuits/{circuit}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The append-only history of a circuit's stops and reopenings, newest first (100 at most). */
+        get: operations["listCircuitEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/circuits/{circuit}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One FRAUD or FINANCE member stops a circuit at once, after a passkey check in the last 5 minutes (ADR-0024). From then on the database refuses the circuit's new debits (403 PERMISSION_DENIED, reason CIRCUIT_STOPPED, with the circuit); consultation, orders already authorized and claims go on. 409 CIRCUIT_STOPPED when it already is. Reopening is a CIRCUIT_REOPEN request. */
+        post: operations["stopCircuit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ops/finance/revenue": {
         parameters: {
             query?: never;
@@ -3739,7 +3790,7 @@ export interface components {
             /** Format: uuid */
             request_id: string;
             /** @enum {string} */
-            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND" | "RECOVERY_APPROVAL" | "DISPUTE_CREDIT" | "FEE_RULE_CHANGE" | "TAX_RULE_CHANGE" | "ADJUSTMENT" | "RECONCILIATION_CLOSE";
+            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND" | "RECOVERY_APPROVAL" | "DISPUTE_CREDIT" | "FEE_RULE_CHANGE" | "TAX_RULE_CHANGE" | "ADJUSTMENT" | "RECONCILIATION_CLOSE" | "CIRCUIT_REOPEN";
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED";
             reason: string;
@@ -3765,6 +3816,22 @@ export interface components {
             expires_at: string;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @enum {string} */
+        Circuit: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "GROUP_CONTRIBUTION" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL";
+        CircuitState: {
+            circuit: components["schemas"]["Circuit"];
+            stopped: boolean;
+            reason: string | null;
+            changed_by: {
+                /** Format: uuid */
+                staff_user_id: string;
+                display_name: string;
+            } | null;
+            /** Format: date-time */
+            changed_at: string;
+            /** Format: uuid */
+            pending_reopen_request_id: string | null;
         };
         /** @enum {string} */
         ClosureBlocker: "BALANCE_NOT_ZERO" | "OPERATIONS_PENDING" | "GROUP_MEMBERSHIP" | "DISPUTE_OPEN" | "ACCOUNT_NOT_ACTIVE";
@@ -8553,6 +8620,11 @@ export interface operations {
                     reason: string;
                     /** Format: uuid */
                     reconciliation_item_id: string;
+                } | {
+                    /** @enum {string} */
+                    kind: "CIRCUIT_REOPEN";
+                    reason: string;
+                    circuit: components["schemas"]["Circuit"];
                 };
             };
         };
@@ -8659,6 +8731,106 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listCircuits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Circuits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        circuits: components["schemas"]["CircuitState"][];
+                        can_stop: boolean;
+                        can_request_reopen: boolean;
+                        simulation: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listCircuitEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circuit: components["schemas"]["Circuit"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description History */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        circuit: components["schemas"]["Circuit"];
+                        events: {
+                            /** @enum {string} */
+                            action: "STOP" | "REOPEN";
+                            reason: string;
+                            by: {
+                                /** Format: uuid */
+                                staff_user_id: string;
+                                display_name: string;
+                            };
+                            /** Format: uuid */
+                            request_id: string | null;
+                            /** Format: date-time */
+                            at: string;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    stopCircuit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circuit: components["schemas"]["Circuit"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Stopped circuit */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CircuitState"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };

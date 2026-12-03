@@ -19,8 +19,7 @@ Operations on duty, with the partner manager. Finance joins when money is waitin
 
 1. Never repeat a payment to "push it through". An order in `PROVIDER_PENDING` or
    `PROVIDER_UNKNOWN` is looked up, not re-sent; the idempotency key protects the partner call.
-2. When new orders would only add to the queue, stop new debits on that circuit (emergency stop,
-   once available) and say so in the app. Consultation, orders already engaged and claims go on.
+2. When new orders would only add to the queue, stop new debits on that circuit ([emergency stop](emergency-stop.md)) and say so in the app. Consultation, orders already engaged and claims go on.
 3. Keep the outbox: it delivers once the partner answers again. Do not purge events.
 
 ## Evidence
