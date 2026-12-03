@@ -73,3 +73,28 @@ jobs:
         run: >-
           docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.28.0
           git --redact --verbose --config /repo/.gitleaks.toml /repo
+
+  # Builds every deployable image without pushing it (hosting is open, DEC-16).
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            file: infrastructure/docker/api.Dockerfile
+            args: ''
+          - name: workers
+            file: infrastructure/docker/workers.Dockerfile
+            args: ''
+          - name: business-web
+            file: infrastructure/docker/web.Dockerfile
+            args: --build-arg APP=business-web --build-arg APP_ENV=staging --build-arg API_URL=https://api.invalid
+          - name: operations-web
+            file: infrastructure/docker/web.Dockerfile
+            args: --build-arg APP=operations-web --build-arg APP_ENV=staging --build-arg API_URL=https://api.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build ${{ matrix.name }}
+        run: docker build -f ${{ matrix.file }} ${{ matrix.args }} -t aurelius-${{ matrix.name }}:ci .

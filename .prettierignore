@@ -10,3 +10,4 @@ docs/decisions/README.md
 
 # Generated from openapi.yaml
 packages/contracts/generated
+.next
