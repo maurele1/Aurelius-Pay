@@ -28,8 +28,8 @@
 6. **History.** Every stop and reopening is written by the database in the append-only
    `app.circuit_events`, and in the audit trail. Every active staff member sees the circuits'
    state and history, so that support can explain a refusal.
-7. **Placeholder.** Who stops and who reopens is a product choice, logged in the decisions README
-   until Marc confirms the operations organization.
+7. **Confirmed.** Who stops and who reopens was confirmed by Marc on 2026-12-03: stopping must be
+   fast, so one person suffices; reopening is riskier, so it takes two.
 
 ## Consequences
 
