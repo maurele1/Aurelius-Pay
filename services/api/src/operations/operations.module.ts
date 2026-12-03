@@ -8,6 +8,8 @@ import { PrivacyModule } from '../privacy/privacy.module.js';
 import { CasesController } from './cases.controller.js';
 import { AuditViewerService } from './audit-viewer.service.js';
 import { CasesService } from './cases.service.js';
+import { CircuitsController } from './circuits.controller.js';
+import { CircuitsService } from './circuits.service.js';
 import { FinanceController } from './finance.controller.js';
 import { FinanceService } from './finance.service.js';
 import { OperationsController } from './operations.controller.js';
@@ -24,10 +26,11 @@ import { StaffAccessService } from './staff-access.service.js';
     PaymentsModule,
     PrivacyModule,
   ],
-  controllers: [OperationsController, CasesController, FinanceController],
+  controllers: [OperationsController, CasesController, FinanceController, CircuitsController],
   providers: [
     OperationsService,
     CasesService,
+    CircuitsService,
     FinanceService,
     AuditViewerService,
     RevenueService,

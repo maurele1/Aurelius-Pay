@@ -5,7 +5,7 @@ that look like account takeover, mule activity or abuse of a merchant or an agen
 
 ## Detection
 
-- The customer opens a case in the app (dispute, or "account compromised" once available).
+- The customer opens a case in the app (dispute, or "my account was compromised", which restricts debits at once).
 - Risk decisions hold orders for review (`RISK_REVIEW` queue in the operations portal).
 - Patterns in the audit events: new device then high-value debits, many failed PIN attempts,
   recovery followed by transfers.
@@ -22,8 +22,7 @@ The fraud team. Support owns the contact with the customer; finance owns any cre
    then it is a recorded schema-owner step on `app.payment_accounts.status` (`RESTRICTED`).
 2. Orders held in review: the fraud team captures or releases them (`CAPTURE` / `RELEASE`);
    releasing a hold returns the funds, capturing completes the order.
-3. If many accounts are hit through one channel, stop that circuit's new debits (emergency stop,
-   once available).
+3. If many accounts are hit through one channel, stop that circuit's new debits ([emergency stop](emergency-stop.md)).
 4. Never reverse a completed payment by editing the ledger. A refund comes from the payee
    (refund order) or, when it is owed by us, from a two-person `DISPUTE_CREDIT`.
 

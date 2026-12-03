@@ -193,6 +193,8 @@ export const fr = {
     CONFLICT: 'Cette opération a déjà été traitée ou ne peut plus être faite.',
     OPERATION_IMMUTABLE: 'Cette opération ne peut plus être modifiée.',
     reasons: {
+      CIRCUIT_STOPPED:
+        'Ce service est momentanément suspendu par AURELIUS PAY. Aucun argent n’a bougé ; réessaie plus tard.',
       AGENT_CASH:
         'La caisse n’a pas assez d’espèces pour ce retrait. Le client peut annuler et aller à un autre point.',
       AGENT_FLOAT: 'Le float électronique de l’agent est insuffisant pour ce dépôt.',

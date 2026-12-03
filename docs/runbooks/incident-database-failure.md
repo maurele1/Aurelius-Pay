@@ -43,7 +43,7 @@ authorised persons; no deadline is set here.
      usable again (they are stored as consumed in the same database; a restore to an older point
      needs the partner records to rebuild their state);
    - reconcile the confirmations sent during the incident.
-3. Keep the circuits whose state is still uncertain stopped (emergency stop, once available).
+3. Keep the circuits whose state is still uncertain stopped ([emergency stop](emergency-stop.md)).
 
 ## Final verification
 

@@ -3823,6 +3823,16 @@ paths:
                     kind: { type: string, enum: [RECONCILIATION_CLOSE] }
                     reason: { type: string, minLength: 5, maxLength: 500 }
                     reconciliation_item_id: { type: string, format: uuid }
+                - type: object
+                  description: >
+                    Reopens a stopped circuit (ADR-0024). FINANCE prepares, FRAUD approves; 409
+                    CIRCUIT_OPEN when it is not stopped, REQUEST_PENDING when one is already pending.
+                  additionalProperties: false
+                  required: [kind, reason, circuit]
+                  properties:
+                    kind: { type: string, enum: [CIRCUIT_REOPEN] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    circuit: { $ref: '#/components/schemas/Circuit' }
       responses:
         '201':
           description: Pending request
@@ -3900,6 +3910,105 @@ paths:
               schema: { $ref: '#/components/schemas/OpsRequest' }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/ops/circuits:
+    get:
+      operationId: listCircuits
+      summary: >
+        The state of each circuit's emergency stop (spec ch. 22, ADR-0024), for every active staff
+        member. can_stop for FRAUD and FINANCE; can_request_reopen for FINANCE.
+      responses:
+        '200':
+          description: Circuits
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [circuits, can_stop, can_request_reopen, simulation]
+                properties:
+                  circuits:
+                    type: array
+                    items: { $ref: '#/components/schemas/CircuitState' }
+                  can_stop: { type: boolean }
+                  can_request_reopen: { type: boolean }
+                  simulation: { type: boolean }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/circuits/{circuit}/events:
+    get:
+      operationId: listCircuitEvents
+      summary: The append-only history of a circuit's stops and reopenings, newest first (100 at most).
+      parameters:
+        - {
+            name: circuit,
+            in: path,
+            required: true,
+            schema: { $ref: '#/components/schemas/Circuit' },
+          }
+      responses:
+        '200':
+          description: History
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [circuit, events]
+                properties:
+                  circuit: { $ref: '#/components/schemas/Circuit' }
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      required: [action, reason, by, request_id, at]
+                      properties:
+                        action: { type: string, enum: [STOP, REOPEN] }
+                        reason: { type: string }
+                        by:
+                          type: object
+                          required: [staff_user_id, display_name]
+                          properties:
+                            staff_user_id: { type: string, format: uuid }
+                            display_name: { type: string }
+                        request_id: { type: [string, 'null'], format: uuid }
+                        at: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/circuits/{circuit}/stop:
+    post:
+      operationId: stopCircuit
+      summary: >
+        One FRAUD or FINANCE member stops a circuit at once, after a passkey check in the last 5
+        minutes (ADR-0024). From then on the database refuses the circuit's new debits (403
+        PERMISSION_DENIED, reason CIRCUIT_STOPPED, with the circuit); consultation, orders already
+        authorized and claims go on. 409 CIRCUIT_STOPPED when it already is. Reopening is a
+        CIRCUIT_REOPEN request.
+      parameters:
+        - {
+            name: circuit,
+            in: path,
+            required: true,
+            schema: { $ref: '#/components/schemas/Circuit' },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        '201':
+          description: Stopped circuit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CircuitState' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /v1/ops/finance/revenue:
     get:
@@ -6365,6 +6474,7 @@ components:
               TAX_RULE_CHANGE,
               ADJUSTMENT,
               RECONCILIATION_CLOSE,
+              CIRCUIT_REOPEN,
             ]
         status: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED] }
         reason: { type: string }
@@ -6389,6 +6499,36 @@ components:
         can_cancel: { type: boolean }
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+    Circuit:
+      type: string
+      enum:
+        [
+          INTERNAL_TRANSFER,
+          MERCHANT_PAYMENT,
+          BILL_PAYMENT,
+          GROUP_CONTRIBUTION,
+          REFUND,
+          CASH_DEPOSIT,
+          CASH_WITHDRAWAL,
+          PAYROLL,
+        ]
+    CircuitState:
+      type: object
+      required: [circuit, stopped, reason, changed_by, changed_at, pending_reopen_request_id]
+      properties:
+        circuit: { $ref: '#/components/schemas/Circuit' }
+        stopped: { type: boolean }
+        reason: { type: [string, 'null'] }
+        changed_by:
+          oneOf:
+            - type: object
+              required: [staff_user_id, display_name]
+              properties:
+                staff_user_id: { type: string, format: uuid }
+                display_name: { type: string }
+            - type: 'null'
+        changed_at: { type: string, format: date-time }
+        pending_reopen_request_id: { type: [string, 'null'], format: uuid }
     ClosureBlocker:
       type: string
       enum:

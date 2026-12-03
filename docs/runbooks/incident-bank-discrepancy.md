@@ -21,9 +21,10 @@ Finance. The security lead joins when the cause could be fraud or a leaked key.
 
 1. Do not adjust anything to "make it match". Every discrepancy stays an open reconciliation item
    with an owner and a due date until it is explained (spec ch. 15).
-2. If the gap grows or its cause is unknown, stop the circuits that move money with the bank:
-   agent liquidity, cash in, cash out, payroll funding (emergency stop per circuit, once
-   available). Consultation and orders already engaged continue.
+2. If the gap grows or its cause is unknown, stop the circuits whose money depends on the bank:
+   `CASH_DEPOSIT`, `CASH_WITHDRAWAL` and `PAYROLL` ([emergency stop](emergency-stop.md)).
+   Consultation and orders already engaged continue. Agent liquidity and payroll funding are
+   credited only on a verified settlement notice: confirm none while the gap is unexplained.
 3. Freeze nothing by hand in the database. Customer balances are never edited.
 
 ## Evidence
