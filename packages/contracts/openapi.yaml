@@ -3093,6 +3093,13 @@ paths:
         the customer, once handed over). Agent app: CASH_DELIVERY_UNCERTAIN, by the operator of a
         delivery it started. A withdrawal whose delivery started becomes DISPUTED and keeps its
         reservation: no automatic refund and no new delivery. One open case per operation (409).
+        Payments (ADR-0022): DUPLICATE_PAYMENT, WRONG_BENEFICIARY, BILL_NOT_RECONCILED (a bill
+        payment), UNEXPECTED_FEES (a payment with fees or taxes) and SERVICE_NOT_PROVIDED (a merchant
+        or bill payment) name one completed payment_order_id paid by the customer; the amount in
+        dispute is taken from the order (the fees and taxes only for UNEXPECTED_FEES), never from
+        the body. ACCOUNT_COMPROMISED (an order optional) restricts the customer's own accounts at
+        once and ends their other sessions; only support lifts it. RECOVERY_CONTESTED names nothing.
+        One open case per order, one open ACCOUNT_COMPROMISED per person (409).
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -3111,8 +3118,16 @@ paths:
                       CASH_NOT_RECEIVED,
                       INCORRECT_AMOUNT,
                       CASH_DELIVERY_UNCERTAIN,
+                      DUPLICATE_PAYMENT,
+                      WRONG_BENEFICIARY,
+                      BILL_NOT_RECONCILED,
+                      UNEXPECTED_FEES,
+                      SERVICE_NOT_PROVIDED,
+                      ACCOUNT_COMPROMISED,
+                      RECOVERY_CONTESTED,
                     ]
                 cash_operation_id: { type: string, format: uuid }
+                payment_order_id: { type: string, format: uuid }
                 agent_point_id: { type: string, format: uuid }
                 occurred_at: { type: string, format: date-time }
                 amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
@@ -3130,6 +3145,21 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+  /v1/disputes/categories:
+    get:
+      operationId: listDisputeCategories
+      summary: >
+        The categories a customer can open (spec ch. 23): what each is about, the evidence asked,
+        the team, the possible resolutions and protective measures. Response times are not decided
+        (DEC-17) and are reported as NOT_CONFIGURED. No category promises an automatic refund.
+      responses:
+        '200':
+          description: Catalogue
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DisputeCategories' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /v1/disputes/{id}:
     get:
       operationId: getDispute
@@ -5779,6 +5809,8 @@ components:
           opened_via,
           cash_operation_id,
           operation_status,
+          payment_order_id,
+          account_restricted,
           agent_point_id,
           occurred_at,
           currency,
@@ -5793,13 +5825,17 @@ components:
       properties:
         dispute_id: { type: string, format: uuid }
         reference: { type: string, pattern: '^DS-[0-9A-Z]{10}$' }
-        category:
-          type: string
-          enum: [DEPOSIT_NOT_CREDITED, CASH_NOT_RECEIVED, INCORRECT_AMOUNT, CASH_DELIVERY_UNCERTAIN]
+        category: { $ref: '#/components/schemas/DisputeCategory' }
         status: { type: string, enum: [OPEN, UNDER_REVIEW, RESOLVED, REJECTED] }
         opened_via: { type: string, enum: [CUSTOMER, AGENT, SYSTEM] }
         cash_operation_id: { type: [string, 'null'], format: uuid }
         operation_status: { type: [string, 'null'] }
+        payment_order_id: { type: [string, 'null'], format: uuid }
+        account_restricted:
+          type: boolean
+          description: >
+            Account compromised: the customer's accounts are restricted for debits until support
+            lifts the restriction.
         agent_point_id: { type: [string, 'null'], format: uuid }
         occurred_at: { type: [string, 'null'], format: date-time }
         currency: { type: [string, 'null'] }
@@ -5821,6 +5857,61 @@ components:
               content: { type: string }
               created_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+    DisputeCategory:
+      type: string
+      enum:
+        [
+          DEPOSIT_NOT_CREDITED,
+          CASH_NOT_RECEIVED,
+          INCORRECT_AMOUNT,
+          CASH_DELIVERY_UNCERTAIN,
+          DUPLICATE_PAYMENT,
+          WRONG_BENEFICIARY,
+          BILL_NOT_RECONCILED,
+          UNEXPECTED_FEES,
+          SERVICE_NOT_PROVIDED,
+          ACCOUNT_COMPROMISED,
+          RECOVERY_CONTESTED,
+        ]
+    DisputeCategories:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          items:
+            type: object
+            required:
+              [
+                category,
+                subject,
+                operation_types,
+                evidence,
+                team,
+                resolutions,
+                protective_measures,
+                automatic_refund,
+                response_time,
+              ]
+            properties:
+              category: { $ref: '#/components/schemas/DisputeCategory' }
+              subject:
+                type: string
+                enum: [CASH_OPERATION, PAYMENT_ORDER, OPTIONAL_PAYMENT_ORDER, NONE]
+              operation_types: { type: [array, 'null'], items: { type: string } }
+              evidence: { type: array, items: { type: string } }
+              team: { type: string, enum: [SUPPORT, FRAUD, FINANCE] }
+              resolutions: { type: array, items: { type: string } }
+              protective_measures:
+                type: array
+                items: { type: string, enum: [ACCOUNT_RESTRICTED, OTHER_SESSIONS_ENDED] }
+              automatic_refund: { type: boolean, const: false }
+              response_time:
+                type: object
+                required: [status, decision]
+                properties:
+                  status: { type: string, enum: [NOT_CONFIGURED] }
+                  decision: { type: string }
     GroupRules:
       type: object
       required:

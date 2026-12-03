@@ -37,6 +37,7 @@ const decisionSchema = z.strictObject({
     'TAKE',
     'NOTE',
     'CLOSE_NO_CREDIT',
+    'LIFT_RESTRICTION',
     'CLOSE',
     'ANSWER',
   ]),

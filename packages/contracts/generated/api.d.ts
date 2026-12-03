@@ -1788,8 +1788,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Opens a case (spec ch. 23), handled by operations and never by the agent concerned (TC-C05). Customer app: DEPOSIT_NOT_CREDITED (the point, the time and the amount; an operation and a receipt reference when there are), CASH_NOT_RECEIVED or INCORRECT_AMOUNT (an operation of the customer, once handed over). Agent app: CASH_DELIVERY_UNCERTAIN, by the operator of a delivery it started. A withdrawal whose delivery started becomes DISPUTED and keeps its reservation: no automatic refund and no new delivery. One open case per operation (409). */
+        /** Opens a case (spec ch. 23), handled by operations and never by the agent concerned (TC-C05). Customer app: DEPOSIT_NOT_CREDITED (the point, the time and the amount; an operation and a receipt reference when there are), CASH_NOT_RECEIVED or INCORRECT_AMOUNT (an operation of the customer, once handed over). Agent app: CASH_DELIVERY_UNCERTAIN, by the operator of a delivery it started. A withdrawal whose delivery started becomes DISPUTED and keeps its reservation: no automatic refund and no new delivery. One open case per operation (409). Payments (ADR-0022): DUPLICATE_PAYMENT, WRONG_BENEFICIARY, BILL_NOT_RECONCILED (a bill payment), UNEXPECTED_FEES (a payment with fees or taxes) and SERVICE_NOT_PROVIDED (a merchant or bill payment) name one completed payment_order_id paid by the customer; the amount in dispute is taken from the order (the fees and taxes only for UNEXPECTED_FEES), never from the body. ACCOUNT_COMPROMISED (an order optional) restricts the customer's own accounts at once and ends their other sessions; only support lifts it. RECOVERY_CONTESTED names nothing. One open case per order, one open ACCOUNT_COMPROMISED per person (409). */
         post: operations["openDispute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/disputes/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The categories a customer can open (spec ch. 23): what each is about, the evidence asked, the team, the possible resolutions and protective measures. Response times are not decided (DEC-17) and are reported as NOT_CONFIGURED. No category promises an automatic refund. */
+        get: operations["listDisputeCategories"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3397,8 +3414,7 @@ export interface components {
             /** Format: uuid */
             dispute_id: string;
             reference: string;
-            /** @enum {string} */
-            category: "DEPOSIT_NOT_CREDITED" | "CASH_NOT_RECEIVED" | "INCORRECT_AMOUNT" | "CASH_DELIVERY_UNCERTAIN";
+            category: components["schemas"]["DisputeCategory"];
             /** @enum {string} */
             status: "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "REJECTED";
             /** @enum {string} */
@@ -3406,6 +3422,10 @@ export interface components {
             /** Format: uuid */
             cash_operation_id: string | null;
             operation_status: string | null;
+            /** Format: uuid */
+            payment_order_id: string | null;
+            /** @description Account compromised: the customer's accounts are restricted for debits until support lifts the restriction. */
+            account_restricted: boolean;
             /** Format: uuid */
             agent_point_id: string | null;
             /** Format: date-time */
@@ -3428,6 +3448,28 @@ export interface components {
             }[];
             /** Format: date-time */
             created_at: string;
+        };
+        /** @enum {string} */
+        DisputeCategory: "DEPOSIT_NOT_CREDITED" | "CASH_NOT_RECEIVED" | "INCORRECT_AMOUNT" | "CASH_DELIVERY_UNCERTAIN" | "DUPLICATE_PAYMENT" | "WRONG_BENEFICIARY" | "BILL_NOT_RECONCILED" | "UNEXPECTED_FEES" | "SERVICE_NOT_PROVIDED" | "ACCOUNT_COMPROMISED" | "RECOVERY_CONTESTED";
+        DisputeCategories: {
+            categories: {
+                category: components["schemas"]["DisputeCategory"];
+                /** @enum {string} */
+                subject: "CASH_OPERATION" | "PAYMENT_ORDER" | "OPTIONAL_PAYMENT_ORDER" | "NONE";
+                operation_types: string[] | null;
+                evidence: string[];
+                /** @enum {string} */
+                team: "SUPPORT" | "FRAUD" | "FINANCE";
+                resolutions: string[];
+                protective_measures: ("ACCOUNT_RESTRICTED" | "OTHER_SESSIONS_ENDED")[];
+                /** @constant */
+                automatic_refund: false;
+                response_time: {
+                    /** @enum {string} */
+                    status: "NOT_CONFIGURED";
+                    decision: string;
+                };
+            }[];
         };
         GroupRules: {
             version_no: number;
@@ -7608,9 +7650,11 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    category: "DEPOSIT_NOT_CREDITED" | "CASH_NOT_RECEIVED" | "INCORRECT_AMOUNT" | "CASH_DELIVERY_UNCERTAIN";
+                    category: "DEPOSIT_NOT_CREDITED" | "CASH_NOT_RECEIVED" | "INCORRECT_AMOUNT" | "CASH_DELIVERY_UNCERTAIN" | "DUPLICATE_PAYMENT" | "WRONG_BENEFICIARY" | "BILL_NOT_RECONCILED" | "UNEXPECTED_FEES" | "SERVICE_NOT_PROVIDED" | "ACCOUNT_COMPROMISED" | "RECOVERY_CONTESTED";
                     /** Format: uuid */
                     cash_operation_id?: string;
+                    /** Format: uuid */
+                    payment_order_id?: string;
                     /** Format: uuid */
                     agent_point_id?: string;
                     /** Format: date-time */
@@ -7637,6 +7681,28 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listDisputeCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalogue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisputeCategories"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getDispute: {

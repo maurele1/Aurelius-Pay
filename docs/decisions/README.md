@@ -32,6 +32,7 @@ Values used while a decision is open. Each one is simulation-only and must be re
 
 | Placeholder | Where | Waiting on | Since |
 |-------------|-------|-----------|-------|
+| Dispute response times and recourse wording: not configured, `GET /v1/disputes/categories` reports `response_time.status = NOT_CONFIGURED` (ADR-0022) | `services/api/src/agents/disputes.policy.ts` | DEC-17 (complaints) | 2026-12-03 |
 | Payment requests: 20 creation attempts per creator per hour, 3 open per creator and payer, expiry 24 h by default (5 min to 7 days) (ADR-0019) | `services/api/src/payment-requests/payment-requests.policy.ts` | Marc (product) | 2026-12-01 |
 | Proximity sessions: 2 min to join and to choose the roles, 5 min after the direction is set to create the order, 30 sessions and 30 join attempts per person per hour (ADR-0020) | `services/api/src/proximity/proximity.policy.ts` | Marc (product) | 2026-12-01 |
 | Bluetooth for Nearby: no native module plugged in (`unavailableRadio`), flag `proximity_ble_enabled` off; library to choose with the physical phone tests T25-T28 (ADR-0021) | `apps/customer-mobile/src/lib/radio.ts`, `apps/customer-mobile/src/runtime.ts` | Marc (library choice, phone tests) | 2026-12-01 |
@@ -151,3 +152,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0019 — Payment requests of the AP card](ADR-0019-payment-requests.md)
 - [ADR-0020 — Proximity sessions and QR rendezvous of the AP card](ADR-0020-proximity-sessions.md)
 - [ADR-0021 — Bluetooth for the AP card's "Nearby"](ADR-0021-proximity-bluetooth.md)
+- [ADR-0022 — Disputes about payments and compromised accounts](ADR-0022-payment-disputes.md)

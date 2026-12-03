@@ -9,6 +9,7 @@ import { LedgerService } from '../ledger/ledger.service.js';
 import { OrganizationsService } from '../organizations/organizations.service.js';
 import { AuthorizationService, businessDate } from '../payments/authorization.service.js';
 import { displayName } from '../payments/beneficiaries.service.js';
+import { restrictionReason } from '../agents/disputes.policy.js';
 import { enqueueOutbox, type OrderRow } from '../payments/views.js';
 import { PG_POOL } from '../tokens.js';
 import { ClosureService } from '../privacy/closure.service.js';
@@ -33,7 +34,8 @@ export const DECISIONS = {
   RECOVERY: ['REJECT'],
   KYC: ['APPROVE', 'REJECT'],
   KYB: ['APPROVE', 'REJECT'],
-  DISPUTE: ['TAKE', 'NOTE', 'REJECT', 'CLOSE_NO_CREDIT'],
+  // LIFT_RESTRICTION: an "account compromised" case only (ADR-0022), not a final decision.
+  DISPUTE: ['TAKE', 'NOTE', 'REJECT', 'CLOSE_NO_CREDIT', 'LIFT_RESTRICTION'],
   // Resolved only by a two-person request (ADR-0015): one person takes the item and adds notes.
   RECONCILIATION: ['TAKE', 'NOTE'],
   // ADR-0016: support closes an empty account or refuses; compliance answers a data request.
@@ -254,6 +256,7 @@ export class CasesService {
       if (TAKEN.includes(type) && decision === 'TAKE' && c.status !== 'OPEN') {
         throw new ApiError('CONFLICT', 'This case is already taken', { reason: 'CASE_TAKEN' });
       }
+      if (type === 'DISPUTE') await this.checkRestriction(db, c, decision);
       await db.query(
         `INSERT INTO app.ops_reviews (case_type, case_id, customer_user_id, decision, note, reviewed_by)
          VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -361,6 +364,10 @@ export class CasesService {
       return null;
     }
     // DISPUTE
+    if (decision === 'LIFT_RESTRICTION') {
+      await this.liftRestriction(db, c, actor);
+      return 'RESTRICTION_LIFTED';
+    }
     if (decision === 'TAKE') {
       await db.query(
         `UPDATE app.disputes SET status = 'UNDER_REVIEW', assigned_to = $2, updated_at = now()
@@ -395,6 +402,66 @@ export class CasesService {
     return null;
   }
 
+  // ---- account compromised (ADR-0022) ----
+
+  /** The customer's own accounts that this case restricted and that are still restricted. */
+  private async restrictedBy(db: Queryable, c: LoadedCase): Promise<string[]> {
+    const row = c.row as { category?: string; reference?: string };
+    if (row.category !== 'ACCOUNT_COMPROMISED' || !c.customer) return [];
+    const { rows } = await db.query<{ id: string }>(
+      `SELECT pa.id FROM app.payment_accounts pa
+        WHERE pa.user_id = $1 AND pa.organization_id IS NULL AND pa.status = 'RESTRICTED'
+          AND (SELECT h.reason FROM app.account_status_history h
+                WHERE h.payment_account_id = pa.id ORDER BY h.id DESC LIMIT 1) = $2`,
+      [c.customer, restrictionReason(row.reference!)],
+    );
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * A compromised case is decided only once the restriction it set is lifted, so a closed case
+   * never leaves an account restricted with nobody in charge. Lifting needs a restriction.
+   */
+  private async checkRestriction(db: Queryable, c: LoadedCase, decision: string) {
+    if (decision === 'TAKE' || decision === 'NOTE') return;
+    const restricted = await this.restrictedBy(db, c);
+    if (decision === 'LIFT_RESTRICTION' && !restricted.length) {
+      throw new ApiError('CONFLICT', 'No restriction to lift on this case', {
+        reason: 'NOT_RESTRICTED',
+      });
+    }
+    if (decision !== 'LIFT_RESTRICTION' && restricted.length) {
+      throw new ApiError('CONFLICT', 'Lift the restriction of the account first', {
+        reason: 'RESTRICTION_ACTIVE',
+      });
+    }
+  }
+
+  /** Support gives the customer their debits back; the database checks the decision exists. */
+  private async liftRestriction(
+    db: Queryable,
+    c: LoadedCase,
+    actor: { actorUserId: string; correlationId: string | null },
+  ) {
+    for (const accountId of await this.restrictedBy(db, c)) {
+      await db.query(`UPDATE app.payment_accounts SET status = 'ACTIVE' WHERE id = $1`, [
+        accountId,
+      ]);
+      await db.query(
+        `INSERT INTO app.account_status_history (payment_account_id, from_status, to_status, reason, actor_user_id)
+         VALUES ($1, 'RESTRICTED', 'ACTIVE', 'RESTRICTION_LIFTED_BY_SUPPORT', $2)`,
+        [accountId, actor.actorUserId],
+      );
+    }
+    await enqueueOutbox(db, {
+      topic: 'account.restriction_lifted',
+      aggregateType: 'dispute',
+      aggregateId: c.id,
+      dedupeKey: `${c.id}:lifted`,
+      payload: { dispute_id: c.id, user_id: c.customer! },
+    });
+  }
+
   // ---- two-person requests about a case (called by the requests service) ----
 
   /** Checks a recovery approval or a dispute credit before it is requested. */
@@ -425,6 +492,7 @@ export class CasesService {
     if (input.kind === 'RECOVERY_APPROVAL') {
       return { caseId, customerUserId: c.customer, payload: {} };
     }
+    await this.checkRestriction(db, c, 'DISPUTE_CREDIT');
     if (!/^[1-9][0-9]{0,15}$/.test(input.amount_minor)) {
       throw new ApiError('VALIDATION_FAILED', 'Invalid amount', { fields: ['amount_minor'] });
     }
@@ -677,11 +745,14 @@ export class CasesService {
       op_amount: string | null;
       op_currency: string | null;
       op_account: string | null;
+      category: string;
+      reference: string;
     }>(
-      `SELECT d.customer_user_id, d.status, d.amount_minor, d.currency,
+      `SELECT d.customer_user_id, d.status, d.amount_minor, d.currency, d.category, d.reference,
               c.principal_minor AS op_amount, c.currency AS op_currency,
-              c.customer_account_id AS op_account
+              coalesce(c.customer_account_id, o.payer_account_id) AS op_account
          FROM app.disputes d LEFT JOIN app.cash_operations c ON c.id = d.cash_operation_id
+         LEFT JOIN app.payment_orders o ON o.id = d.payment_order_id
         WHERE d.id = $1${lock ? ' FOR UPDATE OF d' : ''}`,
       [id],
     );
@@ -728,7 +799,12 @@ export class CasesService {
         allowed.push(c.status === 'OPEN' ? 'TAKE' : 'NOTE');
       } else if (type === 'DISPUTE') {
         if (c.status === 'OPEN') allowed.push('TAKE');
-        else allowed.push('NOTE', ...(c.pendingRequest ? [] : ['REJECT', 'CLOSE_NO_CREDIT']));
+        else {
+          const restricted = await this.restrictedBy(db, c);
+          allowed.push('NOTE');
+          if (restricted.length) allowed.push('LIFT_RESTRICTION');
+          else if (!c.pendingRequest) allowed.push('REJECT', 'CLOSE_NO_CREDIT');
+        }
       } else if (!c.pendingRequest) {
         allowed.push(...DECISIONS[type]);
       }
@@ -991,13 +1067,27 @@ export class CasesService {
       resolution: string | null;
       credit_minor: string | null;
       customer_user_id: string;
+      order_id: string | null;
+      order_type: string | null;
+      order_principal: string | null;
+      order_fee: string | null;
+      order_tax: string | null;
+      order_total: string | null;
+      order_completed_at: Date | null;
+      payee_number: string | null;
     }>(
       `SELECT d.reference, d.category, d.description, d.currency, d.amount_minor, d.occurred_at,
               d.receipt_reference, d.opened_via, d.created_at, c.kind AS op_kind, c.status AS op_status,
               c.principal_minor AS op_amount, c.receipt_number AS op_reference, l.name AS point_name,
-              m.display_name AS assigned_name, d.resolution, d.credit_minor, d.customer_user_id
+              m.display_name AS assigned_name, d.resolution, d.credit_minor, d.customer_user_id,
+              o.id AS order_id, o.operation_type AS order_type, o.principal_minor AS order_principal,
+              o.fee_minor AS order_fee, o.tax_total_minor AS order_tax,
+              o.total_debit_minor AS order_total, o.completed_at AS order_completed_at,
+              pe.account_number AS payee_number
          FROM app.disputes d
          LEFT JOIN app.cash_operations c ON c.id = d.cash_operation_id
+         LEFT JOIN app.payment_orders o ON o.id = d.payment_order_id
+         LEFT JOIN app.payment_accounts pe ON pe.id = o.payee_account_id
          LEFT JOIN app.merchant_locations l ON l.id = coalesce(d.agent_point_id, c.location_id)
          LEFT JOIN app.staff_members m ON m.user_id = d.assigned_to
         WHERE d.id = $1`,
@@ -1033,6 +1123,21 @@ export class CasesService {
             reference: r.op_reference,
           }
         : null,
+      // The order in dispute: what was paid, to which account number, with which fees and taxes.
+      payment: r.order_id
+        ? {
+            order_id: r.order_id,
+            operation_type: r.order_type,
+            principal_minor: String(r.order_principal),
+            fee_minor: String(r.order_fee),
+            tax_total_minor: String(r.order_tax),
+            total_debit_minor: String(r.order_total),
+            payee_account_number: r.payee_number,
+            completed_at: iso(r.order_completed_at),
+          }
+        : null,
+      account_restricted:
+        (await this.restrictedBy(db, await this.load(db, 'DISPUTE', id, false))).length > 0,
       agent_point: r.point_name,
       assigned_to: r.assigned_name,
       resolution: r.resolution,

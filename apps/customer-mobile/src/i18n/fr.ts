@@ -373,6 +373,42 @@ export const fr = {
     more: 'Afficher plus',
     feesAndTaxes: 'Frais {{fee}} · taxes {{tax}}',
   },
+  problem: {
+    report: 'Signaler un problème',
+    title: 'Problème avec un paiement',
+    choose: 'Que s’est-il passé ?',
+    categories: {
+      DUPLICATE_PAYMENT: 'J’ai payé deux fois',
+      WRONG_BENEFICIARY: 'J’ai payé la mauvaise personne',
+      UNEXPECTED_FEES: 'Des frais que je n’attendais pas',
+      BILL_NOT_RECONCILED: 'Le facturier n’a pas enregistré mon paiement',
+      SERVICE_NOT_PROVIDED: 'Je n’ai pas reçu le service',
+      ACCOUNT_COMPROMISED: 'Je n’ai pas fait ce paiement',
+    },
+    hints: {
+      DUPLICATE_PAYMENT: 'Indiquez la référence de l’autre paiement si vous l’avez.',
+      WRONG_BENEFICIARY: 'Dites qui vous vouliez payer.',
+      UNEXPECTED_FEES: 'Dites quels frais ou quelle taxe vous ont surpris.',
+      BILL_NOT_RECONCILED: 'Indiquez la référence que le facturier vous montre.',
+      SERVICE_NOT_PROVIDED: 'Décrivez ce qui était promis et vos échanges avec le marchand.',
+      ACCOUNT_COMPROMISED: 'Dites ce que vous avez remarqué et depuis quand.',
+    },
+    note: 'Décrivez le problème',
+    send: 'Ouvrir un dossier',
+    notFinal: 'Ce paiement n’est pas terminé : son état changera de lui-même.',
+    noAutomaticRefund:
+      'Le support examine votre dossier. Un remboursement n’est pas automatique : il dépend de ce que l’examen établit.',
+    opened: 'Dossier {{reference}} ouvert',
+    followUp: 'Vous serez informé de chaque étape. Gardez cette référence.',
+    restricted:
+      'Pour vous protéger, les paiements depuis votre compte sont arrêtés et vos autres sessions sont fermées. Vous pouvez toujours voir votre solde et recevoir de l’argent. Le support rétablira vos paiements.',
+    compromisedTitle: 'Mon compte est utilisé par quelqu’un d’autre',
+    compromisedBody:
+      'Si vous voyez un paiement que vous n’avez pas fait, ou pensez que quelqu’un connaît votre PIN ou utilise votre téléphone, ouvrez un dossier maintenant.',
+    compromisedWarning:
+      'Les paiements depuis votre compte s’arrêteront aussitôt et vos autres sessions seront fermées, jusqu’à ce que le support les rétablisse.',
+    compromisedSend: 'Arrêter mes paiements et ouvrir un dossier',
+  },
   receipt: {
     title: 'Reçu',
     final: 'Reçu de paiement',
@@ -400,6 +436,7 @@ export const fr = {
     agentLink: 'Lier un téléphone agent',
     closeAccount: 'Fermer mon compte',
     myData: 'Mes données personnelles',
+    compromised: 'Mon compte est utilisé par quelqu’un d’autre',
   },
   closure: {
     title: 'Fermer mon compte',

@@ -33,6 +33,8 @@ import PayInvoice from '../../app/pay/invoice';
 import PayScan from '../../app/pay/scan';
 import Receive from '../../app/receive';
 import ReceiptScreen from '../../app/receipt/[orderId]';
+import ProblemScreen from '../../app/problem/[orderId]';
+import Compromised from '../../app/account/compromised';
 import Recovery from '../../app/recovery';
 import Amount from '../../app/send/amount';
 import Recipient from '../../app/send/index';
@@ -91,6 +93,8 @@ export const allRoutes = {
   'pay/invoice': PayInvoice,
   'history/index': History,
   'receipt/[orderId]': ReceiptScreen,
+  'problem/[orderId]': ProblemScreen,
+  'account/compromised': Compromised,
   'account/index': AccountScreen,
   'account/devices': Devices,
   'account/limits': LimitsScreen,

@@ -365,6 +365,42 @@ export const en: Messages = {
     more: 'Show more',
     feesAndTaxes: 'Fee {{fee}} · taxes {{tax}}',
   },
+  problem: {
+    report: 'Report a problem',
+    title: 'Problem with a payment',
+    choose: 'What happened?',
+    categories: {
+      DUPLICATE_PAYMENT: 'I paid twice',
+      WRONG_BENEFICIARY: 'I paid the wrong person',
+      UNEXPECTED_FEES: 'Fees I did not expect',
+      BILL_NOT_RECONCILED: 'The biller has not recorded my payment',
+      SERVICE_NOT_PROVIDED: 'I did not receive the service',
+      ACCOUNT_COMPROMISED: 'I did not make this payment',
+    },
+    hints: {
+      DUPLICATE_PAYMENT: 'Give the reference of the other payment if you have it.',
+      WRONG_BENEFICIARY: 'Say who you meant to pay.',
+      UNEXPECTED_FEES: 'Say which fee or tax surprised you.',
+      BILL_NOT_RECONCILED: 'Give the reference the biller shows you.',
+      SERVICE_NOT_PROVIDED: 'Describe what was promised and your exchanges with the merchant.',
+      ACCOUNT_COMPROMISED: 'Say what you noticed and since when.',
+    },
+    note: 'Describe the problem',
+    send: 'Open a case',
+    notFinal: 'This payment is not finished: its status will change by itself.',
+    noAutomaticRefund:
+      'Support examines your case. A refund is not automatic: it depends on what the review finds.',
+    opened: 'Case {{reference}} opened',
+    followUp: 'You will be notified of each step. Keep this reference.',
+    restricted:
+      'For your protection, payments from your account are stopped and your other sessions are closed. You can still see your balance and receive money. Support will restore your payments.',
+    compromisedTitle: 'My account is used by someone else',
+    compromisedBody:
+      'If you see a payment you did not make, or think someone knows your PIN or uses your phone, open a case now.',
+    compromisedWarning:
+      'Payments from your account will stop at once and your other sessions will be closed, until support restores them.',
+    compromisedSend: 'Stop my payments and open a case',
+  },
   receipt: {
     title: 'Receipt',
     final: 'Payment receipt',
@@ -392,6 +428,7 @@ export const en: Messages = {
     agentLink: 'Link an agent phone',
     closeAccount: 'Close my account',
     myData: 'My personal data',
+    compromised: 'My account is used by someone else',
   },
   closure: {
     title: 'Close my account',

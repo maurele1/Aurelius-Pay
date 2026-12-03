@@ -8,9 +8,14 @@ import { enqueueOutbox } from '../payments/views.js';
 import { PG_POOL } from '../tokens.js';
 import { AgentsService } from './agents.service.js';
 import { newReference } from './cash-common.js';
+import {
+  CATEGORY_RULES,
+  categoryCatalogue,
+  restrictionReason,
+  type DisputeCategory,
+} from './disputes.policy.js';
 
-export type DisputeCategory =
-  'DEPOSIT_NOT_CREDITED' | 'CASH_NOT_RECEIVED' | 'INCORRECT_AMOUNT' | 'CASH_DELIVERY_UNCERTAIN';
+export type { DisputeCategory } from './disputes.policy.js';
 
 interface DisputeRow {
   id: string;
@@ -21,6 +26,7 @@ interface DisputeRow {
   opened_by_user_id: string | null;
   customer_user_id: string;
   cash_operation_id: string | null;
+  payment_order_id: string | null;
   agent_point_id: string | null;
   occurred_at: Date | null;
   currency: string | null;
@@ -45,9 +51,18 @@ interface OperationRow {
   created_at: Date;
 }
 
+interface OrderRow {
+  id: string;
+  status: string;
+  operation_type: string;
+  fee_minor: string;
+  tax_total_minor: string;
+}
+
 export interface OpenDisputeInput {
   category: DisputeCategory;
   operationId?: string | undefined;
+  paymentOrderId?: string | undefined;
   pointId?: string | undefined;
   occurredAt?: Date | undefined;
   amountMinor?: bigint | undefined;
@@ -72,11 +87,17 @@ export class DisputesService {
     private readonly audit: AuditService,
   ) {}
 
+  /** GET /disputes/categories */
+  categories() {
+    return categoryCatalogue();
+  }
+
   /** POST /disputes */
   async open(session: SessionPrincipal, input: OpenDisputeInput, correlationId: string | null) {
     return inTransaction(this.pool, async (db) => {
       const agent = session.audience === 'AGENT';
-      if (agent !== (input.category === 'CASH_DELIVERY_UNCERTAIN')) {
+      const rule = CATEGORY_RULES[input.category];
+      if (agent !== (rule.openedBy === 'AGENT')) {
         // The operator reports its own uncertain delivery; customers use the other categories.
         throw new ApiError('PERMISSION_DENIED', 'This kind of case cannot be opened here', {
           reason: 'CATEGORY',
@@ -99,11 +120,25 @@ export class DisputesService {
           : op?.customer_user_id === session.userId;
         if (!op || !mine) throw new ApiError('NOT_FOUND', 'Not found');
       }
+      let order: OrderRow | undefined;
+      if (input.paymentOrderId) {
+        // Only an order the customer paid from their own account; anything else is not found.
+        order = (
+          await db.query<OrderRow>(
+            `SELECT o.id, o.status, o.operation_type, o.fee_minor::text, o.tax_total_minor::text
+               FROM app.payment_orders o JOIN app.payment_accounts pa ON pa.id = o.payer_account_id
+              WHERE o.id = $1 AND pa.user_id = $2 AND pa.organization_id IS NULL`,
+            [input.paymentOrderId, session.userId],
+          )
+        ).rows[0];
+        if (!order || agent) throw new ApiError('NOT_FOUND', 'Not found');
+      }
       if (agent) {
         // Still a member allowed to operate at this agent (a revoked operator cannot report).
         await this.agents.requireMember(session.userId, op!.organization_id, 'cash.operate', db);
       }
       this.checkCategory(input, op);
+      this.checkPaymentCategory(input, order);
 
       let pointId = input.pointId ?? op?.location_id ?? null;
       if (input.category === 'DEPOSIT_NOT_CREDITED') {
@@ -137,16 +172,20 @@ export class DisputesService {
           [op.id, op.status, agent ? 'AGENT_REPORTED' : 'CUSTOMER_DISPUTED', session.userId],
         );
       }
-      const amount = input.amountMinor ?? (op ? BigInt(op.principal_minor) : undefined);
+      // A payment case takes its amount from the order in the database (migration 0021).
+      const amount =
+        rule.subject === 'CASH_OPERATION' || input.category === 'DEPOSIT_NOT_CREDITED'
+          ? (input.amountMinor ?? (op ? BigInt(op.principal_minor) : undefined))
+          : undefined;
       await db.query('SAVEPOINT dispute');
       let row: DisputeRow;
       try {
         row = (
           await db.query<DisputeRow>(
             `INSERT INTO app.disputes (reference, category, opened_via, opened_by_user_id,
-               customer_user_id, cash_operation_id, agent_point_id, occurred_at, currency,
-               amount_minor, receipt_reference, description)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+               customer_user_id, cash_operation_id, payment_order_id, agent_point_id, occurred_at,
+               currency, amount_minor, receipt_reference, description)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
             [
               newReference('DS'),
               input.category,
@@ -154,6 +193,7 @@ export class DisputesService {
               session.userId,
               op?.customer_user_id ?? session.userId,
               op?.id ?? null,
+              order?.id ?? null,
               pointId,
               input.occurredAt ?? op?.created_at ?? null,
               amount === undefined ? null : currency,
@@ -165,7 +205,11 @@ export class DisputesService {
         ).rows[0]!;
       } catch (err) {
         await db.query('ROLLBACK TO SAVEPOINT dispute');
-        if (isUniqueViolation(err, 'disputes_one_open_per_operation')) {
+        if (
+          isUniqueViolation(err, 'disputes_one_open_per_operation') ||
+          isUniqueViolation(err, 'disputes_one_open_per_order') ||
+          isUniqueViolation(err, 'disputes_one_open_compromised')
+        ) {
           throw new ApiError(
             'CONFLICT',
             'A case is already open for this operation; add evidence to it',
@@ -176,6 +220,7 @@ export class DisputesService {
         }
         throw err;
       }
+      if (rule.protects) await this.protect(db, session, row);
       await enqueueOutbox(db, {
         topic: 'dispute.opened',
         aggregateType: 'dispute',
@@ -242,6 +287,72 @@ export class DisputesService {
     });
   }
 
+  /**
+   * Account compromised (spec ch. 16, 23): the person's own accounts stop debiting at once and
+   * every other session ends. Consultation and incoming money stay; only support lifts it.
+   */
+  private async protect(db: Queryable, session: SessionPrincipal, row: DisputeRow) {
+    const restricted = await db.query<{ id: string }>(
+      `UPDATE app.payment_accounts SET status = 'RESTRICTED'
+        WHERE user_id = $1 AND organization_id IS NULL AND status = 'ACTIVE' RETURNING id`,
+      [session.userId],
+    );
+    for (const a of restricted.rows) {
+      await db.query(
+        `INSERT INTO app.account_status_history (payment_account_id, from_status, to_status, reason, actor_user_id)
+         VALUES ($1, 'ACTIVE', 'RESTRICTED', $2, $3)`,
+        [a.id, restrictionReason(row.reference), session.userId],
+      );
+    }
+    await db.query(
+      `UPDATE app.sessions SET revoked_at = now(), revoke_reason = 'ACCOUNT_COMPROMISED'
+        WHERE user_id = $1 AND family_id <> $2 AND revoked_at IS NULL`,
+      [session.userId, session.familyId],
+    );
+    await this.audit.record(
+      {
+        actorUserId: session.userId,
+        action: 'ACCOUNT_RESTRICTED',
+        objectType: 'dispute',
+        objectId: row.id,
+        details: { accounts: restricted.rowCount ?? 0, reason: 'ACCOUNT_COMPROMISED' },
+      },
+      db,
+    );
+  }
+
+  /** Payment categories name one completed order of the customer (ADR-0022). */
+  private checkPaymentCategory(input: OpenDisputeInput, order: OrderRow | undefined) {
+    const rule = CATEGORY_RULES[input.category];
+    const refuse = (reason: string) =>
+      new ApiError('VALIDATION_FAILED', 'This case does not match the payment', { reason });
+    if (rule.subject === 'CASH_OPERATION' || input.category === 'DEPOSIT_NOT_CREDITED') {
+      if (order) throw refuse('NOT_A_CASH_OPERATION');
+      return;
+    }
+    if (input.operationId) throw refuse('NOT_A_PAYMENT');
+    if (rule.subject === 'NONE' && order) throw refuse('NO_PAYMENT_EXPECTED');
+    if (rule.subject === 'PAYMENT_ORDER' && !order) {
+      throw new ApiError('VALIDATION_FAILED', 'Choose the payment concerned', {
+        fields: ['payment_order_id'],
+      });
+    }
+    if (!order) return;
+    if (order.status !== 'COMPLETED') {
+      // Not paid: nothing to dispute; the order's own status says what happens next.
+      throw new ApiError('CONFLICT', 'This payment is not completed', { status: order.status });
+    }
+    if (rule.operationTypes && !rule.operationTypes.includes(order.operation_type)) {
+      throw refuse('OPERATION_TYPE');
+    }
+    if (
+      input.category === 'UNEXPECTED_FEES' &&
+      BigInt(order.fee_minor) + BigInt(order.tax_total_minor) === 0n
+    ) {
+      throw refuse('NO_FEES');
+    }
+  }
+
   private checkCategory(input: OpenDisputeInput, op: OperationRow | undefined) {
     const refuse = (reason: string) =>
       new ApiError('VALIDATION_FAILED', 'This case does not match the operation', { reason });
@@ -277,6 +388,9 @@ export class DisputesService {
           throw refuse('NO_DELIVERY_IN_PROGRESS');
         }
         return;
+      default:
+        // Payment and account categories: checked by checkPaymentCategory.
+        return;
     }
   }
 
@@ -307,6 +421,17 @@ export class DisputesService {
           )
         ).rows[0]
       : undefined;
+    const restricted = CATEGORY_RULES[row.category].protects
+      ? (
+          await db.query(
+            `SELECT 1 FROM app.payment_accounts pa
+              WHERE pa.user_id = $1 AND pa.organization_id IS NULL AND pa.status = 'RESTRICTED'
+                AND (SELECT h.reason FROM app.account_status_history h
+                      WHERE h.payment_account_id = pa.id ORDER BY h.id DESC LIMIT 1) = $2`,
+            [row.customer_user_id, restrictionReason(row.reference)],
+          )
+        ).rowCount! > 0
+      : false;
     return {
       dispute_id: row.id,
       reference: row.reference,
@@ -315,6 +440,9 @@ export class DisputesService {
       opened_via: row.opened_via,
       cash_operation_id: row.cash_operation_id,
       operation_status: op?.status ?? null,
+      payment_order_id: row.payment_order_id,
+      /** Account compromised: debits stay stopped until support lifts the restriction. */
+      account_restricted: restricted,
       agent_point_id: row.agent_point_id,
       occurred_at: row.occurred_at?.toISOString() ?? null,
       currency: row.currency,

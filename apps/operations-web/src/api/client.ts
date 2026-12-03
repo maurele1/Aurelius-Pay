@@ -59,6 +59,7 @@ export type CaseDecision =
   | 'TAKE'
   | 'NOTE'
   | 'CLOSE_NO_CREDIT'
+  | 'LIFT_RESTRICTION'
   | 'CLOSE'
   | 'ANSWER';
 
