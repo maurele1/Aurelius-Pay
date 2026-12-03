@@ -13,5 +13,5 @@ paths = [
 # a credential): packages/security/src/simulated-passkey.ts, formerly in the customer app.
 regexTarget = "match"
 regexes = [
-  '''STORE_KEY = 'aurelius\.simulated-passkey\.v1'''',
+  '''aurelius\.simulated-passkey\.v1''',
 ]
