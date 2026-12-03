@@ -1,0 +1,17 @@
+# Secret scan of the CI (spec ch. 22). Default gitleaks rules, plus a short allowlist of values
+# that are documented as not secret. Never add a real secret here: rotate it
+# (docs/runbooks/incident-key-leak.md).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented non-secrets"
+paths = [
+  '''pnpm-lock\.yaml''',
+]
+# The name of the phone's secure-store entry for the simulated passkey (a storage key name, not
+# a credential): packages/security/src/simulated-passkey.ts, formerly in the customer app.
+regexTarget = "match"
+regexes = [
+  '''aurelius\.simulated-passkey\.v1''',
+]
