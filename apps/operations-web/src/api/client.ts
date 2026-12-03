@@ -59,6 +59,8 @@ export type CaseDecision =
   | 'TAKE'
   | 'NOTE'
   | 'CLOSE_NO_CREDIT'
+  | 'LIFT_RESTRICTION'
+  | 'REPLY'
   | 'CLOSE'
   | 'ANSWER';
 
@@ -72,6 +74,7 @@ export const CASE_SLUGS: Record<CaseType, string> = {
   RECONCILIATION: 'reconciliation',
   CLOSURE: 'closure',
   DATA_RIGHTS: 'data-rights',
+  SUPPORT: 'support',
 };
 export const caseTypeOf = (slug: string): CaseType | null =>
   (Object.keys(CASE_SLUGS) as CaseType[]).find((t) => CASE_SLUGS[t] === slug) ?? null;

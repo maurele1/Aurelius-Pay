@@ -1779,6 +1779,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/support-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's own support cases, newest first (at most 100). */
+        get: operations["listSupportCases"];
+        put?: never;
+        /** Opens a support case (spec ch. 23, ADR-0023) about one of the customer's operations, as their activity shows it (PAYMENT sent or received, REFUND, CASH_DEPOSIT, CASH_WITHDRAWAL, SALARY), or NONE for a general question. Someone else's operation answers 404. Moves no money: a claim for money is a dispute. At most 5 cases not closed per person (409 TOO_MANY_OPEN_CASES, product limit). */
+        post: operations["openSupportCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/support-cases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the person's cases with its messages; anyone else sees 404. */
+        get: operations["getSupportCase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/support-cases/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The customer writes in their case (append-only); an answered case goes back to support. A closed case takes no message (409). */
+        post: operations["replySupportCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/disputes": {
         parameters: {
             query?: never;
@@ -1788,8 +1840,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Opens a case (spec ch. 23), handled by operations and never by the agent concerned (TC-C05). Customer app: DEPOSIT_NOT_CREDITED (the point, the time and the amount; an operation and a receipt reference when there are), CASH_NOT_RECEIVED or INCORRECT_AMOUNT (an operation of the customer, once handed over). Agent app: CASH_DELIVERY_UNCERTAIN, by the operator of a delivery it started. A withdrawal whose delivery started becomes DISPUTED and keeps its reservation: no automatic refund and no new delivery. One open case per operation (409). */
+        /** Opens a case (spec ch. 23), handled by operations and never by the agent concerned (TC-C05). Customer app: DEPOSIT_NOT_CREDITED (the point, the time and the amount; an operation and a receipt reference when there are), CASH_NOT_RECEIVED or INCORRECT_AMOUNT (an operation of the customer, once handed over). Agent app: CASH_DELIVERY_UNCERTAIN, by the operator of a delivery it started. A withdrawal whose delivery started becomes DISPUTED and keeps its reservation: no automatic refund and no new delivery. One open case per operation (409). Payments (ADR-0022): DUPLICATE_PAYMENT, WRONG_BENEFICIARY, BILL_NOT_RECONCILED (a bill payment), UNEXPECTED_FEES (a payment with fees or taxes) and SERVICE_NOT_PROVIDED (a merchant or bill payment) name one completed payment_order_id paid by the customer; the amount in dispute is taken from the order (the fees and taxes only for UNEXPECTED_FEES), never from the body. ACCOUNT_COMPROMISED (an order optional) restricts the customer's own accounts at once and ends their other sessions; only support lifts it. RECOVERY_CONTESTED names nothing. One open case per order, one open ACCOUNT_COMPROMISED per person (409). */
         post: operations["openDispute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/disputes/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The categories a customer can open (spec ch. 23): what each is about, the evidence asked, the team, the possible resolutions and protective measures. Response times are not decided (DEC-17) and are reported as NOT_CONFIGURED. No category promises an automatic refund. */
+        get: operations["listDisputeCategories"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2333,7 +2402,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A one-person decision, after a passkey check in the last 5 minutes, with a note. risk-review CAPTURE (the order is paid with the money held, limits consumed now; outcome COMPLETED or FAILED:reason) or RELEASE (the money returns); kyc and kyb APPROVE or REJECT; recovery REJECT (approval is a two-person request); dispute TAKE, NOTE, then REJECT or CLOSE_NO_CREDIT (a credit is a two-person request); closure CLOSE (the database checks the account is empty) or REJECT (active again); data-rights ANSWER or REJECT, the note being the answer the customer reads. 409 CASE_DECIDED, CASE_TAKEN, CASE_NOT_TAKEN or REQUEST_PENDING. */
+        /** A one-person decision, after a passkey check in the last 5 minutes, with a note. risk-review CAPTURE (the order is paid with the money held, limits consumed now; outcome COMPLETED or FAILED:reason) or RELEASE (the money returns); kyc and kyb APPROVE or REJECT; recovery REJECT (approval is a two-person request); dispute TAKE, NOTE, then REJECT or CLOSE_NO_CREDIT (a credit is a two-person request); closure CLOSE (the database checks the account is empty) or REJECT (active again); data-rights ANSWER or REJECT, the note being the answer the customer reads; dispute LIFT_RESTRICTION on an account-compromised case (before any final decision, 409 RESTRICTION_ACTIVE / NOT_RESTRICTED, ADR-0022); support TAKE, REPLY (the note is the answer the customer reads) or CLOSE (ADR-0023). 409 CASE_DECIDED, CASE_TAKEN, CASE_NOT_TAKEN or REQUEST_PENDING. */
         post: operations["decideOpsCase"];
         delete?: never;
         options?: never;
@@ -3397,8 +3466,7 @@ export interface components {
             /** Format: uuid */
             dispute_id: string;
             reference: string;
-            /** @enum {string} */
-            category: "DEPOSIT_NOT_CREDITED" | "CASH_NOT_RECEIVED" | "INCORRECT_AMOUNT" | "CASH_DELIVERY_UNCERTAIN";
+            category: components["schemas"]["DisputeCategory"];
             /** @enum {string} */
             status: "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "REJECTED";
             /** @enum {string} */
@@ -3406,6 +3474,10 @@ export interface components {
             /** Format: uuid */
             cash_operation_id: string | null;
             operation_status: string | null;
+            /** Format: uuid */
+            payment_order_id: string | null;
+            /** @description Account compromised: the customer's accounts are restricted for debits until support lifts the restriction. */
+            account_restricted: boolean;
             /** Format: uuid */
             agent_point_id: string | null;
             /** Format: date-time */
@@ -3428,6 +3500,63 @@ export interface components {
             }[];
             /** Format: date-time */
             created_at: string;
+        };
+        SupportCaseSummary: {
+            /** Format: uuid */
+            support_case_id: string;
+            reference: string;
+            /** @enum {string} */
+            subject_kind: "PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "SALARY" | "NONE";
+            /** Format: uuid */
+            subject_id: string | null;
+            /** @enum {string} */
+            topic: "STATUS" | "RECEIPT" | "AMOUNT" | "ACCOUNT" | "OTHER";
+            /** @enum {string} */
+            status: "OPEN" | "IN_PROGRESS" | "ANSWERED" | "CLOSED";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            closed_at: string | null;
+        };
+        SupportCase: components["schemas"]["SupportCaseSummary"] & {
+            messages: {
+                /** @enum {string} */
+                from: "ME" | "SUPPORT";
+                body: string;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+            /** @description What support never asks for (spec ch. 23). */
+            never_asked: ("PIN" | "WITHDRAWAL_CODE" | "BACKUP_CODE")[];
+            response_time: {
+                /** @enum {string} */
+                status: "NOT_CONFIGURED";
+                decision: string;
+            };
+        };
+        /** @enum {string} */
+        DisputeCategory: "DEPOSIT_NOT_CREDITED" | "CASH_NOT_RECEIVED" | "INCORRECT_AMOUNT" | "CASH_DELIVERY_UNCERTAIN" | "DUPLICATE_PAYMENT" | "WRONG_BENEFICIARY" | "BILL_NOT_RECONCILED" | "UNEXPECTED_FEES" | "SERVICE_NOT_PROVIDED" | "ACCOUNT_COMPROMISED" | "RECOVERY_CONTESTED";
+        DisputeCategories: {
+            categories: {
+                category: components["schemas"]["DisputeCategory"];
+                /** @enum {string} */
+                subject: "CASH_OPERATION" | "PAYMENT_ORDER" | "OPTIONAL_PAYMENT_ORDER" | "NONE";
+                operation_types: string[] | null;
+                evidence: string[];
+                /** @enum {string} */
+                team: "SUPPORT" | "FRAUD" | "FINANCE";
+                resolutions: string[];
+                protective_measures: ("ACCOUNT_RESTRICTED" | "OTHER_SESSIONS_ENDED")[];
+                /** @constant */
+                automatic_refund: false;
+                response_time: {
+                    /** @enum {string} */
+                    status: "NOT_CONFIGURED";
+                    decision: string;
+                };
+            }[];
         };
         GroupRules: {
             version_no: number;
@@ -3668,7 +3797,7 @@ export interface components {
             decided_at: string | null;
         };
         /** @enum {string} */
-        CaseType: "RISK_REVIEW" | "RECOVERY" | "KYC" | "KYB" | "DISPUTE" | "RECONCILIATION" | "CLOSURE" | "DATA_RIGHTS";
+        CaseType: "RISK_REVIEW" | "RECOVERY" | "KYC" | "KYB" | "DISPUTE" | "RECONCILIATION" | "CLOSURE" | "DATA_RIGHTS" | "SUPPORT";
         FeeRuleInput: {
             rule_code: string;
             operation_type: components["schemas"]["PricedOperation"];
@@ -3829,7 +3958,7 @@ export interface components {
         /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
         IdempotencyKey: string;
         Id: string;
-        CaseType: "risk-review" | "recovery" | "kyc" | "kyb" | "dispute" | "reconciliation" | "closure" | "data-rights";
+        CaseType: "risk-review" | "recovery" | "kyc" | "kyb" | "dispute" | "reconciliation" | "closure" | "data-rights" | "support";
         LocationId: string;
         Limit: number;
     };
@@ -7594,6 +7723,130 @@ export interface operations {
             429: components["responses"]["Error"];
         };
     };
+    listSupportCases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cases */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        support_cases: components["schemas"]["SupportCaseSummary"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    openSupportCase: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    subject_kind: "PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "SALARY" | "NONE";
+                    /** Format: uuid */
+                    subject_id?: string;
+                    /** @enum {string} */
+                    topic: "STATUS" | "RECEIPT" | "AMOUNT" | "ACCOUNT" | "OTHER";
+                    message: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Case opened */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportCase"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getSupportCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Case */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportCase"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    replySupportCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    message: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Case with the message added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportCase"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
     openDispute: {
         parameters: {
             query?: never;
@@ -7608,9 +7861,11 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    category: "DEPOSIT_NOT_CREDITED" | "CASH_NOT_RECEIVED" | "INCORRECT_AMOUNT" | "CASH_DELIVERY_UNCERTAIN";
+                    category: "DEPOSIT_NOT_CREDITED" | "CASH_NOT_RECEIVED" | "INCORRECT_AMOUNT" | "CASH_DELIVERY_UNCERTAIN" | "DUPLICATE_PAYMENT" | "WRONG_BENEFICIARY" | "BILL_NOT_RECONCILED" | "UNEXPECTED_FEES" | "SERVICE_NOT_PROVIDED" | "ACCOUNT_COMPROMISED" | "RECOVERY_CONTESTED";
                     /** Format: uuid */
                     cash_operation_id?: string;
+                    /** Format: uuid */
+                    payment_order_id?: string;
                     /** Format: uuid */
                     agent_point_id?: string;
                     /** Format: date-time */
@@ -7637,6 +7892,28 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listDisputeCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalogue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisputeCategories"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getDispute: {
@@ -8770,7 +9047,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    decision: "CAPTURE" | "RELEASE" | "APPROVE" | "REJECT" | "TAKE" | "NOTE" | "CLOSE_NO_CREDIT" | "CLOSE" | "ANSWER";
+                    decision: "CAPTURE" | "RELEASE" | "APPROVE" | "REJECT" | "TAKE" | "NOTE" | "CLOSE_NO_CREDIT" | "LIFT_RESTRICTION" | "REPLY" | "CLOSE" | "ANSWER";
                     note: string;
                 };
             };

@@ -3083,6 +3083,103 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+  /v1/support-cases:
+    post:
+      operationId: openSupportCase
+      summary: >
+        Opens a support case (spec ch. 23, ADR-0023) about one of the customer's operations, as
+        their activity shows it (PAYMENT sent or received, REFUND, CASH_DEPOSIT, CASH_WITHDRAWAL,
+        SALARY), or NONE for a general question. Someone else's operation answers 404. Moves no
+        money: a claim for money is a dispute. At most 5 cases not closed per person (409
+        TOO_MANY_OPEN_CASES, product limit).
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [subject_kind, topic, message]
+              properties:
+                subject_kind:
+                  type: string
+                  enum: [PAYMENT, REFUND, CASH_DEPOSIT, CASH_WITHDRAWAL, SALARY, NONE]
+                subject_id: { type: string, format: uuid }
+                topic: { type: string, enum: [STATUS, RECEIPT, AMOUNT, ACCOUNT, OTHER] }
+                message: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201':
+          description: Case opened
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportCase' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listSupportCases
+      summary: The person's own support cases, newest first (at most 100).
+      responses:
+        '200':
+          description: Cases
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [support_cases]
+                properties:
+                  support_cases:
+                    type: array
+                    items: { $ref: '#/components/schemas/SupportCaseSummary' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/support-cases/{id}:
+    get:
+      operationId: getSupportCase
+      summary: One of the person's cases with its messages; anyone else sees 404.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Case
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportCase' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/support-cases/{id}/messages:
+    post:
+      operationId: replySupportCase
+      summary: >
+        The customer writes in their case (append-only); an answered case goes back to support.
+        A closed case takes no message (409).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201':
+          description: Case with the message added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportCase' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1/disputes:
     post:
       operationId: openDispute
@@ -3093,6 +3190,13 @@ paths:
         the customer, once handed over). Agent app: CASH_DELIVERY_UNCERTAIN, by the operator of a
         delivery it started. A withdrawal whose delivery started becomes DISPUTED and keeps its
         reservation: no automatic refund and no new delivery. One open case per operation (409).
+        Payments (ADR-0022): DUPLICATE_PAYMENT, WRONG_BENEFICIARY, BILL_NOT_RECONCILED (a bill
+        payment), UNEXPECTED_FEES (a payment with fees or taxes) and SERVICE_NOT_PROVIDED (a merchant
+        or bill payment) name one completed payment_order_id paid by the customer; the amount in
+        dispute is taken from the order (the fees and taxes only for UNEXPECTED_FEES), never from
+        the body. ACCOUNT_COMPROMISED (an order optional) restricts the customer's own accounts at
+        once and ends their other sessions; only support lifts it. RECOVERY_CONTESTED names nothing.
+        One open case per order, one open ACCOUNT_COMPROMISED per person (409).
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -3111,8 +3215,16 @@ paths:
                       CASH_NOT_RECEIVED,
                       INCORRECT_AMOUNT,
                       CASH_DELIVERY_UNCERTAIN,
+                      DUPLICATE_PAYMENT,
+                      WRONG_BENEFICIARY,
+                      BILL_NOT_RECONCILED,
+                      UNEXPECTED_FEES,
+                      SERVICE_NOT_PROVIDED,
+                      ACCOUNT_COMPROMISED,
+                      RECOVERY_CONTESTED,
                     ]
                 cash_operation_id: { type: string, format: uuid }
+                payment_order_id: { type: string, format: uuid }
                 agent_point_id: { type: string, format: uuid }
                 occurred_at: { type: string, format: date-time }
                 amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
@@ -3130,6 +3242,21 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+  /v1/disputes/categories:
+    get:
+      operationId: listDisputeCategories
+      summary: >
+        The categories a customer can open (spec ch. 23): what each is about, the evidence asked,
+        the team, the possible resolutions and protective measures. Response times are not decided
+        (DEC-17) and are reported as NOT_CONFIGURED. No category promises an automatic refund.
+      responses:
+        '200':
+          description: Catalogue
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DisputeCategories' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /v1/disputes/{id}:
     get:
       operationId: getDispute
@@ -4086,7 +4213,9 @@ paths:
         recovery REJECT (approval is a two-person request); dispute TAKE, NOTE, then REJECT or
         CLOSE_NO_CREDIT (a credit is a two-person request); closure CLOSE (the database checks the
         account is empty) or REJECT (active again); data-rights ANSWER or REJECT, the note being the
-        answer the customer reads. 409 CASE_DECIDED, CASE_TAKEN,
+        answer the customer reads; dispute LIFT_RESTRICTION on an account-compromised case (before
+        any final decision, 409 RESTRICTION_ACTIVE / NOT_RESTRICTED, ADR-0022); support TAKE, REPLY
+        (the note is the answer the customer reads) or CLOSE (ADR-0023). 409 CASE_DECIDED, CASE_TAKEN,
         CASE_NOT_TAKEN or REQUEST_PENDING.
       parameters:
         - { $ref: '#/components/parameters/CaseType' }
@@ -4103,7 +4232,19 @@ paths:
                 decision:
                   type: string
                   enum:
-                    [CAPTURE, RELEASE, APPROVE, REJECT, TAKE, NOTE, CLOSE_NO_CREDIT, CLOSE, ANSWER]
+                    [
+                      CAPTURE,
+                      RELEASE,
+                      APPROVE,
+                      REJECT,
+                      TAKE,
+                      NOTE,
+                      CLOSE_NO_CREDIT,
+                      LIFT_RESTRICTION,
+                      REPLY,
+                      CLOSE,
+                      ANSWER,
+                    ]
                 note: { type: string, minLength: 3, maxLength: 500 }
       responses:
         '201':
@@ -4158,7 +4299,18 @@ components:
       schema:
         {
           type: string,
-          enum: [risk-review, recovery, kyc, kyb, dispute, reconciliation, closure, data-rights],
+          enum:
+            [
+              risk-review,
+              recovery,
+              kyc,
+              kyb,
+              dispute,
+              reconciliation,
+              closure,
+              data-rights,
+              support,
+            ],
         }
     LocationId:
       name: locationId
@@ -5779,6 +5931,8 @@ components:
           opened_via,
           cash_operation_id,
           operation_status,
+          payment_order_id,
+          account_restricted,
           agent_point_id,
           occurred_at,
           currency,
@@ -5793,13 +5947,17 @@ components:
       properties:
         dispute_id: { type: string, format: uuid }
         reference: { type: string, pattern: '^DS-[0-9A-Z]{10}$' }
-        category:
-          type: string
-          enum: [DEPOSIT_NOT_CREDITED, CASH_NOT_RECEIVED, INCORRECT_AMOUNT, CASH_DELIVERY_UNCERTAIN]
+        category: { $ref: '#/components/schemas/DisputeCategory' }
         status: { type: string, enum: [OPEN, UNDER_REVIEW, RESOLVED, REJECTED] }
         opened_via: { type: string, enum: [CUSTOMER, AGENT, SYSTEM] }
         cash_operation_id: { type: [string, 'null'], format: uuid }
         operation_status: { type: [string, 'null'] }
+        payment_order_id: { type: [string, 'null'], format: uuid }
+        account_restricted:
+          type: boolean
+          description: >
+            Account compromised: the customer's accounts are restricted for debits until support
+            lifts the restriction.
         agent_point_id: { type: [string, 'null'], format: uuid }
         occurred_at: { type: [string, 'null'], format: date-time }
         currency: { type: [string, 'null'] }
@@ -5821,6 +5979,112 @@ components:
               content: { type: string }
               created_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+    SupportCaseSummary:
+      type: object
+      required:
+        [
+          support_case_id,
+          reference,
+          subject_kind,
+          subject_id,
+          topic,
+          status,
+          created_at,
+          updated_at,
+          closed_at,
+        ]
+      properties:
+        support_case_id: { type: string, format: uuid }
+        reference: { type: string, pattern: '^SC-[0-9A-Z]{10}$' }
+        subject_kind:
+          type: string
+          enum: [PAYMENT, REFUND, CASH_DEPOSIT, CASH_WITHDRAWAL, SALARY, NONE]
+        subject_id: { type: [string, 'null'], format: uuid }
+        topic: { type: string, enum: [STATUS, RECEIPT, AMOUNT, ACCOUNT, OTHER] }
+        status: { type: string, enum: [OPEN, IN_PROGRESS, ANSWERED, CLOSED] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        closed_at: { type: [string, 'null'], format: date-time }
+    SupportCase:
+      allOf:
+        - { $ref: '#/components/schemas/SupportCaseSummary' }
+        - type: object
+          required: [messages, never_asked, response_time]
+          properties:
+            messages:
+              type: array
+              items:
+                type: object
+                required: [from, body, created_at]
+                properties:
+                  from: { type: string, enum: [ME, SUPPORT] }
+                  body: { type: string }
+                  created_at: { type: string, format: date-time }
+            never_asked:
+              type: array
+              description: What support never asks for (spec ch. 23).
+              items: { type: string, enum: [PIN, WITHDRAWAL_CODE, BACKUP_CODE] }
+            response_time:
+              type: object
+              required: [status, decision]
+              properties:
+                status: { type: string, enum: [NOT_CONFIGURED] }
+                decision: { type: string }
+    DisputeCategory:
+      type: string
+      enum:
+        [
+          DEPOSIT_NOT_CREDITED,
+          CASH_NOT_RECEIVED,
+          INCORRECT_AMOUNT,
+          CASH_DELIVERY_UNCERTAIN,
+          DUPLICATE_PAYMENT,
+          WRONG_BENEFICIARY,
+          BILL_NOT_RECONCILED,
+          UNEXPECTED_FEES,
+          SERVICE_NOT_PROVIDED,
+          ACCOUNT_COMPROMISED,
+          RECOVERY_CONTESTED,
+        ]
+    DisputeCategories:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          items:
+            type: object
+            required:
+              [
+                category,
+                subject,
+                operation_types,
+                evidence,
+                team,
+                resolutions,
+                protective_measures,
+                automatic_refund,
+                response_time,
+              ]
+            properties:
+              category: { $ref: '#/components/schemas/DisputeCategory' }
+              subject:
+                type: string
+                enum: [CASH_OPERATION, PAYMENT_ORDER, OPTIONAL_PAYMENT_ORDER, NONE]
+              operation_types: { type: [array, 'null'], items: { type: string } }
+              evidence: { type: array, items: { type: string } }
+              team: { type: string, enum: [SUPPORT, FRAUD, FINANCE] }
+              resolutions: { type: array, items: { type: string } }
+              protective_measures:
+                type: array
+                items: { type: string, enum: [ACCOUNT_RESTRICTED, OTHER_SESSIONS_ENDED] }
+              automatic_refund: { type: boolean, const: false }
+              response_time:
+                type: object
+                required: [status, decision]
+                properties:
+                  status: { type: string, enum: [NOT_CONFIGURED] }
+                  decision: { type: string }
     GroupRules:
       type: object
       required:
@@ -6153,7 +6417,8 @@ components:
         decided_at: { type: [string, 'null'], format: date-time }
     CaseType:
       type: string
-      enum: [RISK_REVIEW, RECOVERY, KYC, KYB, DISPUTE, RECONCILIATION, CLOSURE, DATA_RIGHTS]
+      enum:
+        [RISK_REVIEW, RECOVERY, KYC, KYB, DISPUTE, RECONCILIATION, CLOSURE, DATA_RIGHTS, SUPPORT]
     FeeRuleInput:
       type: object
       additionalProperties: false

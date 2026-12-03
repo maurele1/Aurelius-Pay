@@ -1,14 +1,15 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { formatMinor } from '@aurelius/ui/src/money';
 import { useServices } from '../../src/services';
-import { Heading, Notice, Row, Screen } from '@aurelius/ui/src/components';
+import { Button, Heading, Notice, Row, Screen } from '@aurelius/ui/src/components';
 import { StateView, useResource } from '@aurelius/ui/src/state';
 
 /** Receipt (spec ch. 7): only a COMPLETED order gives a final receipt; otherwise it says so. */
 export default function ReceiptScreen() {
   const { t, i18n } = useTranslation();
   const { api } = useServices();
+  const router = useRouter();
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const receipt = useResource(() => api.receipt(orderId), [api, orderId]);
   return (
@@ -48,6 +49,25 @@ export default function ReceiptScreen() {
               <Row label={t('send.total')} value={money(r.total_debit_minor)} strong />
               <Row label={t('send.credited')} value={money(r.recipient_credit_minor)} />
               {r.simulation ? <Notice>{t('send.fictionalPricing')}</Notice> : null}
+              {r.receipt_type === 'FINAL' ? (
+                <Button
+                  label={t('problem.report')}
+                  onPress={() => router.push(`/problem/${orderId}`)}
+                  variant="secondary"
+                  testID="report-problem"
+                />
+              ) : null}
+              <Button
+                label={t('support.askAbout')}
+                onPress={() =>
+                  router.push({
+                    pathname: '/support/new',
+                    params: { kind: 'PAYMENT', id: orderId },
+                  })
+                }
+                variant="secondary"
+                testID="ask-support"
+              />
             </>
           );
         }}

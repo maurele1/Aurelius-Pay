@@ -16,6 +16,7 @@ import { FundingService, isFundingReference } from '../payroll/funding.service.j
 import { AgentsService } from './agents.service.js';
 import { DepositsService } from './deposits.service.js';
 import { DisputesService } from './disputes.service.js';
+import { DISPUTE_CATEGORIES } from './disputes.policy.js';
 import { LiquidityService } from './liquidity.service.js';
 import { TillsService } from './tills.service.js';
 import { WithdrawalsService } from './withdrawals.service.js';
@@ -98,13 +99,9 @@ const acceptSchema = z.strictObject({
 });
 const deliveryConfirmSchema = z.strictObject({ cash_handed_over: z.literal(true) });
 const disputeSchema = z.strictObject({
-  category: z.enum([
-    'DEPOSIT_NOT_CREDITED',
-    'CASH_NOT_RECEIVED',
-    'INCORRECT_AMOUNT',
-    'CASH_DELIVERY_UNCERTAIN',
-  ]),
+  category: z.enum(DISPUTE_CATEGORIES),
   cash_operation_id: uuid.optional(),
+  payment_order_id: uuid.optional(),
   agent_point_id: uuid.optional(),
   occurred_at: z.iso
     .datetime({ offset: true })
@@ -546,6 +543,7 @@ export class AgentsController {
           {
             category: input.category,
             operationId: input.cash_operation_id,
+            paymentOrderId: input.payment_order_id,
             pointId: input.agent_point_id,
             occurredAt: input.occurred_at,
             amountMinor: input.amount_minor,
@@ -558,6 +556,12 @@ export class AgentsController {
     );
     res.status(out.status);
     return out.body;
+  }
+
+  @Get('disputes/categories')
+  @Access('session')
+  disputeCategories() {
+    return this.disputes.categories();
   }
 
   @Get('disputes/:id')

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type pg from 'pg';
 import { AccountsService } from '../accounts/accounts.service.js';
@@ -9,6 +10,7 @@ import { LedgerService } from '../ledger/ledger.service.js';
 import { OrganizationsService } from '../organizations/organizations.service.js';
 import { AuthorizationService, businessDate } from '../payments/authorization.service.js';
 import { displayName } from '../payments/beneficiaries.service.js';
+import { restrictionReason } from '../agents/disputes.policy.js';
 import { enqueueOutbox, type OrderRow } from '../payments/views.js';
 import { PG_POOL } from '../tokens.js';
 import { ClosureService } from '../privacy/closure.service.js';
@@ -25,6 +27,7 @@ export const CASE_TYPES = [
   'RECONCILIATION',
   'CLOSURE',
   'DATA_RIGHTS',
+  'SUPPORT',
 ] as const;
 export type CaseType = (typeof CASE_TYPES)[number];
 
@@ -33,12 +36,15 @@ export const DECISIONS = {
   RECOVERY: ['REJECT'],
   KYC: ['APPROVE', 'REJECT'],
   KYB: ['APPROVE', 'REJECT'],
-  DISPUTE: ['TAKE', 'NOTE', 'REJECT', 'CLOSE_NO_CREDIT'],
+  // LIFT_RESTRICTION: an "account compromised" case only (ADR-0022), not a final decision.
+  DISPUTE: ['TAKE', 'NOTE', 'REJECT', 'CLOSE_NO_CREDIT', 'LIFT_RESTRICTION'],
   // Resolved only by a two-person request (ADR-0015): one person takes the item and adds notes.
   RECONCILIATION: ['TAKE', 'NOTE'],
   // ADR-0016: support closes an empty account or refuses; compliance answers a data request.
   CLOSURE: ['CLOSE', 'REJECT'],
   DATA_RIGHTS: ['ANSWER', 'REJECT'],
+  // ADR-0023: the note of REPLY is the answer the customer reads.
+  SUPPORT: ['TAKE', 'REPLY', 'CLOSE'],
 } as const satisfies Record<CaseType, readonly string[]>;
 export type Decision = (typeof DECISIONS)[CaseType][number];
 
@@ -52,6 +58,7 @@ const READERS: Record<CaseType, readonly StaffRole[]> = {
   RECONCILIATION: ['FINANCE', 'AUDITOR'],
   CLOSURE: ['SUPPORT', 'COMPLIANCE', 'AUDITOR'],
   DATA_RIGHTS: ['COMPLIANCE', 'SUPPORT', 'AUDITOR'],
+  SUPPORT: ['SUPPORT', 'AUDITOR'],
 };
 /** Who decides each case alone (same table as app.ops_review_role). */
 const DECIDER: Record<CaseType, StaffRole> = {
@@ -63,10 +70,14 @@ const DECIDER: Record<CaseType, StaffRole> = {
   RECONCILIATION: 'FINANCE',
   CLOSURE: 'SUPPORT',
   DATA_RIGHTS: 'COMPLIANCE',
+  SUPPORT: 'SUPPORT',
 };
 
 /** Cases someone takes first (OPEN → UNDER_REVIEW), then decides. */
-const TAKEN: readonly CaseType[] = ['DISPUTE', 'RECONCILIATION'];
+const TAKEN: readonly CaseType[] = ['DISPUTE', 'RECONCILIATION', 'SUPPORT'];
+/** A taken case: UNDER_REVIEW, or for a support case any status after OPEN. */
+const isTaken = (type: CaseType, status: string) =>
+  type === 'SUPPORT' ? status !== 'OPEN' : status === 'UNDER_REVIEW';
 
 export type CaseRequestInput =
   | { kind: 'RECOVERY_APPROVAL'; reason: string; recovery_case_id: string }
@@ -161,7 +172,7 @@ export class CasesService {
     const types = CASE_TYPES.filter((t) => READERS[t].some((r) => me.roles.includes(r)));
     let customer: string | null = null;
     let reference: string | null = null;
-    if (/^(DS|RC|DR)-[0-9A-Z]{10}$/.test(q)) reference = q;
+    if (/^(DS|RC|DR|SC)-[0-9A-Z]{10}$/.test(q)) reference = q;
     else if (isValidAccountNumber(q)) {
       const { rows } = await this.pool.query<{ user_id: string | null; org_owner: string | null }>(
         `SELECT pa.user_id, o.created_by_user_id AS org_owner
@@ -241,7 +252,7 @@ export class CasesService {
           purpose: 'CASE_DECISION',
         });
       }
-      if (!c.open || (TAKEN.includes(type) && decision !== 'TAKE' && c.status !== 'UNDER_REVIEW')) {
+      if (!c.open || (TAKEN.includes(type) && decision !== 'TAKE' && !isTaken(type, c.status))) {
         throw new ApiError('CONFLICT', 'This case is already decided', {
           reason: c.open ? 'CASE_NOT_TAKEN' : 'CASE_DECIDED',
         });
@@ -254,6 +265,7 @@ export class CasesService {
       if (TAKEN.includes(type) && decision === 'TAKE' && c.status !== 'OPEN') {
         throw new ApiError('CONFLICT', 'This case is already taken', { reason: 'CASE_TAKEN' });
       }
+      if (type === 'DISPUTE') await this.checkRestriction(db, c, decision);
       await db.query(
         `INSERT INTO app.ops_reviews (case_type, case_id, customer_user_id, decision, note, reviewed_by)
          VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -360,7 +372,15 @@ export class CasesService {
       }
       return null;
     }
+    if (type === 'SUPPORT') {
+      await this.applySupport(db, c, decision, note, actor);
+      return null;
+    }
     // DISPUTE
+    if (decision === 'LIFT_RESTRICTION') {
+      await this.liftRestriction(db, c, actor);
+      return 'RESTRICTION_LIFTED';
+    }
     if (decision === 'TAKE') {
       await db.query(
         `UPDATE app.disputes SET status = 'UNDER_REVIEW', assigned_to = $2, updated_at = now()
@@ -395,6 +415,109 @@ export class CasesService {
     return null;
   }
 
+  // ---- support cases (ADR-0023) ----
+
+  private async applySupport(
+    db: Queryable,
+    c: LoadedCase,
+    decision: Decision,
+    note: string,
+    actor: { actorUserId: string; correlationId: string | null },
+  ) {
+    if (decision === 'TAKE') {
+      await db.query(
+        `UPDATE app.support_cases SET status = 'IN_PROGRESS', assigned_to = $2, updated_at = now()
+          WHERE id = $1`,
+        [c.id, actor.actorUserId],
+      );
+      return;
+    }
+    if (decision === 'REPLY') {
+      await db.query(
+        `INSERT INTO app.support_messages (case_id, author_user_id, from_staff, body)
+         VALUES ($1, $2, true, $3)`,
+        [c.id, actor.actorUserId, note],
+      );
+      await db.query(
+        `UPDATE app.support_cases SET status = 'ANSWERED', updated_at = now() WHERE id = $1`,
+        [c.id],
+      );
+    } else {
+      await db.query(
+        `UPDATE app.support_cases SET status = 'CLOSED', closed_at = now(), updated_at = now()
+          WHERE id = $1`,
+        [c.id],
+      );
+    }
+    await enqueueOutbox(db, {
+      topic: decision === 'REPLY' ? 'support.answered' : 'support.closed',
+      aggregateType: 'support_case',
+      aggregateId: c.id,
+      dedupeKey: `${c.id}:${decision}:${randomUUID()}`,
+      payload: { support_case_id: c.id, user_id: c.customer! },
+    });
+  }
+
+  // ---- account compromised (ADR-0022) ----
+
+  /** The customer's own accounts that this case restricted and that are still restricted. */
+  private async restrictedBy(db: Queryable, c: LoadedCase): Promise<string[]> {
+    const row = c.row as { category?: string; reference?: string };
+    if (row.category !== 'ACCOUNT_COMPROMISED' || !c.customer) return [];
+    const { rows } = await db.query<{ id: string }>(
+      `SELECT pa.id FROM app.payment_accounts pa
+        WHERE pa.user_id = $1 AND pa.organization_id IS NULL AND pa.status = 'RESTRICTED'
+          AND (SELECT h.reason FROM app.account_status_history h
+                WHERE h.payment_account_id = pa.id ORDER BY h.id DESC LIMIT 1) = $2`,
+      [c.customer, restrictionReason(row.reference!)],
+    );
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * A compromised case is decided only once the restriction it set is lifted, so a closed case
+   * never leaves an account restricted with nobody in charge. Lifting needs a restriction.
+   */
+  private async checkRestriction(db: Queryable, c: LoadedCase, decision: string) {
+    if (decision === 'TAKE' || decision === 'NOTE') return;
+    const restricted = await this.restrictedBy(db, c);
+    if (decision === 'LIFT_RESTRICTION' && !restricted.length) {
+      throw new ApiError('CONFLICT', 'No restriction to lift on this case', {
+        reason: 'NOT_RESTRICTED',
+      });
+    }
+    if (decision !== 'LIFT_RESTRICTION' && restricted.length) {
+      throw new ApiError('CONFLICT', 'Lift the restriction of the account first', {
+        reason: 'RESTRICTION_ACTIVE',
+      });
+    }
+  }
+
+  /** Support gives the customer their debits back; the database checks the decision exists. */
+  private async liftRestriction(
+    db: Queryable,
+    c: LoadedCase,
+    actor: { actorUserId: string; correlationId: string | null },
+  ) {
+    for (const accountId of await this.restrictedBy(db, c)) {
+      await db.query(`UPDATE app.payment_accounts SET status = 'ACTIVE' WHERE id = $1`, [
+        accountId,
+      ]);
+      await db.query(
+        `INSERT INTO app.account_status_history (payment_account_id, from_status, to_status, reason, actor_user_id)
+         VALUES ($1, 'RESTRICTED', 'ACTIVE', 'RESTRICTION_LIFTED_BY_SUPPORT', $2)`,
+        [accountId, actor.actorUserId],
+      );
+    }
+    await enqueueOutbox(db, {
+      topic: 'account.restriction_lifted',
+      aggregateType: 'dispute',
+      aggregateId: c.id,
+      dedupeKey: `${c.id}:lifted`,
+      payload: { dispute_id: c.id, user_id: c.customer! },
+    });
+  }
+
   // ---- two-person requests about a case (called by the requests service) ----
 
   /** Checks a recovery approval or a dispute credit before it is requested. */
@@ -425,6 +548,7 @@ export class CasesService {
     if (input.kind === 'RECOVERY_APPROVAL') {
       return { caseId, customerUserId: c.customer, payload: {} };
     }
+    await this.checkRestriction(db, c, 'DISPUTE_CREDIT');
     if (!/^[1-9][0-9]{0,15}$/.test(input.amount_minor)) {
       throw new ApiError('VALIDATION_FAILED', 'Invalid amount', { fields: ['amount_minor'] });
     }
@@ -651,6 +775,24 @@ export class CasesService {
         creditAccountId: null,
       };
     }
+    if (type === 'SUPPORT') {
+      const { rows } = await db.query<{ customer_user_id: string; status: string }>(
+        `SELECT customer_user_id, status FROM app.support_cases WHERE id = $1${forUpdate}`,
+        [id],
+      );
+      const r = rows[0];
+      if (!r) throw new ApiError('NOT_FOUND', 'Not found');
+      return {
+        ...base,
+        row: r,
+        customer: r.customer_user_id,
+        status: r.status,
+        open: r.status !== 'CLOSED',
+        maxCredit: null,
+        currency: null,
+        creditAccountId: null,
+      };
+    }
     if (type === 'RECONCILIATION') {
       const { rows } = await db.query<{ status: string; currency: string }>(
         `SELECT status, currency FROM app.reconciliation_items WHERE id = $1${forUpdate}`,
@@ -677,11 +819,14 @@ export class CasesService {
       op_amount: string | null;
       op_currency: string | null;
       op_account: string | null;
+      category: string;
+      reference: string;
     }>(
-      `SELECT d.customer_user_id, d.status, d.amount_minor, d.currency,
+      `SELECT d.customer_user_id, d.status, d.amount_minor, d.currency, d.category, d.reference,
               c.principal_minor AS op_amount, c.currency AS op_currency,
-              c.customer_account_id AS op_account
+              coalesce(c.customer_account_id, o.payer_account_id) AS op_account
          FROM app.disputes d LEFT JOIN app.cash_operations c ON c.id = d.cash_operation_id
+         LEFT JOIN app.payment_orders o ON o.id = d.payment_order_id
         WHERE d.id = $1${lock ? ' FOR UPDATE OF d' : ''}`,
       [id],
     );
@@ -726,9 +871,16 @@ export class CasesService {
     if (decider && c.open) {
       if (type === 'RECONCILIATION') {
         allowed.push(c.status === 'OPEN' ? 'TAKE' : 'NOTE');
+      } else if (type === 'SUPPORT') {
+        allowed.push(...(c.status === 'OPEN' ? ['TAKE'] : ['REPLY', 'CLOSE']));
       } else if (type === 'DISPUTE') {
         if (c.status === 'OPEN') allowed.push('TAKE');
-        else allowed.push('NOTE', ...(c.pendingRequest ? [] : ['REJECT', 'CLOSE_NO_CREDIT']));
+        else {
+          const restricted = await this.restrictedBy(db, c);
+          allowed.push('NOTE');
+          if (restricted.length) allowed.push('LIFT_RESTRICTION');
+          else if (!c.pendingRequest) allowed.push('REJECT', 'CLOSE_NO_CREDIT');
+        }
       } else if (!c.pendingRequest) {
         allowed.push(...DECISIONS[type]);
       }
@@ -779,6 +931,7 @@ export class CasesService {
     type: CaseType,
     id: string,
   ): Promise<Record<string, unknown>> {
+    if (type === 'SUPPORT') return this.supportDetails(db, id);
     if (type === 'RISK_REVIEW') {
       const { rows } = await db.query<{
         operation_type: string;
@@ -991,13 +1144,27 @@ export class CasesService {
       resolution: string | null;
       credit_minor: string | null;
       customer_user_id: string;
+      order_id: string | null;
+      order_type: string | null;
+      order_principal: string | null;
+      order_fee: string | null;
+      order_tax: string | null;
+      order_total: string | null;
+      order_completed_at: Date | null;
+      payee_number: string | null;
     }>(
       `SELECT d.reference, d.category, d.description, d.currency, d.amount_minor, d.occurred_at,
               d.receipt_reference, d.opened_via, d.created_at, c.kind AS op_kind, c.status AS op_status,
               c.principal_minor AS op_amount, c.receipt_number AS op_reference, l.name AS point_name,
-              m.display_name AS assigned_name, d.resolution, d.credit_minor, d.customer_user_id
+              m.display_name AS assigned_name, d.resolution, d.credit_minor, d.customer_user_id,
+              o.id AS order_id, o.operation_type AS order_type, o.principal_minor AS order_principal,
+              o.fee_minor AS order_fee, o.tax_total_minor AS order_tax,
+              o.total_debit_minor AS order_total, o.completed_at AS order_completed_at,
+              pe.account_number AS payee_number
          FROM app.disputes d
          LEFT JOIN app.cash_operations c ON c.id = d.cash_operation_id
+         LEFT JOIN app.payment_orders o ON o.id = d.payment_order_id
+         LEFT JOIN app.payment_accounts pe ON pe.id = o.payee_account_id
          LEFT JOIN app.merchant_locations l ON l.id = coalesce(d.agent_point_id, c.location_id)
          LEFT JOIN app.staff_members m ON m.user_id = d.assigned_to
         WHERE d.id = $1`,
@@ -1033,6 +1200,21 @@ export class CasesService {
             reference: r.op_reference,
           }
         : null,
+      // The order in dispute: what was paid, to which account number, with which fees and taxes.
+      payment: r.order_id
+        ? {
+            order_id: r.order_id,
+            operation_type: r.order_type,
+            principal_minor: String(r.order_principal),
+            fee_minor: String(r.order_fee),
+            tax_total_minor: String(r.order_tax),
+            total_debit_minor: String(r.order_total),
+            payee_account_number: r.payee_number,
+            completed_at: iso(r.order_completed_at),
+          }
+        : null,
+      account_restricted:
+        (await this.restrictedBy(db, await this.load(db, 'DISPUTE', id, false))).length > 0,
       agent_point: r.point_name,
       assigned_to: r.assigned_name,
       resolution: r.resolution,
@@ -1045,6 +1227,80 @@ export class CasesService {
         content: e.content,
         by_staff: e.staff,
         at: e.created_at.toISOString(),
+      })),
+      created_at: r.created_at.toISOString(),
+    };
+  }
+
+  /**
+   * A support case: the messages and the one operation it is about (amounts, status, dates and
+   * references), never the customer's other activity (spec ch. 23: a targeted question).
+   */
+  private async supportDetails(db: Queryable, id: string): Promise<Record<string, unknown>> {
+    const { rows } = await db.query<{
+      reference: string;
+      subject_kind: string;
+      subject_id: string | null;
+      topic: string;
+      created_at: Date;
+      customer_user_id: string;
+      assigned_name: string | null;
+    }>(
+      `SELECT s.reference, s.subject_kind, s.subject_id, s.topic, s.created_at, s.customer_user_id,
+              m.display_name AS assigned_name
+         FROM app.support_cases s LEFT JOIN app.staff_members m ON m.user_id = s.assigned_to
+        WHERE s.id = $1`,
+      [id],
+    );
+    const r = rows[0]!;
+    const subjectSql: Record<string, string> = {
+      PAYMENT: `SELECT o.operation_type, o.status, o.currency, o.principal_minor::text,
+                       o.fee_minor::text, o.tax_total_minor::text, o.total_debit_minor::text,
+                       (pa.user_id = $2) AS sent_by_customer, o.created_at, o.completed_at
+                  FROM app.payment_orders o JOIN app.payment_accounts pa ON pa.id = o.payer_account_id
+                 WHERE o.id = $1`,
+      REFUND: `SELECT r.status, r.currency, r.principal_minor::text, r.created_at, r.completed_at
+                 FROM app.refund_orders r WHERE r.id = $1 AND $2::uuid IS NOT NULL`,
+      CASH_DEPOSIT: `SELECT c.kind, c.status, c.currency, c.principal_minor::text, c.receipt_number,
+                            c.created_at, c.completed_at
+                       FROM app.cash_operations c WHERE c.id = $1 AND $2::uuid IS NOT NULL`,
+      SALARY: `SELECT i.status, i.currency, i.net_minor::text, i.period, i.paid_at
+                 FROM app.payroll_items i WHERE i.id = $1 AND $2::uuid IS NOT NULL`,
+    };
+    subjectSql['CASH_WITHDRAWAL'] = subjectSql['CASH_DEPOSIT']!;
+    const subject: Record<string, unknown> | null =
+      r.subject_id && subjectSql[r.subject_kind]
+        ? ((
+            await db.query<Record<string, unknown>>(subjectSql[r.subject_kind]!, [
+              r.subject_id,
+              r.customer_user_id,
+            ])
+          ).rows[0] ?? null)
+        : null;
+    const messages = await db.query<{ from_staff: boolean; body: string; created_at: Date }>(
+      `SELECT from_staff, body, created_at FROM app.support_messages
+        WHERE case_id = $1 ORDER BY created_at, id`,
+      [id],
+    );
+    const person = await this.person(db, r.customer_user_id);
+    const iso2 = (v: unknown) => (v instanceof Date ? v.toISOString() : v);
+    return {
+      reference: r.reference,
+      topic: r.topic,
+      subject_kind: r.subject_kind,
+      subject_id: r.subject_id,
+      subject: subject
+        ? Object.fromEntries(Object.entries(subject).map(([k, v]) => [k, iso2(v)]))
+        : null,
+      currency: (subject as { currency?: string } | null)?.currency ?? null,
+      assigned_to: r.assigned_name,
+      customer: person
+        ? { display_name: person.display_name, account_number: person.account_number }
+        : null,
+      messages: messages.rows.map((m) => ({
+        by_staff: m.from_staff,
+        body: m.body,
+        at: m.created_at.toISOString(),
       })),
       created_at: r.created_at.toISOString(),
     };
@@ -1148,6 +1404,15 @@ const QUEUE_SQL: Record<CaseType, string> = {
       FROM app.data_rights_requests r
      WHERE r.status = 'OPEN'
      ORDER BY r.created_at`,
+  SUPPORT: `
+    SELECT 'SUPPORT' AS case_type, s.id AS case_id, s.reference, s.status,
+           s.topic || ':' || s.subject_kind AS label, NULL::text AS currency,
+           NULL::text AS amount_minor, m.display_name AS assigned_to,
+           NULL::uuid AS pending_request_id, s.created_at AS created, s.customer_user_id AS customer
+      FROM app.support_cases s
+      LEFT JOIN app.staff_members m ON m.user_id = s.assigned_to
+     WHERE s.status <> 'CLOSED'
+     ORDER BY s.status = 'ANSWERED', s.created_at`,
   DISPUTE: `
     SELECT 'DISPUTE' AS case_type, d.id AS case_id, d.reference, d.status, d.category AS label,
            coalesce(d.currency, c.currency) AS currency,
