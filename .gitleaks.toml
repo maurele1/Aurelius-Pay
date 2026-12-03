@@ -1,0 +1,11 @@
+# Secret scan of the CI (spec ch. 22). Default gitleaks rules, plus a short allowlist of
+# throwaway values that are documented as not secret. Never add a real secret here: rotate it
+# (docs/runbooks/incident-key-leak.md).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented throwaway values"
+paths = [
+  '''pnpm-lock\.yaml''',
+]

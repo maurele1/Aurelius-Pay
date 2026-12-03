@@ -47,3 +47,29 @@ jobs:
       - run: pnpm build
       # Includes tests/financial (ledger invariants and concurrency) against PostgreSQL 17.
       - run: pnpm test
+
+  # Spec ch. 22 "Déploiement": dependency check and secret search on every change.
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # Fails on any known high or critical advisory in the dependency tree (dev tools included).
+      - run: pnpm audit --audit-level high
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Scans the whole git history; findings are redacted in the log. See .gitleaks.toml.
+      - name: gitleaks
+        run: >-
+          docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.28.0
+          git --redact --verbose --config /repo/.gitleaks.toml /repo
