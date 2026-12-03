@@ -32,6 +32,7 @@ Values used while a decision is open. Each one is simulation-only and must be re
 
 | Placeholder | Where | Waiting on | Since |
 |-------------|-------|-----------|-------|
+| Dashboard: cash-reduction indicators `NOT_DEFINED` (periods to decide), duplicate events absorbed `NOT_MEASURED` (replays not counted) (ADR-0025) | `services/api/src/operations/dashboard.service.ts` | Marc (product, indicator periods) | 2026-12-03 |
 | Emergency stop roles: FRAUD or FINANCE stops a circuit alone; FINANCE prepares and FRAUD approves its reopening (ADR-0024) | `services/api/src/operations/circuits.service.ts`, `database/migrations/0023_circuit_stops.sql` | Marc (operations organization) | 2026-12-03 |
 | Support cases: 5 not closed per person, 30 customer messages per case (product limits, ADR-0023); response times not configured | `services/api/src/support/support.policy.ts` | Marc (product), DEC-17 | 2026-12-03 |
 | Dispute response times and recourse wording: not configured, `GET /v1/disputes/categories` reports `response_time.status = NOT_CONFIGURED` (ADR-0022) | `services/api/src/agents/disputes.policy.ts` | DEC-17 (complaints) | 2026-12-03 |
@@ -157,3 +158,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0022 — Disputes about payments and compromised accounts](ADR-0022-payment-disputes.md)
 - [ADR-0023 — Support cases from any operation](ADR-0023-support-cases.md)
 - [ADR-0024 — Emergency stop per circuit](ADR-0024-circuit-stops.md)
+- [ADR-0025 — Business and security dashboard](ADR-0025-dashboard.md)

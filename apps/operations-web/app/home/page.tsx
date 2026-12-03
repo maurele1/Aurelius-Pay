@@ -41,6 +41,15 @@ export default function HomePage() {
                 <Link href="/requests">{t('home.auditor')}</Link>
               </p>
             ) : null}
+            {['FINANCE', 'FRAUD', 'COMPLIANCE', 'AUDITOR'].some((r) =>
+              me.roles.includes(r as never),
+            ) ? (
+              <p>
+                <Link href="/dashboard" data-testid="dashboard-link">
+                  {t('nav.dashboard')}
+                </Link>
+              </p>
+            ) : null}
             {['FINANCE', 'COMPLIANCE', 'AUDITOR'].some((r) => me.roles.includes(r as never)) ? (
               <section className="card" data-testid="finance-links">
                 <h3>{t('home.finance')}</h3>
