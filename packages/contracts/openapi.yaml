@@ -4038,6 +4038,27 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/dashboard:
+    get:
+      operationId: opsDashboard
+      summary: >
+        Business and security indicators for a period of business dates in Douala (1 to 366 days),
+        spec ch. 24, ADR-0025. Counts, rates (basis points) and durations only: no person, account
+        number or individual amount. Money figures stay in /v1/ops/finance/revenue. What is not
+        measured yet says so (NOT_DEFINED, NOT_MEASURED). Audited (OPS_DASHBOARD_VIEWED). FINANCE,
+        FRAUD, COMPLIANCE, AUDITOR.
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Dashboard
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpsDashboard' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /v1/ops/pricing/rules:
     get:
       operationId: opsPricingRules
@@ -6499,6 +6520,186 @@ components:
         can_cancel: { type: boolean }
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+    AgeBuckets:
+      type: object
+      required: [under_1h, under_24h, over_24h]
+      properties:
+        under_1h: { type: integer }
+        under_24h: { type: integer }
+        over_24h: { type: integer }
+    OpsDashboard:
+      type: object
+      required: [from, to, business, security, simulation]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        business:
+          type: object
+          required:
+            [
+              persons_created,
+              accounts_created,
+              verified_accounts,
+              active_users,
+              repeat_users,
+              retention,
+              merchants_collecting,
+              payments,
+              agents,
+              cash_reduction,
+            ]
+          properties:
+            persons_created: { type: integer }
+            accounts_created: { type: integer }
+            verified_accounts:
+              { type: integer, description: Personal accounts verified at the end of the period }
+            active_users:
+              { type: integer, description: People with at least one completed debit in the period }
+            repeat_users: { type: integer, description: Active people with two debits or more }
+            retention:
+              type: object
+              required: [active_previous_period, still_active, rate_bp]
+              properties:
+                active_previous_period: { type: integer }
+                still_active: { type: integer }
+                rate_bp: { type: [integer, 'null'] }
+            merchants_collecting: { type: integer }
+            payments:
+              type: array
+              items:
+                type: object
+                required:
+                  [
+                    kind,
+                    created,
+                    completed,
+                    failed,
+                    abandoned,
+                    in_progress,
+                    success_rate_bp,
+                    execution_seconds,
+                  ]
+                properties:
+                  kind: { type: string }
+                  created: { type: integer }
+                  completed: { type: integer }
+                  failed: { type: integer }
+                  abandoned: { type: integer }
+                  in_progress: { type: integer }
+                  success_rate_bp: { type: [integer, 'null'] }
+                  execution_seconds:
+                    oneOf:
+                      - type: object
+                        required: [p50, p95]
+                        properties:
+                          p50: { type: integer }
+                          p95: { type: integer }
+                      - type: 'null'
+            agents:
+              type: object
+              required:
+                [
+                  points_active,
+                  points_serving,
+                  tills_open_now,
+                  deposits,
+                  withdrawals_completed,
+                  withdrawals_not_served,
+                  withdrawal_service_rate_bp,
+                  delivery_seconds_p50,
+                ]
+              properties:
+                points_active: { type: integer }
+                points_serving: { type: integer }
+                tills_open_now: { type: integer }
+                deposits: { type: integer }
+                withdrawals_completed: { type: integer }
+                withdrawals_not_served: { type: integer }
+                withdrawal_service_rate_bp: { type: [integer, 'null'] }
+                delivery_seconds_p50: { type: [integer, 'null'] }
+            cash_reduction: { type: string, enum: [NOT_DEFINED] }
+        security:
+          type: object
+          required:
+            [
+              uncertain_now,
+              reconciliation_open,
+              risk_decisions,
+              reviews,
+              pins_now,
+              recoveries,
+              disputes,
+              disputes_by_point,
+              duplicates_absorbed,
+              circuits_stopped,
+            ]
+          properties:
+            uncertain_now:
+              type: object
+              required: [payments, cash_withdrawals]
+              properties:
+                payments: { $ref: '#/components/schemas/AgeBuckets' }
+                cash_withdrawals: { $ref: '#/components/schemas/AgeBuckets' }
+            reconciliation_open:
+              type: object
+              required: [on_time, overdue]
+              properties:
+                on_time: { type: integer }
+                overdue: { type: integer }
+            risk_decisions:
+              type: object
+              required: [allowed, step_up, held_for_review, denied]
+              properties:
+                allowed: { type: integer }
+                step_up: { type: integer }
+                held_for_review: { type: integer }
+                denied: { type: integer }
+            reviews:
+              type: object
+              required: [let_through, refused]
+              properties:
+                let_through:
+                  { type: integer, description: Held then let through (possible false positives) }
+                refused: { type: integer }
+            pins_now:
+              type: object
+              required: [locked, blocked]
+              properties:
+                locked: { type: integer }
+                blocked: { type: integer }
+            recoveries:
+              type: array
+              items:
+                type: object
+                required: [method, status, count]
+                properties:
+                  method: { type: string }
+                  status: { type: string }
+                  count: { type: integer }
+            disputes:
+              type: array
+              items:
+                type: object
+                required: [category, opened, still_open]
+                properties:
+                  category: { type: string }
+                  opened: { type: integer }
+                  still_open: { type: integer }
+            disputes_by_point:
+              type: array
+              items:
+                type: object
+                required: [point_id, name, city, count]
+                properties:
+                  point_id: { type: string, format: uuid }
+                  name: { type: string }
+                  city: { type: string }
+                  count: { type: integer }
+            duplicates_absorbed: { type: string, enum: [NOT_MEASURED] }
+            circuits_stopped:
+              type: array
+              items: { $ref: '#/components/schemas/Circuit' }
+        simulation: { type: boolean }
     Circuit:
       type: string
       enum:

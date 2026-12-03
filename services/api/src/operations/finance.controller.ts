@@ -11,6 +11,7 @@ import {
 import { uuid } from '../common/schemas.js';
 import { parseBody } from '../common/validation.js';
 import { AuditViewerService } from './audit-viewer.service.js';
+import { DashboardService } from './dashboard.service.js';
 import { FinanceService } from './finance.service.js';
 import { RevenueService } from './revenue.service.js';
 
@@ -63,6 +64,7 @@ export class FinanceController {
     private readonly finance: FinanceService,
     private readonly viewer: AuditViewerService,
     private readonly revenue: RevenueService,
+    private readonly dashboard: DashboardService,
   ) {}
 
   /** Revenue for a period of business dates (TC-E09): customer funds and taxes kept apart. */
@@ -75,6 +77,23 @@ export class FinanceController {
   ) {
     const input = parseBody(revenueSchema, query);
     return this.revenue.report(
+      requireSession(principal).userId,
+      input.from,
+      input.to,
+      correlationId,
+    );
+  }
+
+  /** Business and security indicators for a period (spec ch. 24): counts and rates, no person. */
+  @Get('dashboard')
+  @Access('operations-session')
+  dashboardReport(
+    @Query() query: unknown,
+    @CurrentPrincipal() principal: Principal,
+    @CorrelationId() correlationId: string | null,
+  ) {
+    const input = parseBody(revenueSchema, query);
+    return this.dashboard.report(
       requireSession(principal).userId,
       input.from,
       input.to,

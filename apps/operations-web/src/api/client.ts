@@ -116,6 +116,7 @@ export type NewOpsRequest =
 /** Emergency stop per circuit (ADR-0024). */
 export type Circuit = Schemas['Circuit'];
 export type CircuitState = Schemas['CircuitState'];
+export type OpsDashboard = Schemas['OpsDashboard'];
 export interface CircuitEvent {
   action: 'STOP' | 'REOPEN';
   reason: string;
@@ -315,6 +316,13 @@ export class Api {
   }
   stopCircuit(circuit: Circuit, reason: string) {
     return this.send<CircuitState>('POST', `/ops/circuits/${circuit}/stop`, { body: { reason } });
+  }
+
+  dashboard(from: string, to: string) {
+    return this.send<OpsDashboard>(
+      'GET',
+      `/ops/dashboard?${new URLSearchParams({ from, to }).toString()}`,
+    );
   }
 
   // ---- finance and audit (ADR-0015) ----

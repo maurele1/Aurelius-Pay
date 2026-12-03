@@ -2274,6 +2274,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ops/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Business and security indicators for a period of business dates in Douala (1 to 366 days), spec ch. 24, ADR-0025. Counts, rates (basis points) and durations only: no person, account number or individual amount. Money figures stay in /v1/ops/finance/revenue. What is not measured yet says so (NOT_DEFINED, NOT_MEASURED). Audited (OPS_DASHBOARD_VIEWED). FINANCE, FRAUD, COMPLIANCE, AUDITOR. */
+        get: operations["opsDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ops/pricing/rules": {
         parameters: {
             query?: never;
@@ -3816,6 +3833,104 @@ export interface components {
             expires_at: string;
             /** Format: date-time */
             created_at: string;
+        };
+        AgeBuckets: {
+            under_1h: number;
+            under_24h: number;
+            over_24h: number;
+        };
+        OpsDashboard: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            business: {
+                persons_created: number;
+                accounts_created: number;
+                /** @description Personal accounts verified at the end of the period */
+                verified_accounts: number;
+                /** @description People with at least one completed debit in the period */
+                active_users: number;
+                /** @description Active people with two debits or more */
+                repeat_users: number;
+                retention: {
+                    active_previous_period: number;
+                    still_active: number;
+                    rate_bp: number | null;
+                };
+                merchants_collecting: number;
+                payments: {
+                    kind: string;
+                    created: number;
+                    completed: number;
+                    failed: number;
+                    abandoned: number;
+                    in_progress: number;
+                    success_rate_bp: number | null;
+                    execution_seconds: {
+                        p50: number;
+                        p95: number;
+                    } | null;
+                }[];
+                agents: {
+                    points_active: number;
+                    points_serving: number;
+                    tills_open_now: number;
+                    deposits: number;
+                    withdrawals_completed: number;
+                    withdrawals_not_served: number;
+                    withdrawal_service_rate_bp: number | null;
+                    delivery_seconds_p50: number | null;
+                };
+                /** @enum {string} */
+                cash_reduction: "NOT_DEFINED";
+            };
+            security: {
+                uncertain_now: {
+                    payments: components["schemas"]["AgeBuckets"];
+                    cash_withdrawals: components["schemas"]["AgeBuckets"];
+                };
+                reconciliation_open: {
+                    on_time: number;
+                    overdue: number;
+                };
+                risk_decisions: {
+                    allowed: number;
+                    step_up: number;
+                    held_for_review: number;
+                    denied: number;
+                };
+                reviews: {
+                    /** @description Held then let through (possible false positives) */
+                    let_through: number;
+                    refused: number;
+                };
+                pins_now: {
+                    locked: number;
+                    blocked: number;
+                };
+                recoveries: {
+                    method: string;
+                    status: string;
+                    count: number;
+                }[];
+                disputes: {
+                    category: string;
+                    opened: number;
+                    still_open: number;
+                }[];
+                disputes_by_point: {
+                    /** Format: uuid */
+                    point_id: string;
+                    name: string;
+                    city: string;
+                    count: number;
+                }[];
+                /** @enum {string} */
+                duplicates_absorbed: "NOT_MEASURED";
+                circuits_stopped: components["schemas"]["Circuit"][];
+            };
+            simulation: boolean;
         };
         /** @enum {string} */
         Circuit: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "GROUP_CONTRIBUTION" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL";
@@ -8860,6 +8975,32 @@ export interface operations {
                         currencies: components["schemas"]["RevenueByCurrency"][];
                         simulation: boolean;
                     };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    opsDashboard: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dashboard */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsDashboard"];
                 };
             };
             400: components["responses"]["Error"];
