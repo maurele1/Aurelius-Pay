@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { agentShop, deposit, fundFloat, openTill } from './agents-harness.js';
 import { bearer, signUpActive, useApi } from './harness.js';
 import { seedStaff, type StaffUser } from './ops-harness.js';
-import { fund, order, pay, quote } from './payments-harness.js';
+import { fund, idem, lookup, order, pay, quote } from './payments-harness.js';
 
 /**
  * The business and security dashboard (spec ch. 24, ADR-0025), through the API. Its counts are
@@ -37,6 +38,27 @@ describe('business and security dashboard', () => {
     }
     // Quoted and ordered, never authorized: in progress, not a failure.
     await order(http, payer, (await quote(http, payer, payee, '500')).quote_id);
+    // The same quote request sent twice with one key: the second one runs nothing.
+    const key = idem();
+    const body = {
+      payer_account_id: payer.accountId,
+      beneficiary_lookup_id: await lookup(http, payer, payee),
+      amount_minor: '700',
+      currency: 'XAF',
+    };
+    const first = await http()
+      .post('/v1/payment-quotes')
+      .set(bearer(payer.accessToken))
+      .set(key)
+      .send(body)
+      .expect(201);
+    const again = await http()
+      .post('/v1/payment-quotes')
+      .set(bearer(payer.accessToken))
+      .set(key)
+      .send(body)
+      .expect(201);
+    expect(again.body.quote_id).toBe(first.body.quote_id);
 
     const res = await dashboard(fraud).expect(200);
     expect(res.body.business.persons_created - before.persons_created).toBe(2);
@@ -44,7 +66,24 @@ describe('business and security dashboard', () => {
     expect(res.body.business).toMatchObject({
       active_users: 1,
       repeat_users: 1,
-      cash_reduction: 'NOT_DEFINED',
+    });
+    // Test funds are booked directly, not deposited: nothing entered from outside this month.
+    const month = today().slice(0, 7);
+    expect(res.body.business.cash_reduction).toMatchObject({
+      period: 'MONTH',
+      currency: 'XAF',
+      merchant_withdrawals: 'NOT_AVAILABLE',
+    });
+    expect(
+      (res.body.business.cash_reduction.months as { month: string }[]).find(
+        (m) => m.month === month,
+      ),
+    ).toMatchObject({
+      entries: 0,
+      withdrawals: 0,
+      electronic_payments: 2,
+      cash_out_rate_bp: null,
+      electronic_use_rate_bp: null,
     });
     const transfers = (res.body.business.payments as { kind: string }[]).find(
       (p) => p.kind === 'INTERNAL_TRANSFER',
@@ -57,7 +96,7 @@ describe('business and security dashboard', () => {
       success_rate_bp: 10_000,
     });
     expect(res.body.security).toMatchObject({
-      duplicates_absorbed: 'NOT_MEASURED',
+      duplicates_absorbed: { replayed: 1, refused_while_running: 0 },
       circuits_stopped: [],
       reconciliation_open: { on_time: 0, overdue: 0 },
     });
@@ -76,6 +115,38 @@ describe('business and security dashboard', () => {
       [fraud.userId],
     );
     expect(rows).toHaveLength(2);
+    // The repeat is kept with its route and time only: never the person or the key.
+    const replays = await ctx.owner.query<Record<string, unknown>>(
+      'SELECT * FROM app.idempotency_replays',
+    );
+    expect(replays.rows).toHaveLength(1);
+    expect(Object.keys(replays.rows[0]!).sort()).toEqual(['at', 'id', 'outcome', 'route']);
+  });
+
+  it('cash reduction: a deposit enters once, then its use is compared with it', async () => {
+    const thisMonth = async () =>
+      (
+        (await dashboard(fraud).expect(200)).body.business.cash_reduction.months as {
+          month: string;
+          entries: number;
+          electronic_payments: number;
+          electronic_use_rate_bp: number | null;
+        }[]
+      ).find((m) => m.month === today().slice(0, 7))!;
+    const before = await thisMonth();
+    const shop = await agentShop(http);
+    await fundFloat(http, shop.owner, shop.orgId, '50000');
+    const tillId = await openTill(http, shop.owner, shop.pointId);
+    const customer = await signUpActive(http);
+    const payee = await signUpActive(http);
+    expect((await deposit(http, shop.owner, tillId, customer, '20000')).status).toBe(201);
+    expect((await pay(http, customer, payee, '5000')).res.body.status).toBe('COMPLETED');
+
+    const after = await thisMonth();
+    // The agent's float is not a second entry: only the deposit counts.
+    expect(after.entries - before.entries).toBe(1);
+    expect(after.electronic_payments - before.electronic_payments).toBe(1);
+    expect(after.electronic_use_rate_bp).toBeGreaterThan(0);
   });
 
   it('is for finance, fraud, compliance and audit, over 1 to 366 days', async () => {

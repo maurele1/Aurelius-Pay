@@ -2281,7 +2281,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Business and security indicators for a period of business dates in Douala (1 to 366 days), spec ch. 24, ADR-0025. Counts, rates (basis points) and durations only: no person, account number or individual amount. Money figures stay in /v1/ops/finance/revenue. What is not measured yet says so (NOT_DEFINED, NOT_MEASURED). Audited (OPS_DASHBOARD_VIEWED). FINANCE, FRAUD, COMPLIANCE, AUDITOR. */
+        /** Business and security indicators for a period of business dates in Douala (1 to 366 days), spec ch. 24, ADR-0025. Counts, rates (basis points) and durations only: no person, account number or individual amount. Money figures stay in /v1/ops/finance/revenue. Audited (OPS_DASHBOARD_VIEWED). FINANCE, FRAUD, COMPLIANCE, AUDITOR. */
         get: operations["opsDashboard"];
         put?: never;
         post?: never;
@@ -3882,8 +3882,23 @@ export interface components {
                     withdrawal_service_rate_bp: number | null;
                     delivery_seconds_p50: number | null;
                 };
-                /** @enum {string} */
-                cash_reduction: "NOT_DEFINED";
+                /** @description Per calendar month (Douala) touched by the period, in XAF. Entries are money coming from outside (cash deposits, settled bank fundings), counted once; rates compare withdrawals and personal electronic payments with those entries, without amounts. */
+                cash_reduction: {
+                    /** @enum {string} */
+                    period: "MONTH";
+                    currency: string;
+                    months: {
+                        month: string;
+                        entries: number;
+                        withdrawals: number;
+                        people_withdrawing: number;
+                        electronic_payments: number;
+                        cash_out_rate_bp: number | null;
+                        electronic_use_rate_bp: number | null;
+                    }[];
+                    /** @enum {string} */
+                    merchant_withdrawals: "NOT_AVAILABLE";
+                };
             };
             security: {
                 uncertain_now: {
@@ -3926,8 +3941,11 @@ export interface components {
                     city: string;
                     count: number;
                 }[];
-                /** @enum {string} */
-                duplicates_absorbed: "NOT_MEASURED";
+                /** @description Repeats of a financial request with the same Idempotency-Key that ran nothing. */
+                duplicates_absorbed: {
+                    replayed: number;
+                    refused_while_running: number;
+                };
                 circuits_stopped: components["schemas"]["Circuit"][];
             };
             simulation: boolean;

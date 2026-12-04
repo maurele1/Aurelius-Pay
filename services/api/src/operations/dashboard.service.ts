@@ -160,34 +160,78 @@ export class DashboardService {
           period,
         ),
       ]);
-    const [pins, recoveries, disputes, disputesByPoint, circuits] = await Promise.all([
-      this.pool.query<Row>(
-        `SELECT count(*) FILTER (WHERE locked_until > now() AND NOT blocked)::text AS locked,
+    const [pins, recoveries, disputes, disputesByPoint, circuits, replays, cash] =
+      await Promise.all([
+        this.pool.query<Row>(
+          `SELECT count(*) FILTER (WHERE locked_until > now() AND NOT blocked)::text AS locked,
                 count(*) FILTER (WHERE blocked)::text AS blocked
            FROM app.pin_verifiers`,
-      ),
-      this.pool.query<Row>(
-        `SELECT method, status, count(*)::text AS count FROM app.recovery_cases
+        ),
+        this.pool.query<Row>(
+          `SELECT method, status, count(*)::text AS count FROM app.recovery_cases
           WHERE created_at >= ${P} AND created_at < ${E} GROUP BY 1, 2 ORDER BY 1, 2`,
-        period,
-      ),
-      this.pool.query<Row>(
-        `SELECT category, count(*)::text AS opened,
+          period,
+        ),
+        this.pool.query<Row>(
+          `SELECT category, count(*)::text AS opened,
                 count(*) FILTER (WHERE status IN ('OPEN', 'UNDER_REVIEW'))::text AS still_open
            FROM app.disputes WHERE created_at >= ${P} AND created_at < ${E}
           GROUP BY 1 ORDER BY 1`,
-        period,
-      ),
-      // Complaints per agent point: business names, never the customer.
-      this.pool.query<Row>(
-        `SELECT d.agent_point_id AS point_id, l.name, l.city, count(*)::text AS count
+          period,
+        ),
+        // Complaints per agent point: business names, never the customer.
+        this.pool.query<Row>(
+          `SELECT d.agent_point_id AS point_id, l.name, l.city, count(*)::text AS count
            FROM app.disputes d JOIN app.merchant_locations l ON l.id = d.agent_point_id
           WHERE d.created_at >= ${P} AND d.created_at < ${E}
           GROUP BY 1, 2, 3 ORDER BY count(*) DESC, l.name LIMIT 20`,
-        period,
-      ),
-      this.pool.query<Row>(`SELECT circuit FROM app.circuits WHERE stopped ORDER BY circuit`),
-    ]);
+          period,
+        ),
+        this.pool.query<Row>(`SELECT circuit FROM app.circuits WHERE stopped ORDER BY circuit`),
+        // Repeats of a financial request that ran nothing (same Idempotency-Key).
+        this.pool.query<Row>(
+          `SELECT outcome, count(*)::text AS count FROM app.idempotency_replays
+          WHERE at >= ${P} AND at < ${E} GROUP BY 1`,
+          period,
+        ),
+        // Cash reduction per whole calendar month touched by the period (Douala), in XAF. Money
+        // enters once, from outside: cash deposits and settled bank fundings. Transfers inside
+        // the system are uses, never new entries, so the same money is not counted twice.
+        this.pool.query<Row>(
+          `WITH months AS (
+           SELECT m::date AS month,
+                  (m::timestamp AT TIME ZONE 'Africa/Douala') AS starts,
+                  ((m + interval '1 month')::timestamp AT TIME ZONE 'Africa/Douala') AS ends
+             FROM generate_series(date_trunc('month', $1::date), date_trunc('month', $2::date),
+                                  interval '1 month') AS m),
+         flows AS (
+           SELECT 'ENTRY' AS kind, principal_minor AS amount, completed_at AS at, NULL::uuid AS who
+             FROM app.cash_operations
+            WHERE kind = 'DEPOSIT' AND status = 'COMPLETED' AND currency = 'XAF'
+           UNION ALL
+           SELECT 'ENTRY', amount_minor, settled_at, NULL
+             FROM app.funding_requests WHERE status = 'SETTLED' AND currency = 'XAF'
+           UNION ALL
+           SELECT 'WITHDRAWAL', c.principal_minor, c.completed_at, pa.user_id
+             FROM app.cash_operations c JOIN app.payment_accounts pa ON pa.id = c.customer_account_id
+            WHERE c.kind = 'WITHDRAWAL' AND c.status = 'COMPLETED' AND c.currency = 'XAF'
+           UNION ALL
+           SELECT 'PAYMENT', o.principal_minor, o.completed_at, NULL
+             FROM app.payment_orders o JOIN app.payment_accounts pa ON pa.id = o.payer_account_id
+            WHERE o.status = 'COMPLETED' AND o.currency = 'XAF' AND pa.organization_id IS NULL)
+         SELECT to_char(m.month, 'YYYY-MM') AS month,
+                count(f.kind) FILTER (WHERE f.kind = 'ENTRY')::text AS entries,
+                coalesce(sum(f.amount) FILTER (WHERE f.kind = 'ENTRY'), 0)::text AS entered,
+                count(f.kind) FILTER (WHERE f.kind = 'WITHDRAWAL')::text AS withdrawals,
+                coalesce(sum(f.amount) FILTER (WHERE f.kind = 'WITHDRAWAL'), 0)::text AS withdrawn,
+                count(DISTINCT f.who) FILTER (WHERE f.kind = 'WITHDRAWAL')::text AS people_withdrawing,
+                count(f.kind) FILTER (WHERE f.kind = 'PAYMENT')::text AS payments,
+                coalesce(sum(f.amount) FILTER (WHERE f.kind = 'PAYMENT'), 0)::text AS paid
+           FROM months m LEFT JOIN flows f ON f.at >= m.starts AND f.at < m.ends
+          GROUP BY m.month ORDER BY m.month`,
+          period,
+        ),
+      ]);
 
     const p = people.rows[0]!;
     const kinds = [...new Set(payments.rows.map((r) => r['kind']!))].sort();
@@ -257,8 +301,28 @@ export class DashboardService {
           delivery_seconds_p50:
             a['delivery_p50'] === null ? null : Math.round(n(a['delivery_p50'])),
         },
-        // Spec ch. 24 asks for unique flows over defined periods; those periods are not decided.
-        cash_reduction: 'NOT_DEFINED' as const,
+        // Spec ch. 24, by calendar month (confirmed by Marc, 2026-12-04). Rates compare volumes
+        // without showing them; a rate above 100 % spends money that entered in earlier months.
+        cash_reduction: {
+          period: 'MONTH' as const,
+          currency: 'XAF',
+          months: cash.rows.map((m) => {
+            const entered = BigInt(m['entered'] ?? '0');
+            const share = (part: string | null | undefined) =>
+              entered > 0n ? Number((BigInt(part ?? '0') * 10_000n) / entered) : null;
+            return {
+              month: m['month'],
+              entries: n(m['entries']),
+              withdrawals: n(m['withdrawals']),
+              people_withdrawing: n(m['people_withdrawing']),
+              electronic_payments: n(m['payments']),
+              cash_out_rate_bp: share(m['withdrawn']),
+              electronic_use_rate_bp: share(m['paid']),
+            };
+          }),
+          // No circuit lets a merchant take cash out yet.
+          merchant_withdrawals: 'NOT_AVAILABLE' as const,
+        },
       },
       security: {
         uncertain_now: {
@@ -293,8 +357,12 @@ export class DashboardService {
           city: r['city'],
           count: n(r['count']),
         })),
-        // Replays answered from the idempotency store are not counted yet.
-        duplicates_absorbed: 'NOT_MEASURED' as const,
+        duplicates_absorbed: {
+          replayed: n(replays.rows.find((r) => r['outcome'] === 'REPLAYED')?.['count']),
+          refused_while_running: n(
+            replays.rows.find((r) => r['outcome'] === 'IN_PROGRESS')?.['count'],
+          ),
+        },
         circuits_stopped: circuits.rows.map((r) => r['circuit']),
       },
       simulation: this.config.appEnv !== 'production',

@@ -32,10 +32,19 @@
      reconciliation gaps on time or overdue, risk decisions by outcome (denied = blocked
      attempts), reviews let through (possible false positives) or refused, PINs locked now,
      account recoveries, claims by category and by agent point, circuits stopped (ADR-0024).
-5. **Not measured yet, said so.** The cash-reduction indicators need periods that are not decided
-   (`cash_reduction: NOT_DEFINED`). Duplicate events absorbed are not counted: replays answered
-   from the idempotency store leave no trace (`duplicates_absorbed: NOT_MEASURED`). Both are in
-   the placeholders table until decided.
+5. **Cash reduction, by calendar month** (confirmed by Marc, 2026-12-04). For each month the
+   period touches, in XAF: entries are money coming from outside, counted once (completed cash
+   deposits and settled employer bank fundings; an agent's float is not a second entry, and a
+   transfer inside the system is a use, never a new entry). Against the money that entered, the
+   dashboard compares customer cash withdrawals (count, people, rate) and personal electronic
+   payments (count, rate). Rates only, no amounts; above 100 % the month spends money that entered
+   earlier. Merchant withdrawals are `NOT_AVAILABLE`: no circuit lets a merchant take cash out yet.
+   A first merchant payment is never read as lasting circulation (spec ch. 24).
+6. **Duplicate requests absorbed** (confirmed by Marc, 2026-12-04). Each repeat of a financial
+   request with the same Idempotency-Key that runs nothing is written in the append-only
+   `app.idempotency_replays` (migration 0024) with the route, the outcome (`REPLAYED` with the
+   stored response, or `IN_PROGRESS` refused while the first one still runs) and the time: never
+   the person, the key or the body. The dashboard counts both for the period.
 
 ## Consequences
 

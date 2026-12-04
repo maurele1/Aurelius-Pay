@@ -31,6 +31,7 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 | Choice | Where | Confirmed by | Date |
 |--------|-------|--------------|------|
 | Emergency stop roles: FRAUD or FINANCE stops a circuit alone; FINANCE prepares and FRAUD approves its reopening (ADR-0024) | `services/api/src/operations/circuits.service.ts`, `database/migrations/0023_circuit_stops.sql` | Marc | 2026-12-03 |
+| Dashboard indicators: cash reduction per calendar month (entries counted once, withdrawals and electronic payments compared with them) and duplicate requests absorbed counted from repeats with the same Idempotency-Key (ADR-0025) | `services/api/src/operations/dashboard.service.ts`, `database/migrations/0024_dashboard_indicators.sql` | Marc | 2026-12-04 |
 
 ## Placeholders currently in code
 
@@ -38,7 +39,6 @@ Values used while a decision is open. Each one is simulation-only and must be re
 
 | Placeholder | Where | Waiting on | Since |
 |-------------|-------|-----------|-------|
-| Dashboard: cash-reduction indicators `NOT_DEFINED` (periods to decide), duplicate events absorbed `NOT_MEASURED` (replays not counted) (ADR-0025) | `services/api/src/operations/dashboard.service.ts` | Marc (product, indicator periods) | 2026-12-03 |
 | Support cases: 5 not closed per person, 30 customer messages per case (product limits, ADR-0023); response times not configured | `services/api/src/support/support.policy.ts` | Marc (product), DEC-17 | 2026-12-03 |
 | Dispute response times and recourse wording: not configured, `GET /v1/disputes/categories` reports `response_time.status = NOT_CONFIGURED` (ADR-0022) | `services/api/src/agents/disputes.policy.ts` | DEC-17 (complaints) | 2026-12-03 |
 | Payment requests: 20 creation attempts per creator per hour, 3 open per creator and payer, expiry 24 h by default (5 min to 7 days) (ADR-0019) | `services/api/src/payment-requests/payment-requests.policy.ts` | Marc (product) | 2026-12-01 |

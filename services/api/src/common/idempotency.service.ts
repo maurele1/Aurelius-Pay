@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { PAYMENTS_POLICY } from '../payments/payments.policy.js';
 import { PG_POOL } from '../tokens.js';
 import { ApiError } from './api-error.js';
+import type { Queryable } from './audit.service.js';
 import { inTransaction } from './db.js';
 import { sha256Hex, stableStringify } from './stable-json.js';
 
@@ -60,6 +61,14 @@ export class IdempotencyService {
     return response;
   }
 
+  /** A repeated request that ran nothing (dashboard, ADR-0025): the route and the time only. */
+  private async absorbed(db: Queryable, route: string, outcome: 'REPLAYED' | 'IN_PROGRESS') {
+    await db.query('INSERT INTO app.idempotency_replays (route, outcome) VALUES ($1, $2)', [
+      route,
+      outcome,
+    ]);
+  }
+
   /** Returns a stored response to replay, or undefined when the caller now owns the key. */
   private async claim(
     userId: string,
@@ -96,9 +105,12 @@ export class IdempotencyService {
         );
       }
       if (row.status === 'COMPLETED') {
+        await this.absorbed(db, route, 'REPLAYED');
         return { status: row.response_status!, body: row.response_body };
       }
       if (row.status === 'IN_PROGRESS' && row.locked) {
+        // Counted outside this transaction, which the refusal rolls back.
+        await this.absorbed(this.pool, route, 'IN_PROGRESS');
         throw new ApiError('CONFLICT', 'The same request is still being processed');
       }
       await db.query(
