@@ -169,10 +169,41 @@ function Business({ d }: { d: OpsDashboard }) {
             {line('withdrawalsNotServed', b.agents.withdrawals_not_served)}
             {line('serviceRate', percent(b.agents.withdrawal_service_rate_bp))}
             {line('deliveryTime', seconds(b.agents.delivery_seconds_p50))}
-            {line('cashReduction', t('dashboard.notDefined'))}
           </tbody>
         </table>
       </div>
+
+      <h3>{t('dashboard.cashReduction')}</h3>
+      <p>{t('dashboard.cashHelp')}</p>
+      <div className="table">
+        <table data-testid="dashboard-cash">
+          <thead>
+            <tr>
+              <th>{t('dashboard.month')}</th>
+              <th>{t('dashboard.entries')}</th>
+              <th>{t('dashboard.withdrawals')}</th>
+              <th>{t('dashboard.peopleWithdrawing')}</th>
+              <th>{t('dashboard.electronicPayments')}</th>
+              <th>{t('dashboard.cashOutRate')}</th>
+              <th>{t('dashboard.electronicUseRate')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.cash_reduction.months.map((m) => (
+              <tr key={m.month} data-testid={`cash-${m.month}`}>
+                <td>{m.month}</td>
+                <td>{m.entries}</td>
+                <td>{m.withdrawals}</td>
+                <td>{m.people_withdrawing}</td>
+                <td>{m.electronic_payments}</td>
+                <td>{percent(m.cash_out_rate_bp)}</td>
+                <td>{percent(m.electronic_use_rate_bp)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>{t('dashboard.merchantWithdrawals')}</p>
     </section>
   );
 }
@@ -243,7 +274,12 @@ function Security({ d }: { d: OpsDashboard }) {
             </tr>
             <tr>
               <th scope="row">{t('dashboard.duplicates')}</th>
-              <td>{t('dashboard.notMeasured')}</td>
+              <td data-testid="dashboard-duplicates">
+                {t('dashboard.duplicatesValue', {
+                  replayed: s.duplicates_absorbed.replayed,
+                  running: s.duplicates_absorbed.refused_while_running,
+                })}
+              </td>
             </tr>
           </tbody>
         </table>

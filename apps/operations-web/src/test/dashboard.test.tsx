@@ -42,7 +42,22 @@ const report = {
       withdrawal_service_rate_bp: 8000,
       delivery_seconds_p50: 240,
     },
-    cash_reduction: 'NOT_DEFINED',
+    cash_reduction: {
+      period: 'MONTH',
+      currency: 'XAF',
+      months: [
+        {
+          month: '2026-12',
+          entries: 4,
+          withdrawals: 2,
+          people_withdrawing: 2,
+          electronic_payments: 9,
+          cash_out_rate_bp: 3000,
+          electronic_use_rate_bp: 12500,
+        },
+      ],
+      merchant_withdrawals: 'NOT_AVAILABLE',
+    },
   },
   security: {
     uncertain_now: { payments: buckets(1, 0, 2), cash_withdrawals: buckets(0, 0, 0) },
@@ -60,7 +75,7 @@ const report = {
         count: 2,
       },
     ],
-    duplicates_absorbed: 'NOT_MEASURED',
+    duplicates_absorbed: { replayed: 3, refused_while_running: 1 },
     circuits_stopped: ['CASH_WITHDRAWAL'],
   },
 };
@@ -93,7 +108,7 @@ describe('business and security dashboard', () => {
     expect(within(business).getByTestId('payments-INTERNAL_TRANSFER').textContent).toContain(
       '94,7 %',
     );
-    expect(business.textContent).toContain('Pas encore défini');
+    expect(within(business).getByTestId('cash-2026-12').textContent).toContain('125 %');
     const security = screen.getByTestId('dashboard-security');
     expect(within(security).getByTestId('dashboard-circuits').textContent).toContain(
       'Retraits d’espèces',
@@ -105,7 +120,9 @@ describe('business and security dashboard', () => {
     expect(within(security).getByTestId('dashboard-points').textContent).toContain(
       'Agent Akwa, Douala : 2',
     );
-    expect(security.textContent).toContain('Pas encore mesuré');
+    expect(within(security).getByTestId('dashboard-duplicates').textContent).toBe(
+      '3 rejouées sans nouvel effet, 1 refusées pendant le traitement',
+    );
   });
 
   it('home links the dashboard for fraud, not for support', async () => {

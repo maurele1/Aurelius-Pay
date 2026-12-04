@@ -4044,8 +4044,7 @@ paths:
       summary: >
         Business and security indicators for a period of business dates in Douala (1 to 366 days),
         spec ch. 24, ADR-0025. Counts, rates (basis points) and durations only: no person, account
-        number or individual amount. Money figures stay in /v1/ops/finance/revenue. What is not
-        measured yet says so (NOT_DEFINED, NOT_MEASURED). Audited (OPS_DASHBOARD_VIEWED). FINANCE,
+        number or individual amount. Money figures stay in /v1/ops/finance/revenue. Audited (OPS_DASHBOARD_VIEWED). FINANCE,
         FRAUD, COMPLIANCE, AUDITOR.
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date } }
@@ -6617,7 +6616,39 @@ components:
                 withdrawals_not_served: { type: integer }
                 withdrawal_service_rate_bp: { type: [integer, 'null'] }
                 delivery_seconds_p50: { type: [integer, 'null'] }
-            cash_reduction: { type: string, enum: [NOT_DEFINED] }
+            cash_reduction:
+              type: object
+              description: >
+                Per calendar month (Douala) touched by the period, in XAF. Entries are money coming
+                from outside (cash deposits, settled bank fundings), counted once; rates compare
+                withdrawals and personal electronic payments with those entries, without amounts.
+              required: [period, currency, months, merchant_withdrawals]
+              properties:
+                period: { type: string, enum: [MONTH] }
+                currency: { type: string }
+                months:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      [
+                        month,
+                        entries,
+                        withdrawals,
+                        people_withdrawing,
+                        electronic_payments,
+                        cash_out_rate_bp,
+                        electronic_use_rate_bp,
+                      ]
+                    properties:
+                      month: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }
+                      entries: { type: integer }
+                      withdrawals: { type: integer }
+                      people_withdrawing: { type: integer }
+                      electronic_payments: { type: integer }
+                      cash_out_rate_bp: { type: [integer, 'null'] }
+                      electronic_use_rate_bp: { type: [integer, 'null'] }
+                merchant_withdrawals: { type: string, enum: [NOT_AVAILABLE] }
         security:
           type: object
           required:
@@ -6695,7 +6726,13 @@ components:
                   name: { type: string }
                   city: { type: string }
                   count: { type: integer }
-            duplicates_absorbed: { type: string, enum: [NOT_MEASURED] }
+            duplicates_absorbed:
+              type: object
+              description: Repeats of a financial request with the same Idempotency-Key that ran nothing.
+              required: [replayed, refused_while_running]
+              properties:
+                replayed: { type: integer }
+                refused_while_running: { type: integer }
             circuits_stopped:
               type: array
               items: { $ref: '#/components/schemas/Circuit' }
