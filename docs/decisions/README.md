@@ -6,11 +6,11 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 | ID | Decision | Status | Owner | Date | Notes |
 |----|----------|--------|-------|------|-------|
 | DEC-01 | Name, brand, domains | Proposed: AURELIUS PAY | Marc Aurèle Yetgang | | Check availability |
-| DEC-02 | PIN and attempt policy | Proposed: 6 digits, lockout after 5 | | | Security to validate |
-| DEC-03 | Batch payment authorization | Default: PIN per order | | | Batch mandate needs explicit decision |
-| DEC-04 | Account number format | Proposed: AP + CC + 14 digits + 2 check | | | Bank routing separate |
+| DEC-02 | PIN and attempt policy | Approved by owner: 6 digits, escalating lockout after 5 | Marc Aurèle Yetgang | 2026-12-05 | Independent security review still to confirm |
+| DEC-03 | Batch payment authorization | Approved by owner: PIN per order (no batch mandate) | Marc Aurèle Yetgang | 2026-12-05 | A batch mandate would need a new decision |
+| DEC-04 | Account number format | Approved by owner: AP + CC + 14 digits + 2 check | Marc Aurèle Yetgang | 2026-12-05 | Bank routing separate |
 | DEC-05 | Operating entity and partner bank | Open | | | Blocks any real money |
-| DEC-06 | Authentication and recovery | Proposed: passkeys, no SMS | | | Regulatory validation |
+| DEC-06 | Authentication and recovery | Approved by owner: passkeys, backup codes, no SMS | Marc Aurèle Yetgang | 2026-12-05 | Regulatory validation still to do |
 | DEC-07 | KYC levels and limits | Open | | | Per country and role |
 | DEC-08 | Fees and agent commissions | Open | | | |
 | DEC-09 | Tax rules and collector | Open | | | |
