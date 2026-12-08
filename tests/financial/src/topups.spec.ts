@@ -80,7 +80,7 @@ describe('top-up by mobile money', () => {
     expect((await notify(http, t)).body.outcome).toBe('MISMATCH');
     expect((await balanceOf(http, user)).available).toBe(0n);
     const kept = await ctx.owner.query<{ n: number }>(
-      "SELECT count(*)::int AS n FROM app.funding_notices WHERE reference = $1",
+      'SELECT count(*)::int AS n FROM app.funding_notices WHERE reference = $1',
       [t.reference],
     );
     expect(kept.rows[0]!.n).toBe(5);
@@ -91,7 +91,9 @@ describe('top-up by mobile money', () => {
     const user = await signUpActive(http);
     const t = await startedTopup(http, user, '7000');
     const results = await Promise.all(
-      Array.from({ length: 5 }, (_, i) => notify(http, t, { notice_id: `N-race-${t.reference}-${i}` })),
+      Array.from({ length: 5 }, (_, i) =>
+        notify(http, t, { notice_id: `N-race-${t.reference}-${i}` }),
+      ),
     );
     const outcomes = results.map((r) => r.body.outcome).sort();
     expect(outcomes.filter((o) => o === 'CREDITED')).toHaveLength(1);

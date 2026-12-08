@@ -289,7 +289,8 @@ export class TopupsService {
       );
       if (seen.rows[0]) {
         const s = seen.rows[0];
-        const { notice_id: _ignored, ...fields } = notice;
+        const fields: Record<string, unknown> = { ...notice };
+        delete fields.notice_id;
         if (stableStringify(JSON.parse(s.fields)) !== stableStringify(fields)) {
           throw new ApiError('IDEMPOTENCY_CONFLICT', 'Another notice has this identifier');
         }
@@ -521,4 +522,3 @@ function limitExceeded(limit: string, max: bigint): ApiError {
     max_minor: max.toString(),
   });
 }
-

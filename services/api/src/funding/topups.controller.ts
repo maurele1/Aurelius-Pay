@@ -88,7 +88,12 @@ export class TopupsController {
   ) {
     const session = requireSession(principal);
     const out = await this.idempotency.run(
-      { userId: session.userId, route: `POST /wallet-topups/${id}/start`, key, fingerprint: { id } },
+      {
+        userId: session.userId,
+        route: `POST /wallet-topups/${id}/start`,
+        key,
+        fingerprint: { id },
+      },
       async () => ({
         status: 200,
         body: await this.topups.start(session.userId, id, correlationId),
