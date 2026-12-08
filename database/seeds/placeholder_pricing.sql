@@ -178,3 +178,25 @@ VALUES ('FICTIONAL_TAX_ON_CONTRIBUTION_FEE', 1, 'CM', 'GROUP_CONTRIBUTION', 'XAF
   '2026-01-01T00:00:00Z', true,
   'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-11-29T00:00:00Z')
 ON CONFLICT (tax_code, version) DO NOTHING;
+
+-- Diaspora plan step 2 (ADR-0029, 2026-12-08, to be confirmed by Marc): a top-up by MTN MoMo or
+-- Orange Money is free for the customer in simulation, like a cash deposit. That is an explicit
+-- FICTIONAL rule at 0, never a missing rule read as zero. What the provider charges the platform is
+-- a partner cost, outside this rule. DEC-08, DEC-09 and DEC-11 remain open.
+INSERT INTO app.fee_rules (rule_code, version, operation_type, country, currency, channel,
+  min_amount_minor, max_amount_minor, fixed_minor, rate_bp, floor_minor, cap_minor, rounding,
+  effective_from, placeholder, justification, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_TOPUP_FEE', 1, 'WALLET_TOPUP', 'CM', 'XAF', 'APP',
+  1, NULL, 0, 0, 0, 0, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'PLACEHOLDER (simulation): a mobile money top-up is free for the customer. Not a real price (DEC-08).',
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-12-08T00:00:00Z')
+ON CONFLICT (rule_code, version) DO NOTHING;
+
+INSERT INTO app.tax_rules (tax_code, version, jurisdiction, operation_type, currency, legal_basis,
+  liable_party, collector, base, fixed_minor, rate_bp, threshold_minor, cap_minor, rounding,
+  effective_from, placeholder, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_TAX_ON_TOPUP_FEE', 1, 'CM', 'WALLET_TOPUP', 'XAF',
+  'PLACEHOLDER (simulation): fictional 10 % tax on the top-up fee (which is 0). No legal basis; not a real tax (DEC-09).',
+  'PAYER', 'FICTIONAL_COLLECTOR', 'FEE', 0, 1000, 0, NULL, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-12-08T00:00:00Z')
+ON CONFLICT (tax_code, version) DO NOTHING;

@@ -325,6 +325,7 @@ export const en: Messages = {
       CASH_WITHDRAWAL: 'Cash withdrawal',
       PAYROLL: 'Payroll',
       GROUP_CONTRIBUTION: 'Group contribution',
+      WALLET_TOPUP: 'Mobile money top-up',
       PROJECTION_MISMATCH: 'shown balance differs from the ledger',
       HOLD_MISMATCH: 'holds differ from the ledger',
       UNBALANCED_TRANSACTION: 'unbalanced transaction',

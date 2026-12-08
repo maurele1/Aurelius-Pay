@@ -94,6 +94,8 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Customer limits are consumed when a withdrawal reserves its funds and not given back on expiry or cancellation; a risk REVIEW refuses a withdrawal (ADR-0009) | `services/api/src/agents/withdrawals.service.ts` | DEC-07, DEC-10 | 2026-11-29 |
 | Dispute categories limited to cash (deposit not credited, cash not received, incorrect amount, uncertain delivery); no resolution delay promised, resolution by operations in Phase 8 | `database/migrations/0009_cash_withdrawals_disputes.sql` | Spec ch. 23, operations | 2026-11-29 |
 | Funding providers (MTN MoMo, Orange Money, card, corridor partner): SIMULATED connector, notices signed under `SIMULATED_FUNDING_KEY` (refused in production); the four methods of Cameroon seeded closed (ADR-0028) | `services/api/src/funding/funding.connector.ts`, `database/migrations/0027_funding_methods.sql` | DEC-11 (providers and corridor) | 2026-12-08 |
+| Mobile-money top-ups are free for the customer: FICTIONAL rules `FICTIONAL_TOPUP_FEE` (0) and `FICTIONAL_TAX_ON_TOPUP_FEE` (10 % of a 0 fee), to be confirmed by Marc; the operator's own charge is not modelled (ADR-0029) | `database/seeds/placeholder_pricing.sql` | DEC-08, DEC-09, DEC-11 | 2026-12-08 |
+| Top-up limits per country and currency, `CM:XAF`: 500 000 XAF per top-up, 1 000 000 XAF per day (account time zone), counted when the request is sent; top-up quote valid 5 min, 20 quotes per customer and hour, at most 3 waiting top-ups per account (ADR-0029) | `services/api/src/funding/topups.policy.ts` | DEC-07 (KYC limits), DEC-11 | 2026-12-08 |
 | Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
 | Payroll: FICTIONAL rules `FICTIONAL_PAYROLL_FEE` (100 XAF per paid line, paid by the employer) and `FICTIONAL_TAX_ON_PAYROLL_FEE` (10 % of the fee) (Phase 7 decision 4) | `database/seeds/placeholder_pricing.sql` | DEC-08, DEC-09 | 2026-11-29 |
 | Payroll file: at most 500 lines and 1 MB; an approved version stays payable 30 days (Phase 7 plan) | `services/api/src/payroll/payroll.policy.ts` | Product, operations | 2026-11-29 |
@@ -169,3 +171,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0026 — Names, partners, hosting and countries are configuration](ADR-0026-configurable-names-and-countries.md)
 - [ADR-0027 — Countries, partner bank, domain and hosting from the operations portal](ADR-0027-country-settings-in-the-portal.md)
 - [ADR-0028 — Funding methods per country (diaspora plan, step 1)](ADR-0028-funding-methods.md)
+- [ADR-0029 — Top-up by MTN MoMo and Orange Money (diaspora plan, step 2)](ADR-0029-mobile-money-topup.md)

@@ -530,6 +530,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/wallet-topups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's 20 latest started top-ups, newest first. */
+        get: operations["listWalletTopups"];
+        put?: never;
+        /** Top-up quote by MTN MoMo or Orange Money (ADR-0029): the server computes the fee, each tax and the total the payer pays on the provider's side. Nothing is started. The method must be open in the account's country (422 PRICING_NOT_CONFIGURED, component FUNDING_METHOD); LIMIT_EXCEEDED above the per-top-up limit. */
+        post: operations["createWalletTopup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wallet-topups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWalletTopup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wallet-topups/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts a quoted top-up: limits are checked and consumed under the account's lock (daily limit, pending top-ups), then the provider asks the payer to approve on the phone. The account is NOT credited here, nor when the app comes back: only the provider's verified notice credits it. 403 PERMISSION_DENIED (reason CIRCUIT_STOPPED) during an emergency stop; 422 QUOTE_EXPIRED; 202 PROVIDER_UNKNOWN if the provider did not accept it. */
+        post: operations["startWalletTopup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/simulated-funding/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** SIMULATION only (refused in production, disabled without SIMULATED_FUNDING_KEY): a simulated provider's notice about a top-up, signed in X-Simulated-Funding-Signature ("v1=" + hex HMAC-SHA256 of the canonical JSON). Every notice is kept. Only an exact match of a pending top-up (method, currency, total, provider reference) changes it: SUCCEEDED credits the account once on the ledger, FAILED records the failure. A resent notice is answered as before; another notice with the same identifier is IDEMPOTENCY_CONFLICT. */
+        post: operations["simulatedFundingNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/payment-quotes": {
         parameters: {
             query?: never;
@@ -2681,6 +2749,36 @@ export interface components {
             /** @example APCM •••• 4821 */
             account_number_masked: string;
         };
+        WalletTopup: {
+            /** Format: uuid */
+            wallet_topup_id: string;
+            reference: string;
+            /** Format: uuid */
+            payment_account_id: string;
+            /** @enum {string} */
+            method: "MTN_MOMO" | "ORANGE_MONEY";
+            /** @enum {string} */
+            status: "QUOTED" | "PENDING" | "SUCCEEDED" | "FAILED";
+            currency: string;
+            principal_minor: components["schemas"]["Amount"];
+            fee_minor: components["schemas"]["Amount"];
+            taxes: components["schemas"]["TaxLine"][];
+            tax_total_minor: components["schemas"]["Amount"];
+            total_minor: components["schemas"]["Amount"];
+            /** @description Masked */
+            payer_phone: string;
+            provider_reference: string | null;
+            credited: boolean;
+            /** Format: date-time */
+            quote_expires_at: string;
+            /** Format: date-time */
+            started_at: string | null;
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            simulation: boolean;
+        };
         TaxLine: {
             tax_code: string;
             rule_version: number;
@@ -4140,7 +4238,7 @@ export interface components {
             effective_from: string;
         };
         /** @enum {string} */
-        PricedOperation: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL" | "GROUP_CONTRIBUTION";
+        PricedOperation: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL" | "GROUP_CONTRIBUTION" | "WALLET_TOPUP";
         /** @description One currency's revenue for the period. Amounts are strings in minor units; customer_funds are balances at the end of the period (liabilities, not revenue). */
         RevenueByCurrency: {
             currency: string;
@@ -5240,6 +5338,178 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    listWalletTopups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Top-ups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        wallet_topups: components["schemas"]["WalletTopup"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createWalletTopup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    payment_account_id: string;
+                    /** @enum {string} */
+                    method: "MTN_MOMO" | "ORANGE_MONEY";
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                    /** @description E.164 wallet number */
+                    payer_phone: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Quote */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletTopup"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getWalletTopup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Top-up */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletTopup"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startWalletTopup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random key per payment intent, reused on retries (16-128 of A-Z a-z 0-9 _ -). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending top-up and what the payer does next */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletTopup"] & {
+                        next: {
+                            /** @enum {string} */
+                            kind: "APPROVE_ON_PHONE" | "HOSTED_PAGE";
+                            url?: string;
+                        };
+                    };
+                };
+            };
+            202: components["responses"]["Error"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    simulatedFundingNotice: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Simulated-Funding-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    notice_id: string;
+                    method: components["schemas"]["FundingMethod"];
+                    reference: string;
+                    provider_reference: string;
+                    /** @enum {string} */
+                    status: "SUCCEEDED" | "FAILED";
+                    currency: string;
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                };
+            };
+        };
+        responses: {
+            /** @description Outcome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "CREDITED" | "FAILED" | "UNMATCHED" | "MISMATCH";
+                        /** Format: uuid */
+                        wallet_topup_id: string | null;
+                        replayed: boolean;
+                        simulation: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     createPaymentQuote: {

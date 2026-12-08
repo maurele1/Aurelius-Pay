@@ -94,6 +94,11 @@ export class FundingMethodsService implements OnModuleInit {
     return this.connector(found.connector);
   }
 
+  /** A connector built in this environment, or undefined (the simulated one is absent in production). */
+  connectorNamed(name: string): FundingConnector | undefined {
+    return this.connectors.get(name);
+  }
+
   private connector(name: string): FundingConnector {
     const c = this.connectors.get(name);
     if (!c) throw new Error(`Funding connector ${name} is not available in this environment`);

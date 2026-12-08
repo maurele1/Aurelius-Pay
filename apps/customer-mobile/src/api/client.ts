@@ -29,6 +29,13 @@ export type InvoiceLookup = Schemas['InvoiceLookup'];
 export type PublicInvoice = Schemas['PublicInvoice'];
 export type AgentPoint = Schemas['AgentPoint'];
 export type WithdrawalQuote = Schemas['CashWithdrawalQuote'];
+export type WalletTopup = Schemas['WalletTopup'];
+export type TopupMethod = WalletTopup['method'];
+export type OpenFundingMethod = {
+  method: Schemas['FundingMethod'];
+  provider_name: string | null;
+  simulation: boolean;
+};
 export type Withdrawal = Schemas['CashWithdrawal'];
 export type Dispute = Schemas['Dispute'];
 export type SupportCase = Schemas['SupportCase'];
@@ -359,6 +366,36 @@ export class Api extends ApiClient {
       idempotencyKey,
       body: proof,
     });
+  }
+
+  // ---- top-up by mobile money (ADR-0029) ----
+  fundingMethods(country: string) {
+    return this.send<{ country: string; funding_methods: OpenFundingMethod[] }>(
+      'GET',
+      '/funding-methods',
+      { query: { country } },
+    );
+  }
+  topupQuote(
+    input: { accountId: string; method: TopupMethod; amountMinor: string; payerPhone: string },
+    idempotencyKey: string,
+  ) {
+    return this.send<WalletTopup>('POST', '/wallet-topups', {
+      idempotencyKey,
+      body: {
+        payment_account_id: input.accountId,
+        method: input.method,
+        amount_minor: input.amountMinor,
+        payer_phone: input.payerPhone,
+      },
+    });
+  }
+  /** Sends the request to the payer's phone; the customer approves it there, never here. */
+  startTopup(id: string, idempotencyKey: string) {
+    return this.send<WalletTopup>('POST', `/wallet-topups/${id}/start`, { idempotencyKey });
+  }
+  topup(id: string) {
+    return this.send<WalletTopup>('GET', `/wallet-topups/${id}`);
   }
 
   // ---- cash at an agent (spec ch. 11) ----
