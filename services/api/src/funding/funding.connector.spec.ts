@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type CardChargeback,
   type FundingNotice,
   SimulatedFundingConnector,
+  signFundingMessage,
   signFundingNotice,
 } from './funding.connector.js';
 
@@ -35,6 +37,24 @@ describe('SimulatedFundingConnector (ADR-0028)', () => {
     expect(
       new SimulatedFundingConnector({ appEnv: 'test', key: null }).verifyNotice(notice, sig),
     ).toBe(false);
+  });
+
+  it('accepts only a chargeback signed with its key, and never a notice signature for it', () => {
+    const c = new SimulatedFundingConnector({ appEnv: 'test', key });
+    const cb: CardChargeback = {
+      chargeback_id: 'CB-1',
+      method: 'CARD',
+      reference: 'TU-ABC',
+      provider_reference: 'SIM-CARD-x',
+      currency: 'XAF',
+      amount_minor: '10000',
+      reason_code: 'FRAUD_4837',
+    };
+    const sig = signFundingMessage(key, cb);
+    expect(c.verifyChargeback(cb, sig)).toBe(true);
+    expect(c.verifyChargeback({ ...cb, amount_minor: '1' }, sig)).toBe(false);
+    expect(c.verifyChargeback(cb, signFundingNotice(key, notice))).toBe(false);
+    expect(c.verifyChargeback(cb, undefined)).toBe(false);
   });
 
   it('asks mobile money payers to approve on their phone and card payers to use a hosted page', async () => {

@@ -539,11 +539,20 @@ export const fr = {
   },
   topup: {
     title: 'Recharger mon compte',
-    body: 'Recharge ton compte depuis un portefeuille MTN MoMo ou Orange Money. Tu approuves ensuite sur ce téléphone-là, avec le code de l’opérateur : ne le donne jamais ici.',
+    body: 'Recharge ton compte depuis un portefeuille MTN MoMo ou Orange Money, ou par carte. Tu approuves ensuite hors de l’app : sur le téléphone qui paie avec le code de l’opérateur, ou sur la page sécurisée de la carte. Ne donne jamais ces codes ici.',
     noMethod: 'Aucun moyen de recharge n’est ouvert pour l’instant.',
     choose: 'Moyen de recharge',
     methodLabel: 'Moyen',
-    method: { MTN_MOMO: 'MTN Mobile Money', ORANGE_MONEY: 'Orange Money' },
+    method: { MTN_MOMO: 'MTN Mobile Money', ORANGE_MONEY: 'Orange Money', CARD: 'Carte bancaire' },
+    cardNotice:
+      'Tu saisis ta carte (Visa, Mastercard, Apple Pay, Google Pay) sur la page sécurisée de notre partenaire, jamais dans cette app.',
+    cardHint:
+      'La page de paiement sécurisée va s’ouvrir. Ton compte est crédité dès que le partenaire confirme, pas au retour dans l’app.',
+    finishOnCardPage: 'Termine le paiement sur la page sécurisée de la carte.',
+    openCardPage: 'Ouvrir la page de paiement',
+    chargedBack:
+      'Ce paiement par carte a été contesté auprès de la banque et repris. Contacte le support si tu ne le reconnais pas.',
+
     simulated: 'simulation',
     amount: 'Montant à créditer (FCFA)',
     phone: 'Numéro qui paie',

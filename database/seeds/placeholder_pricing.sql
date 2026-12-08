@@ -200,3 +200,25 @@ VALUES ('FICTIONAL_TAX_ON_TOPUP_FEE', 1, 'CM', 'WALLET_TOPUP', 'XAF',
   'PAYER', 'FICTIONAL_COLLECTOR', 'FEE', 0, 1000, 0, NULL, 'DOWN', '2026-01-01T00:00:00Z', true,
   'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-12-08T00:00:00Z')
 ON CONFLICT (tax_code, version) DO NOTHING;
+
+-- Diaspora plan step 3 (ADR-0030, 2026-12-08, to be confirmed by Marc): a card top-up is free for
+-- the customer in simulation. An explicit FICTIONAL rule at 0, never a missing rule read as zero.
+-- What the card acquirer charges the platform is a partner cost, outside this rule (DEC-08, DEC-11).
+INSERT INTO app.fee_rules (rule_code, version, operation_type, country, currency, channel,
+  min_amount_minor, max_amount_minor, fixed_minor, rate_bp, floor_minor, cap_minor, rounding,
+  effective_from, placeholder, justification, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_CARD_TOPUP_FEE', 1, 'CARD_TOPUP', 'CM', 'XAF', 'APP',
+  1, NULL, 0, 0, 0, 0, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'PLACEHOLDER (simulation): a card top-up is free for the customer. Not a real price (DEC-08).',
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-12-08T00:00:00Z')
+ON CONFLICT (rule_code, version) DO NOTHING;
+
+INSERT INTO app.tax_rules (tax_code, version, jurisdiction, operation_type, currency, legal_basis,
+  liable_party, collector, base, fixed_minor, rate_bp, threshold_minor, cap_minor, rounding,
+  effective_from, placeholder, prepared_by, approved_by, approved_at)
+VALUES ('FICTIONAL_TAX_ON_CARD_TOPUP_FEE', 1, 'CM', 'CARD_TOPUP', 'XAF',
+  'PLACEHOLDER (simulation): fictional 10 % tax on the card top-up fee (which is 0). No legal basis; not a real tax (DEC-09).',
+  'PAYER', 'FICTIONAL_COLLECTOR', 'FEE', 0, 1000, 0, NULL, 'DOWN', '2026-01-01T00:00:00Z', true,
+  'seed:placeholder-preparer', 'seed:placeholder-approver', '2026-12-08T00:00:00Z')
+ON CONFLICT (tax_code, version) DO NOTHING;
+

@@ -1,4 +1,5 @@
 import { fireEvent, screen } from 'expo-router/testing-library';
+import { Linking } from 'react-native';
 import type { WalletTopup } from '../api/client';
 import { ACCOUNT_ID, FakeBackend } from './fake-backend';
 import { setup } from './render';
@@ -21,7 +22,9 @@ function topup(status: WalletTopup['status'], patch: Partial<WalletTopup> = {}):
     total_minor: '15000',
     payer_phone: '+237•••••12',
     provider_reference: status === 'QUOTED' ? null : 'SIM-123',
+    hosted_page_url: null,
     credited: status === 'SUCCEEDED',
+    charged_back: false,
     quote_expires_at: new Date(Date.now() + 300_000).toISOString(),
     started_at: status === 'QUOTED' ? null : new Date().toISOString(),
     completed_at: null,
@@ -31,7 +34,7 @@ function topup(status: WalletTopup['status'], patch: Partial<WalletTopup> = {}):
   };
 }
 
-function topupBackend(open = ['MTN_MOMO', 'ORANGE_MONEY', 'CARD']) {
+function topupBackend(open = ['MTN_MOMO', 'ORANGE_MONEY', 'CARD', 'CORRIDOR_PARTNER']) {
   let state = topup('QUOTED');
   const backend = new FakeBackend()
     .on('GET /funding-methods', () => ({
@@ -60,9 +63,10 @@ describe('top-up by mobile money (customer app)', () => {
     const { backend, set } = topupBackend();
     await setup(allRoutes, '/home', { backend });
     await fireEvent.press(await screen.findByTestId('action-topup'));
-    // Only mobile-money methods are offered here; the card comes in its own step.
+    // Only the open methods are offered; the partner's transfer is not a top-up of one's own.
     expect(await screen.findByTestId('topup-method-MTN_MOMO')).toBeTruthy();
-    expect(screen.queryByTestId('topup-method-CARD')).toBeNull();
+    expect(screen.getByTestId('topup-method-CARD')).toBeTruthy();
+    expect(screen.queryByTestId('topup-method-CORRIDOR_PARTNER')).toBeNull();
     await fireEvent.press(screen.getByTestId('topup-method-ORANGE_MONEY'));
     await fireEvent.changeText(screen.getByTestId('topup-amount'), '15 000');
     await fireEvent.changeText(screen.getByTestId('topup-phone'), '+237 670 00 00 12');
@@ -110,6 +114,44 @@ describe('top-up by mobile money (customer app)', () => {
       .map((c) => c.headers['Idempotency-Key']);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
+  });
+
+  it('a card top-up asks for no number, opens the acquirer page and waits for its confirmation', async () => {
+    const PAGE = 'https://simulation.invalid/card/SIM-CARD-1';
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const { backend } = topupBackend();
+    let state = topup('QUOTED', { method: 'CARD', payer_phone: null });
+    backend
+      .on('POST /wallet-topups', () => ({ status: 201, body: state }))
+      .on(`POST /wallet-topups/${TOPUP_ID}/start`, () => {
+        state = topup('PENDING', { method: 'CARD', payer_phone: null, hosted_page_url: PAGE });
+        return { status: 200, body: { ...state, next: { kind: 'HOSTED_PAGE', url: PAGE } } };
+      })
+      .on(`GET /wallet-topups/${TOPUP_ID}`, () => ({ status: 200, body: state }));
+    await setup(allRoutes, '/topup', { backend });
+    await fireEvent.press(await screen.findByTestId('topup-method-CARD'));
+    expect(screen.queryByTestId('topup-phone')).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('topup-amount'), '15000');
+    await fireEvent.press(screen.getByTestId('topup-quote'));
+    await fireEvent.press(await screen.findByTestId('topup-start'));
+    expect(
+      await screen.findByText('Termine le paiement sur la page sécurisée de la carte.'),
+    ).toBeTruthy();
+    expect(open).toHaveBeenCalledWith(PAGE);
+    const post = backend.calls.find((c) => c.method === 'POST' && c.path === '/wallet-topups')!;
+    expect(post.body).toEqual({
+      payment_account_id: ACCOUNT_ID,
+      method: 'CARD',
+      amount_minor: '15000',
+    });
+    await fireEvent.press(screen.getByTestId('topup-open-card-page'));
+    expect(open).toHaveBeenCalledTimes(2);
+
+    state = topup('SUCCEEDED', { method: 'CARD', payer_phone: null, charged_back: true });
+    await fireEvent.press(screen.getByTestId('topup-refresh'));
+    expect(await screen.findByText('Compte rechargé')).toBeTruthy();
+    expect(screen.getByText(/contesté auprès de la banque/)).toBeTruthy();
+    open.mockRestore();
   });
 
   it('says so when no method is open', async () => {

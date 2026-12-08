@@ -23,11 +23,31 @@ const amountMinor = z
   .transform((v) => BigInt(v))
   .refine((v) => v <= MAX_MINOR);
 
-const quoteSchema = z.strictObject({
-  payment_account_id: uuid,
-  method: z.enum(TOPUP_METHODS),
-  amount_minor: amountMinor,
-  payer_phone: z.string().regex(/^\+[1-9][0-9]{7,14}$/),
+// Mobile money needs the paying wallet's number; a card has none (the payer enters the card on
+// the acquirer's page, never in the app).
+const quoteSchema = z
+  .strictObject({
+    payment_account_id: uuid,
+    method: z.enum(TOPUP_METHODS),
+    amount_minor: amountMinor,
+    payer_phone: z
+      .string()
+      .regex(/^\+[1-9][0-9]{7,14}$/)
+      .optional(),
+  })
+  .superRefine((v, ctx) => {
+    if ((v.method === 'CARD') !== (v.payer_phone === undefined)) {
+      ctx.addIssue({ code: 'custom', path: ['payer_phone'], message: 'payer_phone' });
+    }
+  });
+const chargebackSchema = z.strictObject({
+  chargeback_id: z.string().min(1).max(128),
+  method: z.literal('CARD'),
+  reference: z.string().min(1).max(64),
+  provider_reference: z.string().min(1).max(128),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  amount_minor: z.string().regex(/^[1-9]\d{0,18}$/),
+  reason_code: z.string().regex(/^[A-Z0-9_.-]{1,32}$/),
 });
 const noticeSchema = z.strictObject({
   notice_id: z.string().min(1).max(128),
@@ -40,8 +60,8 @@ const noticeSchema = z.strictObject({
 });
 
 /**
- * Top-up by MTN MoMo or Orange Money (spec ch. 12, ADR-0029). The account is credited only on the
- * provider's verified notice, never when the app comes back.
+ * Top-up by MTN MoMo, Orange Money (spec ch. 12, ADR-0029) or card (ADR-0030). The account is
+ * credited only on the provider's verified notice, never when the app comes back.
  */
 @Controller()
 export class TopupsController {
@@ -69,7 +89,7 @@ export class TopupsController {
           accountId: input.payment_account_id,
           method: input.method,
           amountMinor: input.amount_minor,
-          payerPhone: input.payer_phone,
+          payerPhone: input.payer_phone ?? null,
         }),
       }),
     );
@@ -130,5 +150,22 @@ export class TopupsController {
       throw new ApiError('AUTHENTICATION_REQUIRED', 'Invalid notice signature');
     }
     return this.topups.applyNotice(notice, connector.name, correlationId);
+  }
+
+  /** SIMULATION: the simulated card acquirer's signed chargebacks (refused in production). */
+  @Post('simulated-funding/chargebacks')
+  @Access('public')
+  @HttpCode(200)
+  async chargeback(
+    @Body() body: unknown,
+    @Headers('x-simulated-funding-signature') signature: string | undefined,
+    @CorrelationId() correlationId: string | null,
+  ) {
+    const chargeback = parseBody(chargebackSchema, body);
+    const connector = this.methods.connectorNamed('SIMULATED');
+    if (!connector || !connector.verifyChargeback(chargeback, signature)) {
+      throw new ApiError('AUTHENTICATION_REQUIRED', 'Invalid chargeback signature');
+    }
+    return this.topups.applyChargeback(chargeback, connector.name, correlationId);
   }
 }

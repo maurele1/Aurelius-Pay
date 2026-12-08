@@ -826,10 +826,12 @@ paths:
     post:
       operationId: createWalletTopup
       summary: >
-        Top-up quote by MTN MoMo or Orange Money (ADR-0029): the server computes the fee, each tax
-        and the total the payer pays on the provider's side. Nothing is started. The method must be
-        open in the account's country (422 PRICING_NOT_CONFIGURED, component FUNDING_METHOD);
-        LIMIT_EXCEEDED above the per-top-up limit.
+        Top-up quote by MTN MoMo, Orange Money (ADR-0029) or card (ADR-0030): the server computes
+        the fee, each tax and the total the payer pays on the provider's side. Nothing is started.
+        The method must be open in the account's country (422 PRICING_NOT_CONFIGURED, component
+        FUNDING_METHOD); LIMIT_EXCEEDED above the per-top-up limit. payer_phone is required for
+        mobile money and refused for a card. An account that still owes a card chargeback cannot top
+        up by card (422 ACCOUNT_RESTRICTED, reason CHARGEBACK_UNRECOVERED).
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -838,16 +840,16 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [payment_account_id, method, amount_minor, payer_phone]
+              required: [payment_account_id, method, amount_minor]
               properties:
                 payment_account_id: { type: string, format: uuid }
-                method: { type: string, enum: [MTN_MOMO, ORANGE_MONEY] }
+                method: { type: string, enum: [MTN_MOMO, ORANGE_MONEY, CARD] }
                 amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
                 payer_phone:
                   {
                     type: string,
                     pattern: '^\+[1-9][0-9]{7,14}$',
-                    description: E.164 wallet number,
+                    description: E.164 wallet number (mobile money only),
                   }
       responses:
         '201':
@@ -972,6 +974,78 @@ paths:
                 properties:
                   outcome: { type: string, enum: [CREDITED, FAILED, UNMATCHED, MISMATCH] }
                   wallet_topup_id: { type: [string, 'null'], format: uuid }
+                  replayed: { type: boolean }
+                  simulation: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/simulated-funding/chargebacks:
+    post:
+      operationId: simulatedCardChargeback
+      summary: >
+        SIMULATION only (refused in production, disabled without SIMULATED_FUNDING_KEY): the
+        simulated card acquirer's chargeback of a credited card top-up (ADR-0030), signed like a
+        notice. Every chargeback is kept. Only a credited card top-up, for its total, is charged
+        back, once: the principal is taken back from the customer's available balance as far as it
+        goes (never below zero), the rest stays owed (a receivable that only an approved adjustment writes off), and the account cannot top up by card while it
+        owes part of it. A resent chargeback is answered as before; another one with the same
+        identifier is IDEMPOTENCY_CONFLICT.
+      security: []
+      parameters:
+        - {
+            name: X-Simulated-Funding-Signature,
+            in: header,
+            required: true,
+            schema: { type: string },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                [
+                  chargeback_id,
+                  method,
+                  reference,
+                  provider_reference,
+                  currency,
+                  amount_minor,
+                  reason_code,
+                ]
+              properties:
+                chargeback_id: { type: string, minLength: 1, maxLength: 128 }
+                method: { type: string, enum: [CARD] }
+                reference: { type: string }
+                provider_reference: { type: string }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+                reason_code: { type: string, pattern: '^[A-Z0-9_.-]{1,32}$' }
+      responses:
+        '200':
+          description: Outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    outcome,
+                    wallet_topup_id,
+                    recovered_minor,
+                    unrecovered_minor,
+                    outstanding_minor,
+                    replayed,
+                    simulation,
+                  ]
+                properties:
+                  outcome: { type: string, enum: [APPLIED, UNMATCHED, MISMATCH] }
+                  wallet_topup_id: { type: [string, 'null'], format: uuid }
+                  recovered_minor: { type: [string, 'null'], pattern: '^[0-9]+$' }
+                  unrecovered_minor: { type: [string, 'null'], pattern: '^[0-9]+$' }
+                  outstanding_minor: { type: [string, 'null'], pattern: '^[0-9]+$' }
                   replayed: { type: boolean }
                   simulation: { type: boolean }
         '400': { $ref: '#/components/responses/Error' }
@@ -4954,7 +5028,7 @@ components:
         account_id: { type: string, format: uuid }
         currency: { type: string }
         posted_minor: { type: string, pattern: '^-?\d+$' }
-        held_minor: { type: string, pattern: '^\d+$' }
+        held_minor: { type: string, pattern: '^[0-9]+$' }
         available_minor: { type: string, pattern: '^-?\d+$' }
     Device:
       type: object
@@ -5003,7 +5077,9 @@ components:
           total_minor,
           payer_phone,
           provider_reference,
+          hosted_page_url,
           credited,
+          charged_back,
           quote_expires_at,
           started_at,
           completed_at,
@@ -5014,7 +5090,7 @@ components:
         wallet_topup_id: { type: string, format: uuid }
         reference: { type: string }
         payment_account_id: { type: string, format: uuid }
-        method: { type: string, enum: [MTN_MOMO, ORANGE_MONEY] }
+        method: { type: string, enum: [MTN_MOMO, ORANGE_MONEY, CARD] }
         status: { type: string, enum: [QUOTED, PENDING, SUCCEEDED, FAILED] }
         currency: { type: string }
         principal_minor: { $ref: '#/components/schemas/Amount' }
@@ -5022,9 +5098,16 @@ components:
         taxes: { type: array, items: { $ref: '#/components/schemas/TaxLine' } }
         tax_total_minor: { $ref: '#/components/schemas/Amount' }
         total_minor: { $ref: '#/components/schemas/Amount' }
-        payer_phone: { type: string, description: Masked }
+        payer_phone: { type: [string, 'null'], description: Masked; null for a card }
         provider_reference: { type: [string, 'null'] }
+        hosted_page_url:
+          {
+            type: [string, 'null'],
+            description: The card acquirer's page to open while a card top-up waits,
+          }
         credited: { type: boolean }
+        charged_back:
+          { type: boolean, description: A credited card top-up taken back by the cardholder's bank }
         quote_expires_at: { type: string, format: date-time }
         started_at: { type: [string, 'null'], format: date-time }
         completed_at: { type: [string, 'null'], format: date-time }
@@ -7286,6 +7369,7 @@ components:
           PAYROLL,
           GROUP_CONTRIBUTION,
           WALLET_TOPUP,
+          CARD_TOPUP,
         ]
     RevenueByCurrency:
       type: object

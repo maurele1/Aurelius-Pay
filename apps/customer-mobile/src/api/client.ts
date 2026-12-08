@@ -377,7 +377,12 @@ export class Api extends ApiClient {
     );
   }
   topupQuote(
-    input: { accountId: string; method: TopupMethod; amountMinor: string; payerPhone: string },
+    input: {
+      accountId: string;
+      method: TopupMethod;
+      amountMinor: string;
+      payerPhone: string | null;
+    },
     idempotencyKey: string,
   ) {
     return this.send<WalletTopup>('POST', '/wallet-topups', {
@@ -386,11 +391,15 @@ export class Api extends ApiClient {
         payment_account_id: input.accountId,
         method: input.method,
         amount_minor: input.amountMinor,
-        payer_phone: input.payerPhone,
+        // A card has no paying number: the card is entered on the acquirer's page only.
+        ...(input.payerPhone ? { payer_phone: input.payerPhone } : {}),
       },
     });
   }
-  /** Sends the request to the payer's phone; the customer approves it there, never here. */
+  /**
+   * Sends the request to the payer's phone (mobile money), or returns the card acquirer's page
+   * (card). The customer approves there, never in this app.
+   */
   startTopup(id: string, idempotencyKey: string) {
     return this.send<WalletTopup>('POST', `/wallet-topups/${id}/start`, { idempotencyKey });
   }

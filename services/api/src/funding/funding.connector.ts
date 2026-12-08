@@ -48,6 +48,20 @@ export interface FundingNotice {
 }
 
 /**
+ * A card acquirer's notice that a credited card payment was charged back (the cardholder disputed
+ * it with the bank). The amount is what the acquirer takes back: the total the payer paid.
+ */
+export interface CardChargeback {
+  chargeback_id: string;
+  method: 'CARD';
+  reference: string;
+  provider_reference: string;
+  currency: string;
+  amount_minor: string;
+  reason_code: string;
+}
+
+/**
  * One funding provider (spec ch. 12 "Approvisionnement et disponibilité"). Only a notice whose
  * signature the connector verified can credit an account; card data never reaches the API.
  */
@@ -56,6 +70,7 @@ export interface FundingConnector {
   readonly simulation: boolean;
   startCollection(req: CollectionRequest): Promise<CollectionStarted>;
   verifyNotice(notice: FundingNotice, signature: string | undefined): boolean;
+  verifyChargeback(chargeback: CardChargeback, signature: string | undefined): boolean;
 }
 
 /**
@@ -89,11 +104,23 @@ export class SimulatedFundingConnector implements FundingConnector {
   verifyNotice(notice: FundingNotice, signature: string | undefined): boolean {
     const key = this.opts.key;
     if (!key || !signature) return false;
-    return safeEqual(signFundingNotice(key, notice), signature);
+    return safeEqual(signFundingMessage(key, notice), signature);
+  }
+
+  verifyChargeback(chargeback: CardChargeback, signature: string | undefined): boolean {
+    const key = this.opts.key;
+    if (!key || !signature) return false;
+    return safeEqual(signFundingMessage(key, chargeback), signature);
   }
 }
 
-/** SIMULATION: how the simulated providers sign a notice (tests and the simulator use it). */
-export function signFundingNotice(key: Buffer, notice: FundingNotice): string {
-  return `v1=${createHmac('sha256', key).update(stableStringify(notice), 'utf8').digest('hex')}`;
+/**
+ * SIMULATION: how the simulated providers sign a notice or a chargeback (tests and the simulator
+ * use it): HMAC-SHA256 over the canonical JSON of the message.
+ */
+export function signFundingMessage(key: Buffer, message: FundingNotice | CardChargeback): string {
+  return `v1=${createHmac('sha256', key).update(stableStringify(message), 'utf8').digest('hex')}`;
 }
+
+export const signFundingNotice = (key: Buffer, notice: FundingNotice) =>
+  signFundingMessage(key, notice);

@@ -22,6 +22,7 @@ export const OPERATION_TYPES = [
   'PAYROLL',
   'GROUP_CONTRIBUTION',
   'WALLET_TOPUP',
+  'CARD_TOPUP',
 ] as const;
 export type Rounding = 'DOWN' | 'UP' | 'HALF_UP';
 

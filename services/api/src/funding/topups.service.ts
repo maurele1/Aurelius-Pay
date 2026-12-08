@@ -12,13 +12,16 @@ import { price } from '../payments/pricing.js';
 import { PricingService } from '../payments/pricing.service.js';
 import { type StoredTax, taxesView } from '../payments/views.js';
 import { PG_POOL } from '../tokens.js';
-import type { FundingNotice } from './funding.connector.js';
+import type { CardChargeback, FundingNotice } from './funding.connector.js';
 import { FundingMethodsService } from './funding-methods.service.js';
 import { TOPUPS_POLICY, topupLimitsFor } from './topups.policy.js';
 
-/** The methods a customer tops up with on the phone (step 2). Cards come in step 3. */
-export const TOPUP_METHODS = ['MTN_MOMO', 'ORANGE_MONEY'] as const;
+/** Mobile money (step 2, ADR-0029) and card through the acquirer's page (step 3, ADR-0030). */
+export const TOPUP_METHODS = ['MTN_MOMO', 'ORANGE_MONEY', 'CARD'] as const;
 export type TopupMethod = (typeof TOPUP_METHODS)[number];
+
+/** Fees and taxes of a card top-up are priced apart: card acquiring is not mobile money. */
+const operationTypeOf = (m: TopupMethod) => (m === 'CARD' ? 'CARD_TOPUP' : 'WALLET_TOPUP');
 
 type TopupStatus = 'QUOTED' | 'PENDING' | 'SUCCEEDED' | 'FAILED';
 
@@ -39,7 +42,9 @@ interface TopupRow {
   fee_rule_id: string;
   taxes: StoredTax[];
   placeholder_pricing: boolean;
-  payer_phone: string;
+  payer_phone: string | null;
+  hosted_page_url: string | null;
+  charged_back: boolean;
   status: TopupStatus;
   provider_reference: string | null;
   journal_transaction_id: string | null;
@@ -82,10 +87,16 @@ export class TopupsService {
   /** POST /wallet-topups: a priced quote, nothing started. */
   async quote(
     userId: string,
-    input: { accountId: string; method: TopupMethod; amountMinor: bigint; payerPhone: string },
+    input: {
+      accountId: string;
+      method: TopupMethod;
+      amountMinor: bigint;
+      payerPhone: string | null;
+    },
   ) {
     return inTransaction(this.pool, async (db) => {
       const account = await this.ownedAccount(db, userId, input.accountId);
+      if (input.method === 'CARD') await this.refuseOwedChargeback(db, account.id);
       // The method must be open in the account's country (a closed one is "not available yet").
       const connector = await this.methods.require(account.country, input.method, db);
       await db.query("SELECT pg_advisory_xact_lock(hashtextextended('topup-quote:' || $1, 0))", [
@@ -110,7 +121,7 @@ export class TopupsService {
       }
       const rules = await this.pricing.resolve(
         {
-          operationType: 'WALLET_TOPUP',
+          operationType: operationTypeOf(input.method),
           country: account.country,
           currency: account.currency,
           principalMinor: input.amountMinor,
@@ -180,6 +191,7 @@ export class TopupsService {
         throw new ApiError('QUOTE_EXPIRED', 'This quote has expired; request a new one');
       }
       const connector = await this.methods.require(account.country, locked.method, db);
+      if (locked.method === 'CARD') await this.refuseOwedChargeback(db, account.id);
       const limits = topupLimitsFor(account.country, account.currency);
       if (!limits) {
         throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
@@ -231,12 +243,16 @@ export class TopupsService {
         reference: t.reference,
         currency: t.currency,
         amountMinor: BigInt(t.total_minor),
-        payerPhone: t.payer_phone,
+        payerPhone: t.payer_phone ?? undefined,
       });
       await this.pool.query(
-        `UPDATE app.wallet_topups SET provider_reference = $2
+        `UPDATE app.wallet_topups SET provider_reference = $2, hosted_page_url = $3
           WHERE id = $1 AND provider_reference IS NULL`,
-        [id, started.providerReference],
+        [
+          id,
+          started.providerReference,
+          started.next.kind === 'HOSTED_PAGE' ? started.next.url : null,
+        ],
       );
       next = started.next;
     } catch {
@@ -258,8 +274,8 @@ export class TopupsService {
 
   async list(userId: string) {
     const { rows } = await this.pool.query<TopupRow>(
-      `SELECT * FROM app.wallet_topups WHERE user_id = $1 AND status <> 'QUOTED'
-        ORDER BY created_at DESC LIMIT 20`,
+      `SELECT ${SELECT_TOPUP} WHERE t.user_id = $1 AND t.status <> 'QUOTED'
+        ORDER BY t.created_at DESC LIMIT 20`,
       [userId],
     );
     return { wallet_topups: rows.map(view) };
@@ -422,7 +438,7 @@ export class TopupsService {
           legalEntity,
           currency: t.currency,
           family: 'FEE_REVENUE',
-          code: 'FEE_REVENUE:WALLET_TOPUP',
+          code: `FEE_REVENUE:${operationTypeOf(t.method)}`,
         },
         db,
       );
@@ -469,14 +485,225 @@ export class TopupsService {
     return a as AccountRow & { ledger_account_id: string };
   }
 
+  /** An account that still owes a chargeback does not top up by card again (ADR-0030). */
+  private async refuseOwedChargeback(db: Queryable, accountId: string) {
+    const { rows } = await db.query<{ blocked: boolean }>(
+      'SELECT app.card_topup_blocked($1) AS blocked',
+      [accountId],
+    );
+    if (rows[0]!.blocked) {
+      throw new ApiError('ACCOUNT_RESTRICTED', 'This account cannot be topped up by card', {
+        reason: 'CHARGEBACK_UNRECOVERED',
+      });
+    }
+  }
+
   private async row(db: Queryable, id: string, lock = false): Promise<TopupRow | undefined> {
     const { rows } = await db.query<TopupRow>(
-      `SELECT * FROM app.wallet_topups WHERE id = $1${lock ? ' FOR UPDATE' : ''}`,
+      `SELECT ${SELECT_TOPUP} WHERE t.id = $1${lock ? ' FOR UPDATE OF t' : ''}`,
       [id],
     );
     return rows[0];
   }
+
+  /**
+   * An acquirer's chargeback (verified by the caller). Every one is kept. Only a credited card
+   * top-up, for its total, is charged back, once: the acquirer's receivable is reversed, the
+   * principal is taken back from the customer's available balance as far as it goes (a customer
+   * balance never goes negative), and the rest stays a receivable (CHARGEBACK_DUE) that only an
+   * approved adjustment writes off. While the customer owes part of it, the account cannot top up
+   * by card again.
+   */
+  async applyChargeback(cb: CardChargeback, connectorName: string, correlationId: string | null) {
+    return inTransaction(this.pool, async (db) => {
+      await db.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('card-chargeback:' || $1, 0))",
+        [cb.chargeback_id],
+      );
+      const seen = await db.query<{
+        outcome: string;
+        wallet_topup_id: string | null;
+        recovered_minor: string | null;
+        unrecovered_minor: string | null;
+        outstanding_minor: string | null;
+        fields: string;
+      }>(
+        `SELECT outcome, wallet_topup_id, recovered_minor::text, unrecovered_minor::text,
+                outstanding_minor::text,
+                jsonb_build_object('method', 'CARD', 'reference', reference,
+                  'provider_reference', provider_reference, 'currency', currency,
+                  'amount_minor', amount_minor::text, 'reason_code', reason_code)::text AS fields
+           FROM app.card_chargebacks WHERE chargeback_id = $1`,
+        [cb.chargeback_id],
+      );
+      if (seen.rows[0]) {
+        const s = seen.rows[0];
+        const fields: Record<string, unknown> = { ...cb };
+        delete fields.chargeback_id;
+        if (stableStringify(JSON.parse(s.fields)) !== stableStringify(fields)) {
+          throw new ApiError('IDEMPOTENCY_CONFLICT', 'Another chargeback has this identifier');
+        }
+        return chargebackView(s, true);
+      }
+
+      const record = async (
+        outcome: 'APPLIED' | 'UNMATCHED' | 'MISMATCH',
+        topupId: string | null,
+        applied?: {
+          recovered: bigint;
+          unrecovered: bigint;
+          outstanding: bigint;
+          transactionId: string;
+        },
+      ) => {
+        const values = {
+          outcome,
+          wallet_topup_id: topupId,
+          recovered_minor: applied?.recovered.toString() ?? null,
+          unrecovered_minor: applied?.unrecovered.toString() ?? null,
+          outstanding_minor: applied?.outstanding.toString() ?? null,
+        };
+        await db.query(
+          `INSERT INTO app.card_chargebacks (chargeback_id, connector, reference,
+             provider_reference, currency, amount_minor, reason_code, simulation, outcome,
+             wallet_topup_id, recovered_minor, unrecovered_minor, outstanding_minor,
+             journal_transaction_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+          [
+            cb.chargeback_id,
+            connectorName,
+            cb.reference,
+            cb.provider_reference,
+            cb.currency,
+            cb.amount_minor,
+            cb.reason_code,
+            connectorName === 'SIMULATED',
+            outcome,
+            topupId,
+            values.recovered_minor,
+            values.unrecovered_minor,
+            values.outstanding_minor,
+            applied?.transactionId ?? null,
+          ],
+        );
+        await this.audit.record(
+          {
+            actorUserId: null,
+            action: `CARD_CHARGEBACK_${outcome}`,
+            objectType: 'wallet_topup',
+            objectId: topupId,
+            correlationId,
+            details: {
+              chargeback_id: cb.chargeback_id,
+              reason_code: cb.reason_code,
+              unrecovered_minor: values.unrecovered_minor,
+              simulation: connectorName === 'SIMULATED',
+            },
+          },
+          db,
+        );
+        return chargebackView(values, false);
+      };
+
+      const found = await db.query<{ id: string }>(
+        'SELECT id FROM app.wallet_topups WHERE reference = $1',
+        [cb.reference],
+      );
+      const t = found.rows[0] ? await this.row(db, found.rows[0].id, true) : undefined;
+      if (!t) return record('UNMATCHED', null);
+      if (
+        t.method !== 'CARD' ||
+        t.status !== 'SUCCEEDED' ||
+        t.charged_back ||
+        t.connector !== connectorName ||
+        t.currency !== cb.currency ||
+        t.total_minor !== cb.amount_minor ||
+        t.provider_reference !== cb.provider_reference
+      ) {
+        return record('MISMATCH', t.id);
+      }
+      const account = (
+        await db.query<{ legal_entity: string }>(
+          'SELECT legal_entity FROM app.payment_accounts WHERE id = $1 FOR UPDATE',
+          [t.payment_account_id],
+        )
+      ).rows[0]!;
+      // What the customer can give back now, never more than the principal credited.
+      const balance = await this.ledger.getBalance(t.customer_ledger_account_id, db);
+      const principal = BigInt(t.principal_minor);
+      const available = balance.availableMinor > 0n ? balance.availableMinor : 0n;
+      const recovered = available < principal ? available : principal;
+      const total = BigInt(t.total_minor);
+      const outstanding = total - recovered;
+      const receivable = await this.ledger.systemAccount(
+        {
+          legalEntity: account.legal_entity,
+          currency: t.currency,
+          family: 'SETTLEMENT_IN_PROGRESS',
+          code: `SETTLEMENT_IN_PROGRESS:FUNDING:${t.connector}:${t.method}`,
+        },
+        db,
+      );
+      const lines: PostingLine[] = [
+        {
+          accountId: receivable,
+          side: 'CREDIT',
+          amountMinor: total,
+          businessRef: 'CHARGEBACK_PROVIDER_RECEIVABLE',
+        },
+      ];
+      if (recovered > 0n) {
+        lines.push({
+          accountId: t.customer_ledger_account_id,
+          side: 'DEBIT',
+          amountMinor: recovered,
+          businessRef: 'CHARGEBACK_RECOVERED',
+        });
+      }
+      // What could not be taken back stays a receivable, until it is recovered or written off
+      // as a loss by an approved two-person adjustment (losses never move otherwise).
+      if (outstanding > 0n) {
+        const due = await this.ledger.systemAccount(
+          {
+            legalEntity: account.legal_entity,
+            currency: t.currency,
+            family: 'SETTLEMENT_IN_PROGRESS',
+            code: `SETTLEMENT_IN_PROGRESS:CHARGEBACK_DUE:${t.connector}`,
+          },
+          db,
+        );
+        lines.push({
+          accountId: due,
+          side: 'DEBIT',
+          amountMinor: outstanding,
+          businessRef: 'CHARGEBACK_OUTSTANDING',
+        });
+      }
+      const posted = await this.ledger.post(
+        {
+          reference: `card-chargeback:${t.id}`,
+          legalEntity: account.legal_entity,
+          currency: t.currency,
+          businessDate: await businessDate(db),
+          originOrderRef: t.id,
+          lines,
+        },
+        db,
+      );
+      return record('APPLIED', t.id, {
+        recovered,
+        unrecovered: principal - recovered,
+        outstanding,
+        transactionId: posted.transactionId,
+      });
+    });
+  }
 }
+
+const SELECT_TOPUP = `t.*, EXISTS (SELECT 1 FROM app.card_chargebacks c
+                                  WHERE c.wallet_topup_id = t.id AND c.outcome = 'APPLIED')
+                        AS charged_back
+   FROM app.wallet_topups t`;
 
 function view(r: TopupRow) {
   return {
@@ -493,8 +720,12 @@ function view(r: TopupRow) {
     tax_total_minor: r.tax_total_minor,
     /** What the payer pays on the provider's side. */
     total_minor: r.total_minor,
-    payer_phone: maskPhone(r.payer_phone),
+    payer_phone: r.payer_phone === null ? null : maskPhone(r.payer_phone),
     provider_reference: r.provider_reference,
+    /** The acquirer's page where the payer enters the card, while the card top-up waits. */
+    hosted_page_url: r.status === 'PENDING' ? r.hosted_page_url : null,
+    /** A credited card top-up later taken back by the cardholder's bank. */
+    charged_back: r.charged_back,
     /** The account is credited only on the provider's confirmation, never on the app's return. */
     credited: r.status === 'SUCCEEDED',
     quote_expires_at: r.quote_expires_at.toISOString(),
@@ -514,6 +745,27 @@ export function maskPhone(phone: string): string {
 
 function noticeView(outcome: string, topupId: string | null, replayed: boolean) {
   return { outcome, wallet_topup_id: topupId, replayed, simulation: true };
+}
+
+function chargebackView(
+  c: {
+    outcome: string;
+    wallet_topup_id: string | null;
+    recovered_minor: string | null;
+    unrecovered_minor: string | null;
+    outstanding_minor: string | null;
+  },
+  replayed: boolean,
+) {
+  return {
+    outcome: c.outcome,
+    wallet_topup_id: c.wallet_topup_id,
+    recovered_minor: c.recovered_minor,
+    unrecovered_minor: c.unrecovered_minor,
+    outstanding_minor: c.outstanding_minor,
+    replayed,
+    simulation: true,
+  };
 }
 
 function limitExceeded(limit: string, max: bigint): ApiError {
