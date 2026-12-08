@@ -266,6 +266,29 @@ describe('home', () => {
     expect(screen.getByText(/200/)).toBeTruthy();
   });
 
+  it('asks the country when several are open, and sends the one chosen (ADR-0026)', async () => {
+    const backend = signupBackend().on('GET /countries', () => ({
+      status: 200,
+      body: {
+        countries: [
+          { code: 'CM', currency: 'XAF', currency_decimals: 0, time_zone: 'Africa/Douala' },
+          { code: 'GA', currency: 'XAF', currency_decimals: 0, time_zone: 'Africa/Libreville' },
+        ],
+      },
+    }));
+    await setup(allRoutes, '/welcome', { backend, signedIn: false });
+    await fireEvent(screen.getByTestId('terms'), 'valueChange', true);
+    // No country is chosen for the person when there is a choice.
+    expect((await screen.findByTestId('country-GA')).props.accessibilityState).toBeTruthy();
+    expect(screen.getByTestId('create').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByTestId('country-GA'));
+    await fireEvent.press(screen.getByTestId('create'));
+    expect(await screen.findByText('Ton identité')).toBeTruthy();
+    expect(backend.calls.find((c) => c.path === '/registrations')!.body).toMatchObject({
+      country: 'GA',
+    });
+  });
+
   it('logout clears the session', async () => {
     const ctx = await setup(allRoutes, '/account');
     await fireEvent.press(await screen.findByTestId('logout'));

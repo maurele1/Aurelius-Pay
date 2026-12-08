@@ -66,10 +66,10 @@ export interface SignedUpUser {
 
 export const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-export async function startSignup(http: Http): Promise<SignedUpUser> {
+export async function startSignup(http: Http, country = 'CM'): Promise<SignedUpUser> {
   const reg = await http()
     .post('/v1/registrations')
-    .send({ language: 'fr', country: 'CM', terms_version: TERMS })
+    .send({ language: 'fr', country, terms_version: TERMS })
     .expect(201);
   const registrationToken = reg.body.registration_token as string;
   const authenticator = new FakeAuthenticator();
@@ -95,8 +95,12 @@ export async function startSignup(http: Http): Promise<SignedUpUser> {
 }
 
 /** Full signup to an ACTIVE account: passkey, identity, PIN, backup codes. */
-export async function signUpActive(http: Http, pin = GOOD_PIN): Promise<SignedUpUser> {
-  const user = await startSignup(http);
+export async function signUpActive(
+  http: Http,
+  pin = GOOD_PIN,
+  country = 'CM',
+): Promise<SignedUpUser> {
+  const user = await startSignup(http, country);
   await http()
     .post(`/v1/registrations/${user.registrationId}/identity`)
     .set(bearer(user.accessToken))

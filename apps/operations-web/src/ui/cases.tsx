@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { CASE_SLUGS, type CaseType, type QueueItem, type StaffRole } from '../api/client';
 import { useI18n } from '../i18n';
 import { useDateText } from './components';
+import { formatMinor } from '../api/client';
 
 /**
  * Which queues each role opens, for the menu only: the server checks the role on every call
@@ -33,9 +34,9 @@ export const caseHref = (type: CaseType, id: string) => `/cases/${CASE_SLUGS[typ
 export function useAmountText() {
   const { lang } = useI18n();
   return (minor: string, currency: string | null) => {
-    // XAF has no decimals; other currencies are not offered yet (spec ch. 13).
-    const n = BigInt(minor).toLocaleString(lang === 'fr' ? 'fr-CM' : 'en-GB');
-    return currency === 'XAF' || currency === null ? `${n} FCFA` : `${n} ${currency} (minor)`;
+    // Each currency with its ISO decimals (ADR-0026), never through a float.
+    if (currency === null) return BigInt(minor).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB');
+    return formatMinor(minor, currency, lang);
   };
 }
 

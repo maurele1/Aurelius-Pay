@@ -69,12 +69,19 @@ describe('AP card', () => {
     // No balance or history on the card.
     expect(JSON.stringify(first.body)).not.toMatch(/balance|available|posted|_minor/);
 
-    // Reopening the card (or a new session after recovery) creates nothing.
+    // Reopening the card (or a new session after recovery) creates nothing for this person or
+    // their shop. Counted for them only: other spec files open accounts at the same time.
     const counts = async () =>
       (
         await ctx.owner.query<{ accounts: number; numbers: number }>(
-          `SELECT (SELECT count(*)::int FROM app.payment_accounts) AS accounts,
-                  (SELECT count(*)::int FROM app.account_numbers) AS numbers`,
+          `WITH mine AS (
+             SELECT id FROM app.payment_accounts
+              WHERE organization_id = $2
+                 OR user_id = (SELECT user_id FROM app.payment_accounts WHERE id = $1))
+           SELECT (SELECT count(*)::int FROM mine) AS accounts,
+                  (SELECT count(*)::int FROM app.account_numbers
+                    WHERE payment_account_id IN (SELECT id FROM mine)) AS numbers`,
+          [owner.accountId, org.organization_id],
         )
       ).rows[0]!;
     const before = await counts();

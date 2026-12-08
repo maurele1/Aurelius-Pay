@@ -98,8 +98,10 @@ export interface RulesInput {
   payoutOrder: string[];
 }
 
-/** Dates are business dates in Africa/Douala, as text YYYY-MM-DD (never a client clock). */
-const TODAY = `(now() AT TIME ZONE 'Africa/Douala')::date`;
+/**
+ * Dates are business dates of the group's country (app.group_today, migration 0025), as text
+ * YYYY-MM-DD (never a client clock). A group takes its creator's country.
+ */
 
 /**
  * Rotating tontines with fixed contributions, DIRECT mode (spec ch. 10, ADR-0012): groups,
@@ -124,9 +126,11 @@ export class GroupsService {
     return inTransaction(this.pool, async (db) => {
       await this.ownActiveAccount(db, userId, input.paymentAccountId, input.currency);
       const g = await db.query<{ id: string }>(
-        `INSERT INTO app.groups (name, kind, currency, holding_mode, status, created_by)
-         VALUES ($1, 'ROTATING_FIXED', $2, 'DIRECT', 'FORMING', $3) RETURNING id`,
-        [input.name, input.currency, userId],
+        `INSERT INTO app.groups (name, kind, currency, holding_mode, status, created_by, country)
+         SELECT $1, 'ROTATING_FIXED', $2, 'DIRECT', 'FORMING', $3, pa.country
+           FROM app.payment_accounts pa WHERE pa.id = $4
+         RETURNING id`,
+        [input.name, input.currency, userId, input.paymentAccountId],
       );
       const id = g.rows[0]!.id;
       await db.query(
@@ -357,7 +361,7 @@ export class GroupsService {
           });
         }
         checkPayoutOrder(input.payoutOrder, active);
-        const today = await this.today(db);
+        const today = await this.today(db, groupId);
         const latest = addDays(today, GROUPS_POLICY.maxStartDays);
         if (input.startDate < today || input.startDate > latest) {
           throw new ApiError(
@@ -521,7 +525,7 @@ export class GroupsService {
       [pending.id],
     );
     if (group.status === 'FORMING') {
-      const today = await this.today(db);
+      const today = await this.today(db, groupId);
       let previousDue: string | null = null;
       for (let k = 0; k < pending.payout_order.length; k++) {
         const due = dueDate(pending.start_date, pending.frequency, k);
@@ -558,7 +562,7 @@ export class GroupsService {
     } else {
       const future = await db.query<{ id: string }>(
         `UPDATE app.contribution_schedules SET amount_minor = $2, rule_version_id = $3, updated_at = now()
-          WHERE group_id = $1 AND status = 'OPEN' AND opens_on > ${TODAY}
+          WHERE group_id = $1 AND status = 'OPEN' AND opens_on > app.group_today($1)
           RETURNING id`,
         [groupId, pending.contribution_minor, pending.id],
       );
@@ -582,7 +586,7 @@ export class GroupsService {
     const me = await this.member(this.pool, userId, groupId, ['ACTIVE']);
     const members = new Map((await this.members(this.pool, groupId)).map((m) => [m.id, m]));
     const rounds = await this.pool.query<ScheduleRow & { open: boolean }>(
-      `SELECT *, opens_on::text AS opens_on, due_on::text AS due_on, opens_on <= ${TODAY} AS open
+      `SELECT *, opens_on::text AS opens_on, due_on::text AS due_on, opens_on <= app.group_today($1) AS open
          FROM app.contribution_schedules WHERE group_id = $1 ORDER BY round_no`,
       [groupId],
     );
@@ -662,7 +666,7 @@ export class GroupsService {
                 bp.given_name AS beneficiary_given, bp.family_name AS beneficiary_family,
                 bpa.account_number AS beneficiary_number, bpa.status AS beneficiary_status,
                 g.currency, g.status AS group_status, g.name AS group_name,
-                s.round_no, s.due_on::text AS due_on, s.opens_on <= ${TODAY} AS open
+                s.round_no, s.due_on::text AS due_on, s.opens_on <= app.group_today(c.group_id) AS open
            FROM app.contributions c
            JOIN app.group_memberships m ON m.id = c.membership_id
            JOIN app.contribution_schedules s ON s.id = c.schedule_id
@@ -1104,8 +1108,9 @@ export class GroupsService {
     ).rows[0];
   }
 
-  private async today(db: Queryable): Promise<string> {
-    return (await db.query<{ d: string }>(`SELECT ${TODAY}::text AS d`)).rows[0]!.d;
+  private async today(db: Queryable, groupId: string): Promise<string> {
+    return (await db.query<{ d: string }>('SELECT app.group_today($1)::text AS d', [groupId]))
+      .rows[0]!.d;
   }
 
   private async ownActiveAccount(

@@ -19,12 +19,12 @@ import type { PostingLine } from '../ledger/ledger.types.js';
 import { can } from '../organizations/roles.js';
 import { AuthorizationService, businessDate } from '../payments/authorization.service.js';
 import { evaluateRisk } from '../payments/risk.js';
-import { LIMITS_POLICY, PAYMENTS_POLICY } from '../payments/payments.policy.js';
+import { limitsFor, PAYMENTS_POLICY } from '../payments/payments.policy.js';
 import { price } from '../payments/pricing.js';
 import { PricingService } from '../payments/pricing.service.js';
 import { enqueueOutbox, type StoredTax, taxesView } from '../payments/views.js';
 import { APP_CONFIG, PG_POOL } from '../tokens.js';
-import { AGENT_LIMITS_POLICY, WITHDRAWALS_POLICY } from './agents.policy.js';
+import { agentLimitsFor, WITHDRAWALS_POLICY } from './agents.policy.js';
 import { AgentsService } from './agents.service.js';
 import {
   type CashProofRow,
@@ -201,7 +201,12 @@ export class WithdrawalsService {
       );
       const b = price(input.amountMinor, rules.fee, rules.taxes);
       const commission = commissionOf(rule, b.principalMinor);
-      this.checkPerOperation(account.currency, b.principalMinor, b.totalDebitMinor);
+      this.checkPerOperation(
+        { agent: country, account: account.country },
+        account.currency,
+        b.principalMinor,
+        b.totalDebitMinor,
+      );
       const balance = await this.ledger.getBalance(account.ledger_account_id, db);
       if (balance.availableMinor < b.totalDebitMinor) throw insufficient(b.totalDebitMinor);
 
@@ -1108,9 +1113,14 @@ export class WithdrawalsService {
     return p;
   }
 
-  private checkPerOperation(currency: string, principal: bigint, total: bigint) {
-    const agent = AGENT_LIMITS_POLICY[currency]?.perOperationMinor;
-    const account = LIMITS_POLICY[currency];
+  private checkPerOperation(
+    countries: { agent: string; account: string },
+    currency: string,
+    principal: bigint,
+    total: bigint,
+  ) {
+    const agent = agentLimitsFor(countries.agent, currency)?.perOperationMinor;
+    const account = limitsFor(countries.account, currency);
     if (agent === undefined || !account) {
       throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
         component: 'LIMITS',

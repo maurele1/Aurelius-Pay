@@ -5,11 +5,11 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 
 | ID | Decision | Status | Owner | Date | Notes |
 |----|----------|--------|-------|------|-------|
-| DEC-01 | Name, brand, domains | Proposed: AURELIUS PAY | Marc Aurèle Yetgang | | Check availability |
+| DEC-01 | Name, brand, domains | Provisional (owner): brand AURELIUS PAY; reserve `aureliuspay.cm` and `aureliuspay.com` if free | Marc Aurèle Yetgang | 2026-12-08 | Subject to domain availability and an OAPI trademark search; legal confirmation pending. Name and domains are configuration (ADR-0026), changeable without code |
 | DEC-02 | PIN and attempt policy | Approved by owner: 6 digits, escalating lockout after 5 | Marc Aurèle Yetgang | 2026-12-05 | Independent security review still to confirm |
 | DEC-03 | Batch payment authorization | Approved by owner: PIN per order (no batch mandate) | Marc Aurèle Yetgang | 2026-12-05 | A batch mandate would need a new decision |
 | DEC-04 | Account number format | Approved by owner: AP + CC + 14 digits + 2 check | Marc Aurèle Yetgang | 2026-12-05 | Bank routing separate |
-| DEC-05 | Operating entity and partner bank | Open | | | Blocks any real money |
+| DEC-05 | Operating entity and partner bank | Provisional (owner): partnership with a COBAC-licensed bank rather than an own e-money licence first; candidates Afriland First Bank, Ecobank Cameroun, UBA Cameroun, chosen after consulting two or three (API, fees, lead times) | Marc Aurèle Yetgang | 2026-12-08 | Subject to legal confirmation; no bank chosen yet, so still blocks any real money. The bank sits behind a connector (only SIMULATED today), one per country possible (ADR-0026) |
 | DEC-06 | Authentication and recovery | Approved by owner: passkeys, backup codes, no SMS | Marc Aurèle Yetgang | 2026-12-05 | Regulatory validation still to do |
 | DEC-07 | KYC levels and limits | Open | | | Per country and role |
 | DEC-08 | Fees and agent commissions | Open | | | |
@@ -20,7 +20,7 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 | DEC-13 | Customers without smartphones | Open | | | |
 | DEC-14 | Minimum phone/OS versions | Open | | | |
 | DEC-15 | Native hotel booking | Open | | | |
-| DEC-16 | Hosting and data transfers | Open | | | |
+| DEC-16 | Hosting and data transfers | Provisional (owner): pilot on a major cloud close to Cameroon, e.g. AWS Africa (Cape Town, `af-south-1`) | Marc Aurèle Yetgang | 2026-12-08 | The lawyer must confirm, before production, whether Cameroon's 2024 personal data law requires hosting in the country. Provider and region are deployment settings, never in code (ADR-0026) |
 | DEC-17 | Retention and complaints | Open | | | |
 | DEC-18 | Continuity and load | Open | | | |
 | DEC-19 | Returns and refunds | Open | | | |
@@ -47,7 +47,7 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | AP card flags start as: card and pay-by-code on, receive QR on, payment requests on from migration 0019, proximity sessions by QR on from migration 0020, Bluetooth off until physical phone tests, NFC off (ADR-0018). Paying a business by its AP code uses the existing FICTIONAL `MERCHANT_PAYMENT` rule; the guide's 25 FCFA is not coded | `database/migrations/0018_ap_card.sql`, `docs/runbooks/ap-card-flags.md` | Marc (tariff, channel opening) | 2026-12-01 |
 | Legal entity `AURELIUS_SIM` | `tests/financial`, future ledger seeding | DEC-05 (operating entity and partner bank) | 2026-11-29 |
 | Chart of accounts = the 11 families of spec ch. 15 only, no detailed accounts | `database/migrations/0001_ledger.sql` | Finance and the regulated partner (spec ch. 15) | 2026-11-29 |
-| Only XAF in `ledger.currencies` | `database/migrations/0001_ledger.sql` | DEC-11 (first diaspora corridor) | 2026-11-29 |
+| Only XAF in `ledger.currencies`; the apps and portals show any currency with its ISO decimals (a new currency is a migration) | `database/migrations/0001_ledger.sql`, `packages/ui/src/money.ts` | DEC-11 (first diaspora corridor) | 2026-11-29 |
 | PIN lockout: no delay for 4 failures, then 1 min, 5 min, 15 min, 1 h, 1 h; blocked at the 10th until recovery | `services/api/src/access/access.policy.ts` | DEC-02, security team | 2026-11-29 |
 | argon2id parameters m = 64 MiB, t = 3, p = 1 | `access.policy.ts` | Security team (spec ch. 6) | 2026-11-29 |
 | Local list of common PINs (initial, short) | `services/api/src/access/pin-policy.ts` | Security team | 2026-11-29 |
@@ -57,11 +57,11 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | KYC levels: none configured, accounts show `limits.status = NOT_CONFIGURED` | `services/api/src/accounts` | DEC-07 | 2026-11-29 |
 | **Fictional pricing** (approved by Marc 2026-11-29): fee 1 % of the principal, floor 50, cap 5 000 XAF, rounded down; tax 10 % of the fee, rounded down, collector `FICTIONAL_COLLECTOR`. Rows flagged `placeholder`, ignored in production, the API refuses to start there while one is active, the seed refuses to run there | `database/seeds/placeholder_pricing.sql` | DEC-08 (fees), DEC-09 (taxes and collector) | 2026-11-29 |
 | Rounding of fees and taxes: integer arithmetic, rounded down by default (each rule names its rounding) | `services/api/src/payments/pricing.ts` | Finance (spec ch. 13) | 2026-11-29 |
-| Payment limits XAF: 500 000 per payment, 1 000 000 per day, 3 000 000 per month (total debited, fees and taxes included); not yet per KYC level | `services/api/src/payments/payments.policy.ts` | DEC-07 | 2026-11-29 |
+| Payment limits for Cameroon in XAF (key `CM:XAF`): 500 000 per payment, 1 000 000 per day, 3 000 000 per month (total debited, fees and taxes included); not yet per KYC level. Another country has none until decided (ADR-0026) | `services/api/src/payments/payments.policy.ts` | DEC-07 | 2026-11-29 |
 | Risk thresholds: step-up (fresh passkey login) when less than 10 % would remain and the debit is at least 20 000, or first payment to a beneficiary from 100 000; review from 50 000 within 24 h of recovery, PIN change or new device; review above 300 000 per hour or 750 000 per 24 h | `payments.policy.ts` | DEC-10 | 2026-11-29 |
 | Quote valid 5 min; PIN verification token and payment challenge 2 min; beneficiary lookup 10 min, 30 lookups per user per hour; review hold 72 h, after which an undecided review expires and the funds are released (ADR-0004); Idempotency-Key retaken after 60 s if a call crashed | `payments.policy.ts` | Spec ch. 27 (durations) | 2026-11-29 |
 | At most 50 favorites per customer (product choice, not a regulatory value) | `payments.policy.ts` | Product | 2026-11-29 |
-| Business day and limit periods in `Africa/Douala` | `payments.policy.ts` | Finance | 2026-11-29 |
+| Limit periods, agent point days and tontine dates follow the time zone of the account's (or group's) country in `app.countries`; the journal business date, ledger check, dashboard and revenue follow `app.platform_settings.accounting_time_zone`. Both seeded `Africa/Douala` (ADR-0026) | `database/migrations/0025_countries.sql` | Finance, DEC-20 | 2026-12-08 |
 | Customer app passkey: SIMULATED in-app passkey (origin `aurelius-sim://customer-mobile`) until associated domains exist; refused by the app and the API in production | `apps/customer-mobile/src/auth/simulated-passkey.ts`, `services/api/src/config.ts` | DEC-06 | 2026-11-29 |
 | Business verification (KYB): SIMULATED connector approving complete submissions (refuses production) | `services/api/src/organizations/kyb.connector.ts` | DEC-07 | 2026-11-29 |
 | Device-link code for the Business portal: 10 base32 characters, valid 5 min, then a 5-min registration token | `services/api/src/access/access.policy.ts` | DEC-06, security team | 2026-11-29 |
@@ -71,7 +71,8 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | 30 invoice lookups by reference per user per hour (anti-enumeration) | `services/api/src/invoices/invoices.policy.ts` | Security team | 2026-11-29 |
 | Payment request and its link valid 15 min by default, 7 days at most | `invoices.policy.ts` | Product, spec ch. 27 (durations) | 2026-11-29 |
 | Payment links signed with HMAC-SHA256 under `PAYMENT_LINK_KEY` (rotation not built yet) | `services/api/src/invoices/payment-links.ts` | Security team | 2026-11-29 |
-| QR and link scheme `aurelius:pay?v=1&…` | `payment-links.ts`, apps | DEC-01 (domain) | 2026-11-29 |
+| QR and link scheme `aurelius:pay?v=1&…`: a technical identifier, never shown to people; kept if the brand changes so printed QR codes keep working (ADR-0026) | `payment-links.ts`, apps | DEC-01 (domain) | 2026-11-29 |
+| Brand name: `AURELIUS PAY` by default, set by `BRAND_NAME` (API), `EXPO_PUBLIC_BRAND_NAME` (apps), `NEXT_PUBLIC_BRAND_NAME` (portals); translations use `{{brand}}`; store identifiers by `APP_ID` (ADR-0026) | `services/api/src/config.ts`, `apps/*/src/brand.ts`, `apps/*/app.config.ts` | DEC-01 | 2026-12-08 |
 | Refunds return the principal only, free: FICTIONAL rules `FICTIONAL_REFUND_FEE` (0) and `FICTIONAL_TAX_ON_REFUND_FEE` (10 % of a 0 fee) (approved by Marc 2026-11-29, decision 2) | `database/seeds/placeholder_pricing.sql` | DEC-19 (returns and refunds), DEC-09 | 2026-11-29 |
 | Refunds above 100 000 XAF need a second approver (approved by Marc 2026-11-29, decision 3); a cashier prepares, only owners and managers approve | `services/api/src/refunds/refunds.policy.ts`, `services/api/src/organizations/roles.ts` | DEC-19, product | 2026-11-29 |
 | Refund quote valid 15 min; refund order waits 72 h for approval, then expires | `refunds.policy.ts` | Spec ch. 27 (durations) | 2026-11-29 |
@@ -83,7 +84,7 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Liquidity requests above 1 000 000 XAF need a second owner or supervisor (Phase 6 decision 2) | `services/api/src/agents/agents.policy.ts` | DEC-08, product | 2026-11-29 |
 | Cash deposits are free for the customer: FICTIONAL rules `FICTIONAL_CASH_DEPOSIT_FEE` (0) and `FICTIONAL_TAX_ON_CASH_DEPOSIT_FEE` (10 % of a 0 fee) (Phase 6 decision 3) | `database/seeds/placeholder_pricing.sql` | DEC-08, DEC-09 | 2026-11-29 |
 | Agent commission on deposits: FICTIONAL 0.5 % of the deposit, cap 2 500 XAF, paid by the platform on its own ledger transaction (Phase 6 decision 3); the API refuses to start in production while a placeholder commission is active | `database/seeds/placeholder_pricing.sql`, `services/api/src/agents/agents.service.ts` | DEC-08 | 2026-11-29 |
-| Agent limits XAF (Phase 6 decision 6): 500 000 per operation, 5 000 000 per point and day, 2 000 000 per till, 2 000 000 per operator and day. Not regulatory values | `agents.policy.ts` | DEC-07, DEC-08 | 2026-11-29 |
+| Agent limits for Cameroon in XAF, key `CM:XAF` (Phase 6 decision 6): 500 000 per operation, 5 000 000 per point and day, 2 000 000 per till, 2 000 000 per operator and day. Not regulatory values | `agents.policy.ts` | DEC-07, DEC-08 | 2026-11-29 |
 | Till variance above 5 000 XAF either way is reviewed by a second owner or supervisor | `agents.policy.ts` | Product, finance | 2026-11-29 |
 | Deposit quote valid 5 min; 60 deposit quotes per operator per hour (each shows a customer's short name) | `agents.policy.ts` | Spec ch. 27 (durations), security team | 2026-11-29 |
 | Cash withdrawals: FICTIONAL rules `FICTIONAL_CASH_WITHDRAWAL_FEE` (1 % paid by the customer) and `FICTIONAL_TAX_ON_CASH_WITHDRAWAL_FEE` (10 % of the fee) (Phase 6 decision 3) | `database/seeds/placeholder_pricing.sql` | DEC-08, DEC-09 | 2026-11-29 |
@@ -111,7 +112,7 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | Recovery by identity review: one-time case secret, recovery token collected once by the customer, never shown to staff (ADR-0014) | `services/api/src/access/recovery.service.ts` | Security team | 2026-11-29 |
 | Dispute credit from `LOSSES_AND_RETURNS`, at most the disputed amount (else the agent operation's principal), one credit per dispute (ADR-0014) | `database/migrations/0013_ops_queues.sql`, `cases.service.ts` | Finance | 2026-11-29 |
 | Fee rule change approved by another FINANCE member, tax rule change prepared by FINANCE and approved by COMPLIANCE; rules made outside production are placeholders (ADR-0015) | `services/api/src/operations/operations.service.ts`, `finance.service.ts` | Finance, compliance | 2026-11-29 |
-| Daily ledger check at 00:30 Africa/Douala, reconciliation items due 2 days after opening (Phase 8 decision 6) | `services/api/src/operations/operations.policy.ts`, `services/workers/src/ledger-check.ts` | Finance | 2026-11-29 |
+| Daily ledger check at 00:30 in the accounting time zone (`Africa/Douala` today), reconciliation items due 2 days after opening (Phase 8 decision 6) | `services/api/src/operations/operations.policy.ts`, `services/workers/src/ledger-check.ts` | Finance | 2026-11-29 |
 | Adjustment clearing accounts `SUSPENSE:ADJUSTMENT` and `LOSSES_AND_RETURNS:ADJUSTMENT` may go negative; customer wallets never (Phase 8 decision 7) | `services/api/src/operations/finance.service.ts` | Finance | 2026-11-29 |
 | Audit trail: 100 rows per page, CSV export at most 10 000 rows (ADR-0015) | `services/api/src/operations/operations.policy.ts` | Audit, security team | 2026-11-29 |
 | Public endpoints: 30 calls per minute per client per endpoint; identity-review recovery: 3 cases per account number per day; client address from `TRUST_PROXY_HOPS` proxies (Phase 9, security review H-2) | `services/api/src/config.ts`, `services/api/src/access/access.policy.ts` | DEC-06, security team | 2026-11-30 |
@@ -122,7 +123,7 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | A biller has 24 hours to confirm a paid bill, then finance gets a reconciliation item due within 2 days (ADR-0017) | `services/workers/src/biller-confirmation.ts` | Biller contracts (lot L06) | 2026-11-30 |
 | Revenue view: partner and hosting costs shown as not tracked until they are posted to the ledger (ADR-0017) | `services/api/src/operations/revenue.service.ts` | Finance | 2026-11-30 |
 | No minimum-age check (age rules are a legal configuration per country) | `services/api/src/identity` | DEC-07, legal | 2026-11-29 |
-| Opening country CM only, currency XAF | `services/api/src/accounts/accounts.policy.ts` | DEC-20 | 2026-11-29 |
+| Opening countries in the table `app.countries`, changed only by a reviewed migration: Cameroon only (XAF, `Africa/Douala`); home country CM in `app.platform_settings`. Adding a country adds no fee, tax, limit or KYC value (ADR-0026) | `database/migrations/0025_countries.sql` | DEC-20 | 2026-12-08 |
 | Terms version `2026-11-draft` (no real terms yet) | `accounts.policy.ts` | Legal | 2026-11-29 |
 
 ## Error codes added to spec ch. 18
@@ -164,3 +165,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0023 — Support cases from any operation](ADR-0023-support-cases.md)
 - [ADR-0024 — Emergency stop per circuit](ADR-0024-circuit-stops.md)
 - [ADR-0025 — Business and security dashboard](ADR-0025-dashboard.md)
+- [ADR-0026 — Names, partners, hosting and countries are configuration](ADR-0026-configurable-names-and-countries.md)

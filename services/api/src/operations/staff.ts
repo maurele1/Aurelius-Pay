@@ -37,7 +37,7 @@ export async function createStaffMember(
 ): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
     `INSERT INTO app.users (webauthn_handle, language, country, terms_version, terms_accepted_at, kind)
-     VALUES ($1, $2, 'CM', $3, now(), 'STAFF') RETURNING id`,
+     SELECT $1, $2, home_country, $3, now(), 'STAFF' FROM app.platform_settings RETURNING id`,
     [newWebAuthnHandle(), input.language, STAFF_TERMS_VERSION],
   );
   const userId = rows[0]!.id;

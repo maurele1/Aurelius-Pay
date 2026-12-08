@@ -232,6 +232,7 @@ export class FinanceService {
     correlationId: string | null,
   ) {
     await this.requireRole(this.pool, userId, ['FINANCE']);
+    await requireKnown(this.pool, null, input.currency);
     const { rows } = await this.pool.query<{ id: string; reference: string }>(
       `INSERT INTO app.reconciliation_items (reference, source, kind, fingerprint, currency,
                                              difference_minor, description, opened_by, due_at)
@@ -277,6 +278,7 @@ export class FinanceService {
 
   private async prepareFee(db: Queryable, rule: FeeRuleInput): Promise<Prepared> {
     const from = this.futureDate(rule.effective_from);
+    await requireKnown(db, { field: 'country', code: rule.country }, rule.currency);
     if (
       rule.max_amount_minor !== null &&
       BigInt(rule.max_amount_minor) <= BigInt(rule.min_amount_minor)
@@ -321,6 +323,7 @@ export class FinanceService {
 
   private async prepareTax(db: Queryable, rule: TaxRuleInput): Promise<Prepared> {
     const from = this.futureDate(rule.effective_from);
+    await requireKnown(db, { field: 'jurisdiction', code: rule.jurisdiction }, rule.currency);
     const next = await db.query<{ v: number }>(
       'SELECT coalesce(max(version), 0) + 1 AS v FROM app.tax_rules WHERE tax_code = $1',
       [rule.tax_code],
@@ -668,6 +671,24 @@ export class FinanceService {
       throw new ApiError('PERMISSION_DENIED', 'Permission denied');
     }
   }
+}
+
+/**
+ * Countries and currencies are configuration (app.countries, ledger.currencies, ADR-0026): a rule
+ * or an item may name any of them, never one that does not exist.
+ */
+async function requireKnown(
+  db: Queryable,
+  country: { field: string; code: string } | null,
+  currency: string,
+): Promise<void> {
+  const { rows } = await db.query<{ country: boolean; currency: boolean }>(
+    `SELECT ($1::text IS NULL OR EXISTS (SELECT 1 FROM app.countries WHERE code = $1)) AS country,
+            EXISTS (SELECT 1 FROM ledger.currencies WHERE code = $2) AS currency`,
+    [country?.code ?? null, currency],
+  );
+  if (country && !rows[0]!.country) throw invalid(country.field);
+  if (!rows[0]!.currency) throw invalid('currency');
 }
 
 function invalid(field: string) {

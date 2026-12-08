@@ -93,7 +93,7 @@ function CaseView({
 }) {
   const { t } = useI18n();
   const date = useDateText();
-  const currency = typeof c.details['currency'] === 'string' ? c.details['currency'] : 'XAF';
+  const currency = typeof c.details['currency'] === 'string' ? c.details['currency'] : null;
   return (
     <>
       <section className="card">
@@ -244,7 +244,7 @@ function RequestForm({ c, onDone }: { c: OpsCase; onDone: (outcome: string) => v
               {t('case.maxCredit', {
                 amount: amountText(
                   c.max_credit_minor,
-                  typeof c.details['currency'] === 'string' ? c.details['currency'] : 'XAF',
+                  typeof c.details['currency'] === 'string' ? c.details['currency'] : null,
                 ),
               })}
             </p>

@@ -27,8 +27,19 @@ if (appEnv === 'production' && !linkDomain) {
   throw new Error('APP_LINK_DOMAIN is required when APP_ENV=production (verified links, passkeys)');
 }
 
+/**
+ * DEC-01 (name, brand, domains) is provisional: the name shown under the icon and the store
+ * identifier come from the build environment, so a new name needs no code change. The store
+ * identifier cannot change once the app is published, so choose it before the first release.
+ */
+const brandName = env['EXPO_PUBLIC_BRAND_NAME']?.trim() || 'AURELIUS PAY';
+const appId = env['APP_ID'] ?? 'pay.aurelius.agent';
+if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){2,}$/.test(appId)) {
+  throw new Error('APP_ID must be a reverse domain name, such as com.example.agent');
+}
+
 const config: ExpoConfig = {
-  name: 'AURELIUS PAY Agent',
+  name: `${brandName} Agent`,
   slug: 'aurelius-pay-agent',
   scheme: 'aurelius-agent',
   version: '0.0.0',
@@ -38,12 +49,12 @@ const config: ExpoConfig = {
     ...(linkDomain
       ? { associatedDomains: [`applinks:${linkDomain}`, `webcredentials:${linkDomain}`] }
       : {}),
-    bundleIdentifier: 'pay.aurelius.agent',
+    bundleIdentifier: appId,
     supportsTablet: false,
   },
   // No cloud or adb backup of the app's data (tokens, simulated keys): MASVS-STORAGE.
   android: {
-    package: 'pay.aurelius.agent',
+    package: appId,
     allowBackup: false,
     ...(linkDomain
       ? {
@@ -64,7 +75,7 @@ const config: ExpoConfig = {
     'expo-localization',
     ['expo-camera', { cameraPermission: "Scan the customer's withdrawal code." }],
   ],
-  extra: { appEnv, apiUrl, linkDomain },
+  extra: { appEnv, apiUrl, linkDomain, brandName },
 };
 
 export default config;

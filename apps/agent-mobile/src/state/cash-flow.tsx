@@ -8,6 +8,8 @@ import type { DepositQuote, DepositRequest } from '../api/client';
  */
 export interface CashFlow {
   tillId?: string | undefined;
+  /** The till's currency, in which the operator types amounts (ADR-0026). */
+  currency?: string | undefined;
   accountNumber?: string | undefined;
   amountMinor?: string | undefined;
   quote?: DepositQuote | undefined;

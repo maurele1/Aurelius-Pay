@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { ApiError } from '../common/api-error.js';
 import { PG_POOL } from '../tokens.js';
 import { displayName, maskAccountNumber } from './beneficiaries.service.js';
-import { LIMITS_POLICY, PAYMENTS_POLICY } from './payments.policy.js';
+import { limitsFor } from './payments.policy.js';
 import type { OrderStatus } from './views.js';
 
 /** What the customer sees: an order still being checked is never shown as failed (spec ch. 3). */
@@ -174,7 +174,7 @@ export class ActivityService {
   /** Placeholder limits (DEC-07) and what this account already used today and this month. */
   async limits(userId: string, accountId: string) {
     const account = await this.owned(userId, accountId);
-    const policy = LIMITS_POLICY[account.currency];
+    const policy = limitsFor(account.country, account.currency);
     if (!policy) {
       throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
         component: 'LIMITS',
@@ -183,18 +183,21 @@ export class ActivityService {
     const { rows } = await this.pool.query<{
       day_start: string;
       month_start: string;
+      time_zone: string;
       day_used: string;
       month_used: string;
     }>(
-      `WITH p AS (SELECT (now() AT TIME ZONE $2)::date AS day_start,
-                         date_trunc('month', now() AT TIME ZONE $2)::date AS month_start)
-       SELECT p.day_start::text, p.month_start::text,
+      `WITH p AS (SELECT (now() AT TIME ZONE tz.name)::date AS day_start,
+                         date_trunc('month', now() AT TIME ZONE tz.name)::date AS month_start,
+                         tz.name AS time_zone
+                    FROM (SELECT app.account_time_zone($1) AS name) tz)
+       SELECT p.day_start::text, p.month_start::text, p.time_zone,
               coalesce((SELECT used_minor FROM app.limit_counters
                          WHERE payment_account_id = $1 AND period_kind = 'DAY' AND period_start = p.day_start), 0)::text AS day_used,
               coalesce((SELECT used_minor FROM app.limit_counters
                          WHERE payment_account_id = $1 AND period_kind = 'MONTH' AND period_start = p.month_start), 0)::text AS month_used
          FROM p`,
-      [accountId, PAYMENTS_POLICY.timeZone],
+      [accountId],
     );
     const r = rows[0]!;
     const period = (start: string, max: bigint, used: string) => {
@@ -209,7 +212,7 @@ export class ActivityService {
     return {
       account_id: account.id,
       currency: account.currency,
-      time_zone: PAYMENTS_POLICY.timeZone,
+      time_zone: r.time_zone,
       per_operation_max_minor: policy.perOperationMinor.toString(),
       daily: period(r.day_start, policy.dailyMinor, r.day_used),
       monthly: period(r.month_start, policy.monthlyMinor, r.month_used),
@@ -219,8 +222,8 @@ export class ActivityService {
   }
 
   private async owned(userId: string, accountId: string) {
-    const { rows } = await this.pool.query<{ id: string; currency: string }>(
-      'SELECT id, currency FROM app.payment_accounts WHERE id = $1 AND user_id = $2',
+    const { rows } = await this.pool.query<{ id: string; country: string; currency: string }>(
+      'SELECT id, country, currency FROM app.payment_accounts WHERE id = $1 AND user_id = $2',
       [accountId, userId],
     );
     if (!rows[0]) throw new ApiError('NOT_FOUND', 'Not found');

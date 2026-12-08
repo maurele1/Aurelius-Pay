@@ -8,6 +8,7 @@ import {
   formatMinor,
   type MerchantLocation,
   newIdempotencyKey,
+  parseAmount,
   type PaymentRequest,
 } from '../api/client';
 import { useI18n } from '../i18n';
@@ -15,6 +16,7 @@ import { useServices } from '../services';
 import { Field, Notice, useErrorText } from './components';
 import { RefundAction, RefundsList } from './refunds';
 import { StateView } from './state';
+import { useOrgCurrency } from './use-org-currency';
 import { useResource } from './use-resource';
 
 /** A QR drawn from a pay URI as SVG text: no canvas, no network, nothing but the URI inside. */
@@ -144,8 +146,6 @@ function TillAt({ orgId, location }: { orgId: string; location: MerchantLocation
   );
 }
 
-const AMOUNT = /^[1-9]\d{0,14}$/;
-
 function NewRequest({
   orgId,
   locationId,
@@ -158,6 +158,7 @@ function NewRequest({
   const { t, lang } = useI18n();
   const { api } = useServices();
   const errorText = useErrorText();
+  const currency = useOrgCurrency(orgId);
   const [form, setForm] = useState({ amount: '', label: '', partial: false });
   // One key per intent: kept on a retry of the same form, renewed once the form changes.
   const [key, setKey] = useState(newIdempotencyKey);
@@ -172,8 +173,8 @@ function NewRequest({
 
   const submit = async () => {
     setError(null);
-    const amount = form.amount.replace(/\s/g, '');
-    if (!AMOUNT.test(amount) || form.label.trim() === '') {
+    const amount = currency ? parseAmount(form.amount, currency) : null;
+    if (!currency || amount === null || form.label.trim() === '') {
       setError(t('till.invalid'));
       return;
     }
@@ -183,9 +184,8 @@ function NewRequest({
         {
           organization_id: orgId,
           location_id: locationId,
-          // XAF has no decimals: the amount typed in FCFA is the amount in minor units.
           amount_minor: amount,
-          currency: 'XAF',
+          currency,
           label: form.label.trim(),
           allow_partial: form.partial,
         },
@@ -238,7 +238,7 @@ function NewRequest({
         {t('till.allowPartial')}
       </label>
       <div>
-        <button type="submit" disabled={busy} data-testid="create-request">
+        <button type="submit" disabled={busy || !currency} data-testid="create-request">
           {t('till.create')}
         </button>
       </div>

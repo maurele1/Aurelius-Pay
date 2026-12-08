@@ -54,7 +54,7 @@ function TillContent({ till }: { till: Till }) {
       <Button
         label={t('till.deposit')}
         onPress={() => {
-          flow.reset({ tillId: till.till_id });
+          flow.reset({ tillId: till.till_id, currency: till.currency });
           router.push('/deposit');
         }}
         testID="go-deposit"

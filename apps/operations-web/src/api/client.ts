@@ -338,10 +338,16 @@ export class Api {
       `/ops/finance/revenue?${new URLSearchParams({ from, to }).toString()}`,
     );
   }
+  /** Configured countries and their currencies (ADR-0026). */
+  countries() {
+    return this.send<{ countries: Schemas['OpenCountry'][] }>('GET', '/countries', {
+      auth: 'none',
+    });
+  }
   ledgerChecks() {
     return this.send<{ runs: CheckRun[] }>('GET', '/ops/ledger-checks');
   }
-  reportMismatch(input: { currency: 'XAF'; difference_minor: string; description: string }) {
+  reportMismatch(input: { currency: string; difference_minor: string; description: string }) {
     return this.send<{ reconciliation_item_id: string; reference: string }>(
       'POST',
       '/ops/reconciliation-items',
@@ -390,4 +396,33 @@ export class Api {
 function query(filters: AuditFilters): string {
   const set = Object.entries(filters).filter(([, v]) => v !== '');
   return set.length ? `?${new URLSearchParams(set).toString()}` : '';
+}
+
+/**
+ * Decimals of a currency from the platform's ISO 4217 data (ADR-0026: no currency list written in
+ * the portal). Null for a code the platform does not know: the amount is then shown in minor units.
+ */
+function currencyDecimals(currency: string): number | null {
+  try {
+    return (
+      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
+        .maximumFractionDigits ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Integer minor units as text, grouped, never through a float (XAF has no decimals). */
+export function formatMinor(minor: string, currency: string, lang: 'fr' | 'en'): string {
+  const negative = minor.startsWith('-');
+  const digits = BigInt(negative ? minor.slice(1) : minor).toString();
+  const d = currencyDecimals(currency);
+  const locale = lang === 'fr' ? 'fr-FR' : 'en-GB';
+  if (d === null) return `${minor} ${currency} (minor)`;
+  const whole = d === 0 ? digits : digits.padStart(d + 1, '0').slice(0, -d);
+  const frac = d === 0 ? '' : digits.padStart(d + 1, '0').slice(-d);
+  const grouped = new Intl.NumberFormat(locale).format(BigInt(whole));
+  const symbol = currency === 'XAF' || currency === 'XOF' ? 'FCFA' : currency;
+  return `${negative ? '-' : ''}${grouped}${frac ? (lang === 'fr' ? ',' : '.') + frac : ''} ${symbol}`;
 }

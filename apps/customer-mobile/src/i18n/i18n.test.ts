@@ -22,6 +22,12 @@ function sources(dir: string): string[] {
 }
 
 describe('i18n', () => {
+  it('never writes the brand name into a translation (DEC-01 provisional: {{brand}})', () => {
+    const all = JSON.stringify([fr, en]);
+    expect(all).not.toMatch(/AURELIUS/); // the lowercase aurelius: link scheme is technical
+    expect(all).toContain('{{brand}}');
+  });
+
   it('French and English have exactly the same keys, none empty', () => {
     expect(keys(en).sort()).toEqual(keys(fr).sort());
     for (const k of keys(fr)) {

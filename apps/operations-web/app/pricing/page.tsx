@@ -110,7 +110,9 @@ function RuleTable({
               <td>{codeText(t, 'case.labels', String(r['operation_type']))}</td>
               <td>
                 {(Number(r['rate_bp']) / 100).toLocaleString()} %
-                {r['fixed_minor'] !== '0' ? ` + ${amount(String(r['fixed_minor']), 'XAF')}` : ''}
+                {r['fixed_minor'] !== '0'
+                  ? ` + ${amount(String(r['fixed_minor']), String(r['currency']))}`
+                  : ''}
               </td>
               <td>
                 {date(r.effective_from)} → {r.effective_to ? date(r.effective_to) : '…'}
@@ -184,7 +186,8 @@ function ChangeForm({
     const effective = new Date(from).toISOString();
     const common = {
       operation_type: str('operation_type') as never,
-      currency: 'XAF' as const,
+      // A new version keeps the country and currency of the rule it replaces (ADR-0026).
+      currency: str('currency'),
       fixed_minor: fixed,
       rate_bp: Number(rate),
       cap_minor: cap === '' ? null : cap,
@@ -202,7 +205,7 @@ function ChangeForm({
                 rule: {
                   ...common,
                   rule_code: str('rule_code'),
-                  country: 'CM',
+                  country: str('country'),
                   min_amount_minor: str('min_amount_minor'),
                   max_amount_minor: rule['max_amount_minor'] ? str('max_amount_minor') : null,
                   floor_minor: floor,
@@ -216,7 +219,7 @@ function ChangeForm({
                 rule: {
                   ...common,
                   tax_code: str('tax_code'),
-                  jurisdiction: 'CM',
+                  jurisdiction: str('jurisdiction'),
                   legal_basis: basis.trim(),
                   collector: str('collector'),
                   base: str('base') as 'PRINCIPAL' | 'FEE',

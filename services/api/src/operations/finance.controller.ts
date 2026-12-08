@@ -17,7 +17,7 @@ import { RevenueService } from './revenue.service.js';
 
 const isoDate = z.string().datetime({ offset: true });
 const mismatchSchema = z.strictObject({
-  currency: z.literal('XAF'),
+  currency: z.string().regex(/^[A-Z]{3}$/),
   difference_minor: z.string().regex(/^-?[1-9][0-9]{0,15}$/),
   description: z.string().trim().min(3).max(500),
 });

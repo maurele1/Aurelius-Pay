@@ -34,6 +34,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
 
+  /v1/countries:
+    get:
+      operationId: listCountries
+      summary: >
+        Countries where an account or an organization can be opened now, with the account currency
+        and the time zone of its business day (configuration, ADR-0026).
+      security: []
+      responses:
+        '200':
+          description: Open countries
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [countries]
+                properties:
+                  countries:
+                    type: array
+                    items: { $ref: '#/components/schemas/OpenCountry' }
+        '429': { $ref: '#/components/responses/Error' }
+
   /v1/registrations:
     post:
       operationId: createRegistration
@@ -50,7 +72,11 @@ paths:
               properties:
                 language: { type: string, enum: [fr, en] }
                 country:
-                  { type: string, pattern: '^[A-Z]{2}$', description: 'CM only for now (DEC-20)' }
+                  {
+                    type: string,
+                    pattern: '^[A-Z]{2}$',
+                    description: 'A country of GET /v1/countries (ADR-0026)',
+                  }
                 terms_version: { type: string }
                 email: { type: string, format: email }
       responses:
@@ -4042,7 +4068,7 @@ paths:
     get:
       operationId: opsDashboard
       summary: >
-        Business and security indicators for a period of business dates in Douala (1 to 366 days),
+        Business and security indicators for a period of business dates in the accounting time zone (1 to 366 days),
         spec ch. 24, ADR-0025. Counts, rates (basis points) and durations only: no person, account
         number or individual amount. Money figures stay in /v1/ops/finance/revenue. Audited (OPS_DASHBOARD_VIEWED). FINANCE,
         FRAUD, COMPLIANCE, AUDITOR.
@@ -4083,7 +4109,7 @@ paths:
     get:
       operationId: opsLedgerChecks
       summary: >
-        The daily ledger checks (00:30 Douala time, for the day that ended), newest first. A FAILED
+        The daily ledger checks (00:30 in the accounting time zone, for the day that ended), newest first. A FAILED
         check opened reconciliation items; nothing is corrected automatically. FINANCE, AUDITOR.
       responses:
         '200':
@@ -4123,7 +4149,7 @@ paths:
               additionalProperties: false
               required: [currency, difference_minor, description]
               properties:
-                currency: { type: string, enum: [XAF] }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
                 difference_minor:
                   type: string
                   pattern: '^-?[1-9][0-9]{0,15}$'
@@ -4600,6 +4626,15 @@ components:
             status: { type: string, enum: [NOT_CONFIGURED], description: 'DEC-07 open' }
         activated_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
+    OpenCountry:
+      type: object
+      additionalProperties: false
+      required: [code, currency, currency_decimals, time_zone]
+      properties:
+        code: { type: string, pattern: '^[A-Z]{2}$' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        currency_decimals: { type: integer, minimum: 0, maximum: 4 }
+        time_zone: { type: string }
     Balance:
       type: object
       required: [account_id, currency, posted_minor, held_minor, available_minor]
@@ -4628,7 +4663,7 @@ components:
     PositiveAmount:
       type: string
       pattern: '^[1-9][0-9]{0,18}$'
-      description: Integer amount in minor units, as a string (XAF has no decimals).
+      description: Integer amount in minor units of its currency, as a string (XAF has no decimals).
     Amount:
       type: string
       pattern: '^-?[0-9]{1,19}$'
@@ -6333,7 +6368,7 @@ components:
               opens_on: { type: string, format: date }
               due_on: { type: string, format: date }
               status: { type: string, enum: [OPEN, COMPLETED] }
-              open: { type: boolean, description: 'Payable from opens_on (Africa/Douala)' }
+              open: { type: boolean, description: "Payable from opens_on (the group's country)" }
               amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
               beneficiary:
                 type: object
@@ -6619,7 +6654,7 @@ components:
             cash_reduction:
               type: object
               description: >
-                Per calendar month (Douala) touched by the period, in XAF. Entries are money coming
+                Per calendar month (accounting time zone) touched by the period, in the home country's currency. Entries are money coming
                 from outside (cash deposits, settled bank fundings), counted once; rates compare
                 withdrawals and personal electronic payments with those entries, without amounts.
               required: [period, currency, months, merchant_withdrawals]
@@ -6819,8 +6854,8 @@ components:
       properties:
         rule_code: { type: string, pattern: '^[A-Z0-9_]{3,64}$' }
         operation_type: { $ref: '#/components/schemas/PricedOperation' }
-        country: { type: string, enum: [CM] }
-        currency: { type: string, enum: [XAF] }
+        country: { type: string, pattern: '^[A-Z]{2}$', description: 'A configured country' }
+        currency: { type: string, pattern: '^[A-Z]{3}$', description: 'A configured currency' }
         min_amount_minor: { type: string, pattern: '^[1-9][0-9]{0,15}$' }
         max_amount_minor: { type: [string, 'null'], pattern: '^[1-9][0-9]{0,15}$' }
         fixed_minor: { type: string, pattern: '^(0|[1-9][0-9]{0,15})$' }
@@ -6852,9 +6887,9 @@ components:
         ]
       properties:
         tax_code: { type: string, pattern: '^[A-Z0-9_]{3,64}$' }
-        jurisdiction: { type: string, enum: [CM] }
+        jurisdiction: { type: string, pattern: '^[A-Z]{2}$', description: 'A configured country' }
         operation_type: { $ref: '#/components/schemas/PricedOperation' }
-        currency: { type: string, enum: [XAF] }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
         legal_basis: { type: string, minLength: 5, maxLength: 500 }
         collector: { type: string, pattern: '^[A-Z0-9_]{2,64}$' }
         base: { type: string, enum: [PRINCIPAL, FEE] }

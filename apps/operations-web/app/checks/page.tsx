@@ -17,7 +17,7 @@ import { StateView } from '../../src/ui/state';
 import { useResource } from '../../src/ui/use-resource';
 
 /**
- * Daily ledger checks (ADR-0015): each run at 00:30 Douala time, with the gaps it found. A gap
+ * Daily ledger checks (ADR-0015): each run at 00:30 in the accounting time zone, with the gaps it found. A gap
  * is never fixed automatically: it opens a reconciliation item in the finance queue. Finance can
  * also report a partner settlement mismatch by hand.
  */
@@ -84,10 +84,19 @@ function MismatchForm() {
   const errorText = useErrorText();
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
+  // The currencies in use come from the configured countries (ADR-0026).
+  const countries = useResource(() => api.countries(), [api]);
+  const currencies =
+    countries.res.state === 'ready'
+      ? [...new Set(countries.res.data.countries.map((c) => c.currency))].sort()
+      : [];
+  const [chosen, setChosen] = useState<string | null>(null);
+  const currency = chosen ?? currencies[0] ?? null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const ready = /^-?[1-9][0-9]{0,15}$/.test(amount) && description.trim().length >= 5;
+  const ready =
+    currency !== null && /^-?[1-9][0-9]{0,15}$/.test(amount) && description.trim().length >= 5;
 
   const submit = async () => {
     setBusy(true);
@@ -96,7 +105,7 @@ function MismatchForm() {
     try {
       const r = await stepUp(() =>
         api.reportMismatch({
-          currency: 'XAF',
+          currency: currency!,
           difference_minor: amount,
           description: description.trim(),
         }),
@@ -117,6 +126,20 @@ function MismatchForm() {
       <p>{t('checks.reportBody')}</p>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {done ? <Notice>{t('checks.reported', { reference: done })}</Notice> : null}
+      <label>
+        {t('checks.currency')}{' '}
+        <select
+          name="currency"
+          value={currency ?? ''}
+          onChange={(e) => setChosen(e.target.value || null)}
+        >
+          {currencies.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </label>
       <Field
         label={t('checks.difference')}
         name="difference_minor"

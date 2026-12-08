@@ -9,7 +9,19 @@ import { Providers } from '../services';
 type Reply = { status: number; body?: unknown; text?: string } | 'offline';
 type Handler = (body: unknown) => Reply;
 
-/** A scripted API: "METHOD /path" → reply. Unlisted routes answer 404. */
+/** Routes every portal test can rely on unless it scripts its own. */
+const DEFAULTS: Record<string, Reply> = {
+  'GET /countries': {
+    status: 200,
+    body: {
+      countries: [
+        { code: 'CM', currency: 'XAF', currency_decimals: 0, time_zone: 'Africa/Douala' },
+      ],
+    },
+  },
+};
+
+/** A scripted API: "METHOD /path" → reply. Unlisted routes answer 404 (defaults aside). */
 export function fakeApi(routes: Record<string, Handler>) {
   const calls: Array<{ key: string; body: unknown; headers: Record<string, string> }> = [];
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -25,10 +37,11 @@ export function fakeApi(routes: Record<string, Handler>) {
           ? (JSON.parse(raw) as unknown)
           : raw;
     calls.push({ key, body, headers });
-    const reply = routes[key]?.(body) ?? {
-      status: 404,
-      body: { error: { code: 'NOT_FOUND', message: 'Not found' } },
-    };
+    const reply = routes[key]?.(body) ??
+      DEFAULTS[key] ?? {
+        status: 404,
+        body: { error: { code: 'NOT_FOUND', message: 'Not found' } },
+      };
     if (reply === 'offline') throw new TypeError('Failed to fetch');
     if (reply.text !== undefined) {
       return new Response(reply.text, {

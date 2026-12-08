@@ -5,6 +5,7 @@ import { useErrorText } from '@aurelius/ui/src/state';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { BRAND_NAME } from '../src/brand';
 import { useServices } from '../src/services';
 
 /**
@@ -35,7 +36,7 @@ export default function Link() {
         redeemed.link_token,
         opts.challenge_id,
         credential,
-        'AURELIUS PAY Agent',
+        `${BRAND_NAME} Agent`,
       );
       router.replace('/');
     } catch (e) {

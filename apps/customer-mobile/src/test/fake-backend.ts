@@ -97,6 +97,14 @@ export class FakeBackend {
   private overrides = new Map<string, Handler>();
 
   routes: Record<string, Handler> = {
+    'GET /countries': () => ({
+      status: 200,
+      body: {
+        countries: [
+          { code: 'CM', currency: 'XAF', currency_decimals: 0, time_zone: 'Africa/Douala' },
+        ],
+      },
+    }),
     'POST /auth/refresh': () => ({ status: 200, body: tokens() }),
     'POST /auth/passkeys/login-options': () => ({
       status: 200,

@@ -7,6 +7,7 @@ import { isAppError } from '../api/errors';
 import { PasskeyCancelled } from '../auth/passkey';
 import { useI18n } from '../i18n';
 import { useServices } from '../services';
+import { ACCOUNTING_TIME_ZONE } from '../time-zone';
 
 /** Shown on every page outside production (CLAUDE.md: simulated partners are always flagged). */
 export function SimulationBanner() {
@@ -160,13 +161,13 @@ export function useSignedIn(): boolean {
   return signedIn;
 }
 
-/** A short date and time in the portal's language, Douala time. */
+/** A short date and time in the portal's language, in the accounting time zone (ADR-0026). */
 export function useDateText() {
   const { lang } = useI18n();
   return (iso: string) =>
     new Date(iso).toLocaleString(lang === 'fr' ? 'fr-CM' : 'en-GB', {
       dateStyle: 'medium',
       timeStyle: 'short',
-      timeZone: 'Africa/Douala',
+      timeZone: ACCOUNTING_TIME_ZONE,
     });
 }

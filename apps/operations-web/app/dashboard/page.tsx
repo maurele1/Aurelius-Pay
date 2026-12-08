@@ -8,12 +8,15 @@ import { useServices } from '../../src/services';
 import { Field, Page, useSignedIn } from '../../src/ui/components';
 import { StateView } from '../../src/ui/state';
 import { useResource } from '../../src/ui/use-resource';
+import { ACCOUNTING_TIME_ZONE } from '../../src/time-zone';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Today in Douala, and the first day of its month: the default period. */
+/** Today in the accounting time zone, and the first day of its month: the default period. */
 function thisMonth() {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Douala' }).format(new Date());
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: ACCOUNTING_TIME_ZONE }).format(
+    new Date(),
+  );
   return { from: `${today.slice(0, 8)}01`, to: today };
 }
 

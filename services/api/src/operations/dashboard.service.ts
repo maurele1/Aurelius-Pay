@@ -29,7 +29,7 @@ const buckets = (rows: Row[], key = 'bucket') => ({
  * The business and security dashboard (spec ch. 24, ADR-0025). Counts, rates and durations only:
  * no name, account number, phone, email or amount of one person ever leaves this service. Money
  * figures (volumes, revenue, commissions, losses, taxes) stay in the revenue view (ADR-0017).
- * Periods are business dates in Douala time.
+ * Periods are business dates in the accounting time zone (app.platform_settings, ADR-0026).
  */
 @Injectable()
 export class DashboardService {
@@ -49,10 +49,15 @@ export class DashboardService {
     }
     // [start, end) in time, and the period just before, of the same length.
     const withPrevious = [from, to, days];
+    const home = (
+      await this.pool.query<{ currency: string }>(
+        `SELECT c.currency FROM app.platform_settings s JOIN app.countries c ON c.code = s.home_country`,
+      )
+    ).rows[0]!.currency;
     const period = [from, to];
-    const P = `($1::date::timestamp AT TIME ZONE 'Africa/Douala')`;
-    const E = `(($2::date + 1)::timestamp AT TIME ZONE 'Africa/Douala')`;
-    const PREV = `(($1::date - $3::int)::timestamp AT TIME ZONE 'Africa/Douala')`;
+    const P = `($1::date::timestamp AT TIME ZONE app.accounting_time_zone())`;
+    const E = `(($2::date + 1)::timestamp AT TIME ZONE app.accounting_time_zone())`;
+    const PREV = `(($1::date - $3::int)::timestamp AT TIME ZONE app.accounting_time_zone())`;
 
     const [people, payments, timing, merchants, agents, uncertain, reconciliation, risk, reviews] =
       await Promise.all([
@@ -194,31 +199,31 @@ export class DashboardService {
           WHERE at >= ${P} AND at < ${E} GROUP BY 1`,
           period,
         ),
-        // Cash reduction per whole calendar month touched by the period (Douala), in XAF. Money
+        // Cash reduction per whole calendar month touched by the period (accounting time zone), in the home country's currency. Money
         // enters once, from outside: cash deposits and settled bank fundings. Transfers inside
         // the system are uses, never new entries, so the same money is not counted twice.
         this.pool.query<Row>(
           `WITH months AS (
            SELECT m::date AS month,
-                  (m::timestamp AT TIME ZONE 'Africa/Douala') AS starts,
-                  ((m + interval '1 month')::timestamp AT TIME ZONE 'Africa/Douala') AS ends
+                  (m::timestamp AT TIME ZONE app.accounting_time_zone()) AS starts,
+                  ((m + interval '1 month')::timestamp AT TIME ZONE app.accounting_time_zone()) AS ends
              FROM generate_series(date_trunc('month', $1::date), date_trunc('month', $2::date),
                                   interval '1 month') AS m),
          flows AS (
            SELECT 'ENTRY' AS kind, principal_minor AS amount, completed_at AS at, NULL::uuid AS who
              FROM app.cash_operations
-            WHERE kind = 'DEPOSIT' AND status = 'COMPLETED' AND currency = 'XAF'
+            WHERE kind = 'DEPOSIT' AND status = 'COMPLETED' AND currency = $3
            UNION ALL
            SELECT 'ENTRY', amount_minor, settled_at, NULL
-             FROM app.funding_requests WHERE status = 'SETTLED' AND currency = 'XAF'
+             FROM app.funding_requests WHERE status = 'SETTLED' AND currency = $3
            UNION ALL
            SELECT 'WITHDRAWAL', c.principal_minor, c.completed_at, pa.user_id
              FROM app.cash_operations c JOIN app.payment_accounts pa ON pa.id = c.customer_account_id
-            WHERE c.kind = 'WITHDRAWAL' AND c.status = 'COMPLETED' AND c.currency = 'XAF'
+            WHERE c.kind = 'WITHDRAWAL' AND c.status = 'COMPLETED' AND c.currency = $3
            UNION ALL
            SELECT 'PAYMENT', o.principal_minor, o.completed_at, NULL
              FROM app.payment_orders o JOIN app.payment_accounts pa ON pa.id = o.payer_account_id
-            WHERE o.status = 'COMPLETED' AND o.currency = 'XAF' AND pa.organization_id IS NULL)
+            WHERE o.status = 'COMPLETED' AND o.currency = $3 AND pa.organization_id IS NULL)
          SELECT to_char(m.month, 'YYYY-MM') AS month,
                 count(f.kind) FILTER (WHERE f.kind = 'ENTRY')::text AS entries,
                 coalesce(sum(f.amount) FILTER (WHERE f.kind = 'ENTRY'), 0)::text AS entered,
@@ -229,7 +234,7 @@ export class DashboardService {
                 coalesce(sum(f.amount) FILTER (WHERE f.kind = 'PAYMENT'), 0)::text AS paid
            FROM months m LEFT JOIN flows f ON f.at >= m.starts AND f.at < m.ends
           GROUP BY m.month ORDER BY m.month`,
-          period,
+          [from, to, home],
         ),
       ]);
 
@@ -305,7 +310,7 @@ export class DashboardService {
         // without showing them; a rate above 100 % spends money that entered in earlier months.
         cash_reduction: {
           period: 'MONTH' as const,
-          currency: 'XAF',
+          currency: home,
           months: cash.rows.map((m) => {
             const entered = BigInt(m['entered'] ?? '0');
             const share = (part: string | null | undefined) =>

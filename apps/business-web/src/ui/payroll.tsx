@@ -5,6 +5,7 @@ import {
   type FundingRequest,
   formatMinor,
   newIdempotencyKey,
+  parseAmount,
   type OrgRole,
   type PayrollBatch,
   type PayrollItem,
@@ -15,9 +16,9 @@ import { useI18n } from '../i18n';
 import { useServices } from '../services';
 import { Field, Notice, useErrorText } from './components';
 import { StateView } from './state';
+import { useOrgCurrency } from './use-org-currency';
 import { useResource } from './use-resource';
 
-const AMOUNT = /^[1-9]\d{0,14}$/;
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** What each role may do here; the server checks it again on every request (spec ch. 4). */
@@ -79,6 +80,7 @@ export function Funding({ orgId, canRequest }: { orgId: string; canRequest: bool
   const { t, lang } = useI18n();
   const { api } = useServices();
   const errorText = usePayrollErrorText();
+  const currency = useOrgCurrency(orgId);
   const { res, reload } = useResource(() => api.fundingRequests(orgId), [api, orgId]);
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -86,8 +88,8 @@ export function Funding({ orgId, canRequest }: { orgId: string; canRequest: bool
 
   const ask = async () => {
     setError(null);
-    const value = amount.replace(/\s/g, '');
-    if (!AMOUNT.test(value)) {
+    const value = currency ? parseAmount(amount, currency) : null;
+    if (value === null) {
       setError(t('payroll.funding.invalid'));
       return;
     }
@@ -121,7 +123,7 @@ export function Funding({ orgId, canRequest }: { orgId: string; canRequest: bool
             value={amount}
             onChange={setAmount}
           />
-          <button type="submit" disabled={busy} data-testid="funding-request">
+          <button type="submit" disabled={busy || !currency} data-testid="funding-request">
             {t('payroll.funding.request')}
           </button>
         </form>

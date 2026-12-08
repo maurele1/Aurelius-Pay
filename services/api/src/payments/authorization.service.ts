@@ -19,7 +19,7 @@ import { LedgerService } from '../ledger/ledger.service.js';
 import type { PostingLine } from '../ledger/ledger.types.js';
 import type { InvoiceRow } from '../invoices/invoice.js';
 import { APP_CONFIG, PG_POOL } from '../tokens.js';
-import { LIMITS_POLICY, PAYMENTS_POLICY, RISK_POLICY } from './payments.policy.js';
+import { limitsFor, PAYMENTS_POLICY, RISK_POLICY } from './payments.policy.js';
 import { checkInvoiceAmount } from './payments.service.js';
 import { PricingService } from './pricing.service.js';
 import { quoteHash } from './quote-hash.js';
@@ -746,7 +746,11 @@ export class AuthorizationService {
 
   /** Cumulative limits, checked and consumed atomically on locked counter rows (no check-then-debit). */
   async consumeLimits(db: Queryable, accountId: string, currency: string, total: bigint) {
-    const limits = LIMITS_POLICY[currency];
+    const { rows: acct } = await db.query<{ country: string }>(
+      'SELECT country FROM app.payment_accounts WHERE id = $1',
+      [accountId],
+    );
+    const limits = acct[0] ? limitsFor(acct[0].country, currency) : undefined;
     if (!limits) {
       throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
         component: 'LIMITS',
@@ -761,14 +765,14 @@ export class AuthorizationService {
       const { rowCount } = await db.query(
         `INSERT INTO app.limit_counters (payment_account_id, period_kind, period_start, used_minor)
          VALUES ($1, $2,
-                 CASE $2 WHEN 'DAY' THEN (now() AT TIME ZONE $5)::date
-                         ELSE date_trunc('month', now() AT TIME ZONE $5)::date END,
+                 CASE $2 WHEN 'DAY' THEN (now() AT TIME ZONE app.account_time_zone($1))::date
+                         ELSE date_trunc('month', now() AT TIME ZONE app.account_time_zone($1))::date END,
                  $3)
          ON CONFLICT (payment_account_id, period_kind, period_start) DO UPDATE
            SET used_minor = app.limit_counters.used_minor + EXCLUDED.used_minor, updated_at = now()
            WHERE app.limit_counters.used_minor + EXCLUDED.used_minor <= $4
          RETURNING used_minor`,
-        [accountId, kind, total.toString(), max.toString(), PAYMENTS_POLICY.timeZone],
+        [accountId, kind, total.toString(), max.toString()],
       );
       if (rowCount !== 1 || total > max)
         throw limitExceeded(kind === 'DAY' ? 'DAILY' : 'MONTHLY', max);
@@ -928,7 +932,7 @@ async function contributionRefusal(
     other_order: boolean;
   }>(
     `SELECT c.status, c.amount_minor, b.payment_account_id AS beneficiary_account_id,
-            s.opens_on <= (now() AT TIME ZONE 'Africa/Douala')::date AS open,
+            s.opens_on <= app.group_today(c.group_id) AS open,
             EXISTS (SELECT 1 FROM app.payment_orders o
                      WHERE o.contribution_id = c.id AND o.id <> $2
                        AND o.status IN ('AWAITING_REVIEW', 'AUTHORIZED', 'PROCESSING')) AS other_order
@@ -951,8 +955,7 @@ async function contributionRefusal(
 
 export async function businessDate(db: Queryable): Promise<string> {
   const { rows } = await db.query<{ d: string }>(
-    `SELECT to_char(now() AT TIME ZONE $1, 'YYYY-MM-DD') AS d`,
-    [PAYMENTS_POLICY.timeZone],
+    `SELECT to_char(now() AT TIME ZONE app.accounting_time_zone(), 'YYYY-MM-DD') AS d`,
   );
   return rows[0]!.d;
 }

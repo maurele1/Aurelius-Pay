@@ -23,7 +23,7 @@ export const fr = {
     en: 'English',
   },
   welcome: {
-    title: 'Bienvenue sur AURELIUS PAY',
+    title: 'Bienvenue sur {{brand}}',
     feesTitle: 'Frais et conditions',
     feesBody:
       'Les frais et taxes sont calculés par le serveur et affichés avant chaque paiement. Pendant la simulation, ils sont fictifs.',
@@ -31,6 +31,9 @@ export const fr = {
       "J'ai lu et j'accepte les conditions et l'information sur mes données personnelles.",
     create: 'Créer un compte',
     login: "J'ai déjà un compte",
+    country: 'Pays : {{name}}',
+    countryTitle: 'Ton pays',
+    countryNone: 'Aucun pays n’est ouvert pour le moment.',
   },
   passkey: {
     createTitle: 'Sécurise ton appareil',
@@ -76,7 +79,7 @@ export const fr = {
   },
   activation: {
     title: 'Ton compte est prêt',
-    number: 'Ton numéro AURELIUS',
+    number: 'Ton numéro {{brand}}',
     limitsTitle: 'Tes limites (provisoires)',
     perOperation: 'Par paiement',
     daily: 'Par jour',
@@ -116,7 +119,7 @@ export const fr = {
   card: {
     title: 'Ma carte AP',
     open: 'Ma carte AP',
-    brand: 'AURELIUS PAY',
+    brand: '{{brand}}',
     pay: 'Payer',
     receive: 'Recevoir',
     payById: 'Identifiant du bénéficiaire ou favori',
@@ -138,7 +141,7 @@ export const fr = {
     noPin: 'Pour recevoir, tu n’as rien à confirmer : le crédit apparaît dans ton historique.',
     qrOff: 'Le QR de réception n’est pas disponible pour le moment ; partage l’identifiant.',
     share: 'Partager l’identifiant',
-    shareText: '{{name}} : payer avec AURELIUS PAY, identifiant {{code}}',
+    shareText: '{{name}} : payer avec {{brand}}, identifiant {{code}}',
     copyHint: 'Appuie longuement sur l’identifiant pour le copier.',
     poster: 'Affiche imprimable : portail Business, rubrique Encaisser.',
     statusValue: {
@@ -160,7 +163,7 @@ export const fr = {
     new: 'Créer une demande de paiement',
     from: 'Demandé par',
     to: 'Demandé à',
-    business: 'Commerce vérifié par AURELIUS PAY.',
+    business: 'Commerce vérifié par {{brand}}.',
     amount: 'Montant',
     reason: 'Motif',
     reasonOptional: 'Motif (facultatif)',
@@ -177,7 +180,7 @@ export const fr = {
     receipt: 'Voir le reçu',
     payerCode: 'Identifiant AP de la personne',
     creditTo: 'Crédit sur : {{name}}',
-    newNotice: 'La personne reçoit ta demande dans AURELIUS PAY. Rien n’est prélevé sans son PIN.',
+    newNotice: 'La personne reçoit ta demande dans {{brand}}. Rien n’est prélevé sans son PIN.',
     send: 'Envoyer la demande',
     unavailable: 'Les demandes de paiement ne sont pas disponibles pour le moment.',
     mine: 'Mes demandes de paiement',
@@ -193,7 +196,7 @@ export const fr = {
   nearby: {
     radio: 'Chercher autour de moi (Bluetooth)',
     radioTitle: 'À proximité · Bluetooth',
-    radioSearching: 'Recherche des téléphones AURELIUS PAY autour de toi…',
+    radioSearching: 'Recherche des téléphones {{brand}} autour de toi…',
     radioNotice:
       'Ton téléphone ne diffuse qu’une référence temporaire : ni nom, ni identifiant, ni montant. Choisis le téléphone de la personne en face de toi ; son nom vérifié s’affiche ensuite.',
     radioNone:
@@ -216,7 +219,7 @@ export const fr = {
     manual: 'Ou saisis la référence affichée',
     referenceLabel: 'Référence',
     join: 'Rejoindre',
-    scanInvalid: 'Ce code n’est pas un QR de rendez-vous AURELIUS PAY.',
+    scanInvalid: 'Ce code n’est pas un QR de rendez-vous {{brand}}.',
     cameraDenied:
       'Sans caméra, saisis la référence affichée, ou paie avec l’identifiant AP ou un favori.',
     fallback: 'Payer avec un identifiant ou un favori',
@@ -225,7 +228,7 @@ export const fr = {
     showThis:
       'Fais scanner ce QR. Il expire dans quelques minutes et ne contient ni nom, ni identifiant, ni montant.',
     with: 'Tu es avec',
-    business: 'Commerce vérifié par AURELIUS PAY.',
+    business: 'Commerce vérifié par {{brand}}.',
     checkPartner: 'Vérifie que c’est bien la personne en face de toi avant de continuer.',
     choose: 'Qui paie ?',
     iPay: 'Je paie',
@@ -263,14 +266,14 @@ export const fr = {
   send: {
     title: 'Envoyer',
     favorites: 'Favoris',
-    number: 'Numéro AURELIUS',
+    number: 'Numéro {{brand}}',
     numberPlaceholder: 'APCM …',
     invalidNumber: 'Ce numéro est incomplet ou mal saisi.',
     scan: 'Scanner un QR code',
     search: 'Rechercher',
     unavailable: 'Ce compte ne peut pas recevoir de paiement.',
     scanTitle: 'Scanner',
-    scanInvalid: "Ce code n'est pas un QR AURELIUS PAY.",
+    scanInvalid: "Ce code n'est pas un QR {{brand}}.",
     cameraDenied: "L'accès à la caméra est refusé. Saisis le numéro à la place.",
     recipient: 'Bénéficiaire',
     checkName: 'Vérifie que le nom correspond bien à la personne.',
@@ -302,7 +305,7 @@ export const fr = {
     linkLabel: 'Lien de paiement',
     linkPlaceholder: 'aurelius:pay?v=1&link=…',
     openLink: 'Ouvrir le lien',
-    invalidLink: "Ce lien n'est pas un lien de paiement AURELIUS PAY.",
+    invalidLink: "Ce lien n'est pas un lien de paiement {{brand}}.",
     bills: 'Payer une facture',
     billsTitle: 'Factures',
     billersEmpty: 'Aucun facturier disponible pour le moment.',
@@ -314,7 +317,7 @@ export const fr = {
     invoiceTitle: 'Facture',
     issuer: 'Émetteur',
     verifiedByBiller: 'Montant confirmé par le facturier.',
-    verifiedOrganization: 'Demande émise par un établissement vérifié sur AURELIUS PAY.',
+    verifiedOrganization: 'Demande émise par un établissement vérifié sur {{brand}}.',
     referenceLabel: 'Référence',
     label: 'Objet',
     amountDue: 'Montant total',
@@ -501,9 +504,9 @@ export const fr = {
   myData: {
     title: 'Mes données personnelles',
     exportBody:
-      'Téléchargez tout ce qu’AURELIUS PAY détient sur vous : identité, comptes, mouvements, appareils et événements de sécurité. Votre téléphone vous demande où enregistrer ou envoyer le fichier.',
+      'Téléchargez tout ce qu’{{brand}} détient sur vous : identité, comptes, mouvements, appareils et événements de sécurité. Votre téléphone vous demande où enregistrer ou envoyer le fichier.',
     export: 'Télécharger mes données',
-    fileTitle: 'AURELIUS PAY — mes données',
+    fileTitle: '{{brand}} — mes données',
     exported: 'Vos données sont prêtes.',
     requestTitle: 'Demander une correction ou un effacement',
     requestBody:
@@ -519,7 +522,7 @@ export const fr = {
   },
   agentLink: {
     title: 'Téléphone agent',
-    body: "Sur le téléphone de ton point agent, ouvre l'application AURELIUS PAY Agent et saisis ce code. Ce téléphone créera sa propre passkey, qui sert seulement à la caisse.",
+    body: "Sur le téléphone de ton point agent, ouvre l'application {{brand}} Agent et saisis ce code. Ce téléphone créera sa propre passkey, qui sert seulement à la caisse.",
   },
   agents: {
     title: 'Points agents',
@@ -529,8 +532,8 @@ export const fr = {
   },
   deposit: {
     title: 'Déposer des espèces',
-    body: "Va dans un point agent, donne ton numéro AURELIUS et les espèces. L'agent vérifie ton nom avec toi, puis ton compte est crédité.",
-    number: 'Ton numéro AURELIUS',
+    body: "Va dans un point agent, donne ton numéro {{brand}} et les espèces. L'agent vérifie ton nom avec toi, puis ton compte est crédité.",
+    number: 'Ton numéro {{brand}}',
     neverPin: "Ne donne jamais ton code PIN à un agent : un dépôt n'en a pas besoin.",
   },
   withdraw: {
@@ -594,14 +597,14 @@ export const fr = {
     status: { FORMING: 'En préparation', ACTIVE: 'En cours', COMPLETED: 'Terminée' },
     create: 'Créer une tontine',
     createBody:
-      'Tu en seras le premier responsable. Tu paieras et recevras sur ton compte AURELIUS.',
+      'Tu en seras le premier responsable. Tu paieras et recevras sur ton compte {{brand}}.',
     name: 'Nom du groupe',
     createAction: 'Créer',
     statusLabel: 'État',
     myRole: 'Mon rôle',
     role: { RESPONSIBLE: 'Responsable', MEMBER: 'Membre' },
     invitedBody:
-      "On t'invite dans ce groupe. Si tu rejoins, tu paieras et recevras sur ton compte AURELIUS.",
+      "On t'invite dans ce groupe. Si tu rejoins, tu paieras et recevras sur ton compte {{brand}}.",
     join: 'Rejoindre',
     decline: 'Refuser',
     pendingRules: 'Règles à accepter',
@@ -630,8 +633,8 @@ export const fr = {
     exitTerms: 'Conditions de sortie',
     acceptedCount: 'Acceptées par {{count}} membre(s) sur {{total}}',
     inviteBody:
-      'Saisis le numéro AURELIUS de la personne. Elle verra le nom du groupe et ton nom court.',
-    accountNumber: 'Numéro AURELIUS',
+      'Saisis le numéro {{brand}} de la personne. Elle verra le nom du groupe et ton nom court.',
+    accountNumber: 'Numéro {{brand}}',
     inviteAsMember: 'Rôle : membre',
     inviteAsResponsible: 'Rôle : responsable',
     inviteSent: 'Invitation envoyée.',
