@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import {
+  type CardChargeback,
   type FundingNotice,
+  signFundingMessage,
   signFundingNotice,
 } from '../../../services/api/src/funding/funding.connector.js';
 import { bearer, FUNDING_KEY, type Http, type SignedUpUser } from './harness.js';
@@ -28,7 +30,13 @@ export function topupQuote(
     .post('/v1/wallet-topups')
     .set(bearer(user.accessToken))
     .set(idem())
-    .send({ payment_account_id: user.accountId, method, amount_minor: amount, payer_phone: phone });
+    .send({
+      payment_account_id: user.accountId,
+      method,
+      amount_minor: amount,
+      // A card has no paying number (ADR-0030).
+      ...(method === 'CARD' ? {} : { payer_phone: phone }),
+    });
 }
 
 export function topupStart(http: Http, user: SignedUpUser, id: string) {
@@ -51,6 +59,8 @@ export async function startedTopup(
     currency: string;
     method: string;
     provider_reference: string;
+    principal_minor: string;
+    hosted_page_url: string | null;
   };
 }
 
@@ -81,4 +91,27 @@ export function notify(
     .post('/v1/simulated-funding/notices')
     .set('X-Simulated-Funding-Signature', signFundingNotice(key, notice))
     .send(notice);
+}
+
+/** SIMULATION: the card acquirer's signed chargeback of a credited card top-up (ADR-0030). */
+export function chargeback(
+  http: Http,
+  t: { reference: string; total_minor: string; currency: string; provider_reference: string },
+  over: Partial<CardChargeback> = {},
+  key = Buffer.from(FUNDING_KEY, 'base64'),
+) {
+  const cb: CardChargeback = {
+    chargeback_id: `CB-${randomUUID()}`,
+    method: 'CARD',
+    reference: t.reference,
+    provider_reference: t.provider_reference,
+    currency: t.currency,
+    amount_minor: t.total_minor,
+    reason_code: 'FRAUD_4837',
+    ...over,
+  };
+  return http()
+    .post('/v1/simulated-funding/chargebacks')
+    .set('X-Simulated-Funding-Signature', signFundingMessage(key, cb))
+    .send(cb);
 }

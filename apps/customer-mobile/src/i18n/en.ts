@@ -530,11 +530,20 @@ export const en: Messages = {
   },
   topup: {
     title: 'Top up my account',
-    body: 'Top up your account from an MTN MoMo or Orange Money wallet. You then approve on that phone, with the operator’s code: never enter it here.',
+    body: 'Top up your account from an MTN MoMo or Orange Money wallet, or by card. You then approve outside the app: on the paying phone with the operator’s code, or on the secure card page. Never enter those codes here.',
     noMethod: 'No top-up method is open yet.',
     choose: 'Top-up method',
     methodLabel: 'Method',
-    method: { MTN_MOMO: 'MTN Mobile Money', ORANGE_MONEY: 'Orange Money' },
+    method: { MTN_MOMO: 'MTN Mobile Money', ORANGE_MONEY: 'Orange Money', CARD: 'Bank card' },
+    cardNotice:
+      'You enter your card (Visa, Mastercard, Apple Pay, Google Pay) on our partner’s secure page, never in this app.',
+    cardHint:
+      'The secure payment page will open. Your account is credited as soon as the partner confirms, not when you come back to the app.',
+    finishOnCardPage: 'Finish the payment on the secure card page.',
+    openCardPage: 'Open the payment page',
+    chargedBack:
+      'This card payment was disputed with the bank and taken back. Contact support if you do not recognize it.',
+
     simulated: 'simulation',
     amount: 'Amount to credit (FCFA)',
     phone: 'Paying number',

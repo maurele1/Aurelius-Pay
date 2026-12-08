@@ -540,7 +540,7 @@ export interface paths {
         /** The caller's 20 latest started top-ups, newest first. */
         get: operations["listWalletTopups"];
         put?: never;
-        /** Top-up quote by MTN MoMo or Orange Money (ADR-0029): the server computes the fee, each tax and the total the payer pays on the provider's side. Nothing is started. The method must be open in the account's country (422 PRICING_NOT_CONFIGURED, component FUNDING_METHOD); LIMIT_EXCEEDED above the per-top-up limit. */
+        /** Top-up quote by MTN MoMo, Orange Money (ADR-0029) or card (ADR-0030): the server computes the fee, each tax and the total the payer pays on the provider's side. Nothing is started. The method must be open in the account's country (422 PRICING_NOT_CONFIGURED, component FUNDING_METHOD); LIMIT_EXCEEDED above the per-top-up limit. payer_phone is required for mobile money and refused for a card. An account that still owes a card chargeback cannot top up by card (422 ACCOUNT_RESTRICTED, reason CHARGEBACK_UNRECOVERED). */
         post: operations["createWalletTopup"];
         delete?: never;
         options?: never;
@@ -592,6 +592,23 @@ export interface paths {
         put?: never;
         /** SIMULATION only (refused in production, disabled without SIMULATED_FUNDING_KEY): a simulated provider's notice about a top-up, signed in X-Simulated-Funding-Signature ("v1=" + hex HMAC-SHA256 of the canonical JSON). Every notice is kept. Only an exact match of a pending top-up (method, currency, total, provider reference) changes it: SUCCEEDED credits the account once on the ledger, FAILED records the failure. A resent notice is answered as before; another notice with the same identifier is IDEMPOTENCY_CONFLICT. */
         post: operations["simulatedFundingNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/simulated-funding/chargebacks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** SIMULATION only (refused in production, disabled without SIMULATED_FUNDING_KEY): the simulated card acquirer's chargeback of a credited card top-up (ADR-0030), signed like a notice. Every chargeback is kept. Only a credited card top-up, for its total, is charged back, once: the principal is taken back from the customer's available balance as far as it goes (never below zero), the rest stays owed (a receivable that only an approved adjustment writes off), and the account cannot top up by card while it owes part of it. A resent chargeback is answered as before; another one with the same identifier is IDEMPOTENCY_CONFLICT. */
+        post: operations["simulatedCardChargeback"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2756,7 +2773,7 @@ export interface components {
             /** Format: uuid */
             payment_account_id: string;
             /** @enum {string} */
-            method: "MTN_MOMO" | "ORANGE_MONEY";
+            method: "MTN_MOMO" | "ORANGE_MONEY" | "CARD";
             /** @enum {string} */
             status: "QUOTED" | "PENDING" | "SUCCEEDED" | "FAILED";
             currency: string;
@@ -2765,10 +2782,14 @@ export interface components {
             taxes: components["schemas"]["TaxLine"][];
             tax_total_minor: components["schemas"]["Amount"];
             total_minor: components["schemas"]["Amount"];
-            /** @description Masked */
-            payer_phone: string;
+            /** @description Masked; null for a card */
+            payer_phone: string | null;
             provider_reference: string | null;
+            /** @description The card acquirer's page to open while a card top-up waits */
+            hosted_page_url: string | null;
             credited: boolean;
+            /** @description A credited card top-up taken back by the cardholder's bank */
+            charged_back: boolean;
             /** Format: date-time */
             quote_expires_at: string;
             /** Format: date-time */
@@ -4238,7 +4259,7 @@ export interface components {
             effective_from: string;
         };
         /** @enum {string} */
-        PricedOperation: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL" | "GROUP_CONTRIBUTION" | "WALLET_TOPUP";
+        PricedOperation: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL" | "GROUP_CONTRIBUTION" | "WALLET_TOPUP" | "CARD_TOPUP";
         /** @description One currency's revenue for the period. Amounts are strings in minor units; customer_funds are balances at the end of the period (liabilities, not revenue). */
         RevenueByCurrency: {
             currency: string;
@@ -5379,10 +5400,10 @@ export interface operations {
                     /** Format: uuid */
                     payment_account_id: string;
                     /** @enum {string} */
-                    method: "MTN_MOMO" | "ORANGE_MONEY";
+                    method: "MTN_MOMO" | "ORANGE_MONEY" | "CARD";
                     amount_minor: components["schemas"]["PositiveAmount"];
-                    /** @description E.164 wallet number */
-                    payer_phone: string;
+                    /** @description E.164 wallet number (mobile money only) */
+                    payer_phone?: string;
                 };
             };
         };
@@ -5502,6 +5523,54 @@ export interface operations {
                         outcome: "CREDITED" | "FAILED" | "UNMATCHED" | "MISMATCH";
                         /** Format: uuid */
                         wallet_topup_id: string | null;
+                        replayed: boolean;
+                        simulation: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    simulatedCardChargeback: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Simulated-Funding-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    chargeback_id: string;
+                    /** @enum {string} */
+                    method: "CARD";
+                    reference: string;
+                    provider_reference: string;
+                    currency: string;
+                    amount_minor: components["schemas"]["PositiveAmount"];
+                    reason_code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Outcome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "APPLIED" | "UNMATCHED" | "MISMATCH";
+                        /** Format: uuid */
+                        wallet_topup_id: string | null;
+                        recovered_minor: string | null;
+                        unrecovered_minor: string | null;
+                        outstanding_minor: string | null;
                         replayed: boolean;
                         simulation: boolean;
                     };

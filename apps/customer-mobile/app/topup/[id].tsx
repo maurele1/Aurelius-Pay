@@ -4,14 +4,15 @@ import { StateView, useErrorText, useResource } from '@aurelius/ui/src/state';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Linking } from 'react-native';
 import type { WalletTopup } from '../../src/api/client';
 import { useServices } from '../../src/services';
 
 const POLL_MS = 5000;
 
 /**
- * A top-up as the server sees it (ADR-0029). While it waits, the customer approves on the paying
- * phone; the screen asks the server again every few seconds. Only the operator's confirmation
+ * A top-up as the server sees it (ADR-0029, ADR-0030). While it waits, the customer approves on
+ * the paying phone or on the card page; the screen asks the server again every few seconds. Only the operator's confirmation
  * credits the account: this screen never decides the outcome.
  */
 export default function TopupStatus() {
@@ -59,7 +60,18 @@ function TopupView({ initial }: { initial: WalletTopup }) {
   return (
     <>
       <Heading testID="topup-status">{t(`topup.status.${tu.status}`)}</Heading>
-      {pending ? <Notice>{t('topup.approveOnPhone', { phone: tu.payer_phone })}</Notice> : null}
+      {pending && tu.method === 'CARD' ? <Notice>{t('topup.finishOnCardPage')}</Notice> : null}
+      {pending && tu.payer_phone ? (
+        <Notice>{t('topup.approveOnPhone', { phone: tu.payer_phone })}</Notice>
+      ) : null}
+      {pending && tu.hosted_page_url ? (
+        <Button
+          label={t('topup.openCardPage')}
+          onPress={() => void Linking.openURL(tu.hosted_page_url!).catch(() => {})}
+          testID="topup-open-card-page"
+        />
+      ) : null}
+      {tu.charged_back ? <Notice tone="error">{t('topup.chargedBack')}</Notice> : null}
       {tu.status === 'FAILED' ? <Notice tone="error">{t('topup.failedBody')}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Row label={t('topup.methodLabel')} value={t(`topup.method.${tu.method}`)} />

@@ -5,17 +5,19 @@ import { StateView, useErrorText, useResource } from '@aurelius/ui/src/state';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Linking } from 'react-native';
 import type { Account, OpenFundingMethod, TopupMethod, WalletTopup } from '../../src/api/client';
 import { useServices } from '../../src/services';
 import { useAccount } from '../../src/state/account';
 
-const TOPUP_METHODS: readonly TopupMethod[] = ['MTN_MOMO', 'ORANGE_MONEY'];
+const TOPUP_METHODS: readonly TopupMethod[] = ['MTN_MOMO', 'ORANGE_MONEY', 'CARD'];
 const PHONE = /^\+[1-9][0-9]{7,14}$/;
 
 /**
- * Top-up from a mobile-money wallet (ADR-0029): the customer picks an open method, the amount
- * and the paying phone, reads the server's quote, then approves on that phone with the
- * operator's own PIN. The account is credited only when the operator confirms the payment.
+ * Top-up (ADR-0029, ADR-0030): the customer picks an open method and the amount (and, for mobile
+ * money, the paying phone), reads the server's quote, then approves outside this app: on that
+ * phone with the operator's PIN, or on the card acquirer's secure page. Card numbers are never
+ * typed here. The account is credited only when the provider confirms the payment.
  */
 export default function Topup() {
   const { t } = useTranslation();
@@ -73,7 +75,8 @@ function TopupForm({
   const keys = useRef<{ quote?: { key: string; sig: string }; start?: string }>({});
   const minor = parseAmountInput(text, account.currency);
   const cleanPhone = phone.replace(/[\s.-]/g, '');
-  const ready = !!minor && PHONE.test(cleanPhone);
+  const card = method === 'CARD';
+  const ready = !!minor && (card || PHONE.test(cleanPhone));
   const money = (m: string) => formatMinor(m, quote?.currency ?? account.currency, i18n.language);
 
   const run = async (step: () => Promise<void>) => {
@@ -91,12 +94,13 @@ function TopupForm({
   const ask = () =>
     run(async () => {
       if (!minor) return;
-      const sig = `${method}|${minor}|${cleanPhone}`;
+      const payerPhone = card ? null : cleanPhone;
+      const sig = `${method}|${minor}|${payerPhone ?? ''}`;
       if (keys.current.quote?.sig !== sig) {
         keys.current.quote = { key: newIdempotencyKey(random), sig };
       }
       const q = await api.topupQuote(
-        { accountId: account.id, method, amountMinor: minor, payerPhone: cleanPhone },
+        { accountId: account.id, method, amountMinor: minor, payerPhone },
         keys.current.quote.key,
       );
       delete keys.current.start;
@@ -108,6 +112,8 @@ function TopupForm({
       if (!quote) return;
       keys.current.start ??= newIdempotencyKey(random);
       const started = await api.startTopup(quote.wallet_topup_id, keys.current.start);
+      // The card page opens outside the app; coming back never confirms anything.
+      if (started.hosted_page_url) await Linking.openURL(started.hosted_page_url).catch(() => {});
       router.replace({ pathname: '/topup/[id]', params: { id: started.wallet_topup_id } });
     });
 
@@ -116,13 +122,13 @@ function TopupForm({
       <>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <Heading>{t(`topup.method.${quote.method}`)}</Heading>
-        <Row label={t('topup.phone')} value={quote.payer_phone} />
+        {quote.payer_phone ? <Row label={t('topup.phone')} value={quote.payer_phone} /> : null}
         <Row label={t('topup.credited')} value={money(quote.principal_minor)} />
         <Row label={t('topup.fee')} value={money(quote.fee_minor)} />
         <Row label={t('topup.taxes')} value={money(quote.tax_total_minor)} />
         <Row label={t('topup.total')} value={money(quote.total_minor)} strong />
         {quote.simulation ? <Notice>{t('topup.simulation')}</Notice> : null}
-        <Body muted>{t('topup.approveHint')}</Body>
+        <Body muted>{t(quote.method === 'CARD' ? 'topup.cardHint' : 'topup.approveHint')}</Body>
         <Button
           label={t('topup.start')}
           onPress={() => void start()}
@@ -161,14 +167,18 @@ function TopupForm({
         keyboardType="number-pad"
         testID="topup-amount"
       />
-      <Field
-        label={t('topup.phone')}
-        value={phone}
-        onChangeText={setPhone}
-        keyboardType="phone-pad"
-        placeholder="+237 6XX XX XX XX"
-        testID="topup-phone"
-      />
+      {card ? (
+        <Body muted>{t('topup.cardNotice')}</Body>
+      ) : (
+        <Field
+          label={t('topup.phone')}
+          value={phone}
+          onChangeText={setPhone}
+          keyboardType="phone-pad"
+          placeholder="+237 6XX XX XX XX"
+          testID="topup-phone"
+        />
+      )}
       <Button
         label={t('topup.quote')}
         onPress={() => void ask()}

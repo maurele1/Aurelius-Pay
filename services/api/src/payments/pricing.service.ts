@@ -15,7 +15,8 @@ export type PricedOperation =
   | 'CASH_WITHDRAWAL'
   | 'PAYROLL'
   // Top-up by mobile money (ADR-0029).
-  | 'WALLET_TOPUP';
+  | 'WALLET_TOPUP'
+  | 'CARD_TOPUP';
 
 export interface PricingContext {
   operationType: PricedOperation;
