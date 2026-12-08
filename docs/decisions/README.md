@@ -5,11 +5,11 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 
 | ID | Decision | Status | Owner | Date | Notes |
 |----|----------|--------|-------|------|-------|
-| DEC-01 | Name, brand, domains | Proposed: AURELIUS PAY | Marc Aurèle Yetgang | | Check availability |
+| DEC-01 | Name, brand, domains | Provisional (owner): brand AURELIUS PAY; reserve `aureliuspay.cm` and `aureliuspay.com` if free | Marc Aurèle Yetgang | 2026-12-08 | Subject to domain availability and an OAPI trademark search; legal confirmation pending. Name and domains are configuration (ADR-0026), changeable without code |
 | DEC-02 | PIN and attempt policy | Approved by owner: 6 digits, escalating lockout after 5 | Marc Aurèle Yetgang | 2026-12-05 | Independent security review still to confirm |
 | DEC-03 | Batch payment authorization | Approved by owner: PIN per order (no batch mandate) | Marc Aurèle Yetgang | 2026-12-05 | A batch mandate would need a new decision |
 | DEC-04 | Account number format | Approved by owner: AP + CC + 14 digits + 2 check | Marc Aurèle Yetgang | 2026-12-05 | Bank routing separate |
-| DEC-05 | Operating entity and partner bank | Open | | | Blocks any real money |
+| DEC-05 | Operating entity and partner bank | Provisional (owner): partnership with a COBAC-licensed bank rather than an own e-money licence first; candidates Afriland First Bank, Ecobank Cameroun, UBA Cameroun, chosen after consulting two or three (API, fees, lead times) | Marc Aurèle Yetgang | 2026-12-08 | Subject to legal confirmation; no bank chosen yet, so still blocks any real money. The bank sits behind a connector (only SIMULATED today), one per country possible (ADR-0026) |
 | DEC-06 | Authentication and recovery | Approved by owner: passkeys, backup codes, no SMS | Marc Aurèle Yetgang | 2026-12-05 | Regulatory validation still to do |
 | DEC-07 | KYC levels and limits | Open | | | Per country and role |
 | DEC-08 | Fees and agent commissions | Open | | | |
@@ -20,7 +20,7 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 | DEC-13 | Customers without smartphones | Open | | | |
 | DEC-14 | Minimum phone/OS versions | Open | | | |
 | DEC-15 | Native hotel booking | Open | | | |
-| DEC-16 | Hosting and data transfers | Open | | | |
+| DEC-16 | Hosting and data transfers | Provisional (owner): pilot on a major cloud close to Cameroon, e.g. AWS Africa (Cape Town, `af-south-1`) | Marc Aurèle Yetgang | 2026-12-08 | The lawyer must confirm, before production, whether Cameroon's 2024 personal data law requires hosting in the country. Provider and region are deployment settings, never in code (ADR-0026) |
 | DEC-17 | Retention and complaints | Open | | | |
 | DEC-18 | Continuity and load | Open | | | |
 | DEC-19 | Returns and refunds | Open | | | |
@@ -71,7 +71,8 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | 30 invoice lookups by reference per user per hour (anti-enumeration) | `services/api/src/invoices/invoices.policy.ts` | Security team | 2026-11-29 |
 | Payment request and its link valid 15 min by default, 7 days at most | `invoices.policy.ts` | Product, spec ch. 27 (durations) | 2026-11-29 |
 | Payment links signed with HMAC-SHA256 under `PAYMENT_LINK_KEY` (rotation not built yet) | `services/api/src/invoices/payment-links.ts` | Security team | 2026-11-29 |
-| QR and link scheme `aurelius:pay?v=1&…` | `payment-links.ts`, apps | DEC-01 (domain) | 2026-11-29 |
+| QR and link scheme `aurelius:pay?v=1&…`: a technical identifier, never shown to people; kept if the brand changes so printed QR codes keep working (ADR-0026) | `payment-links.ts`, apps | DEC-01 (domain) | 2026-11-29 |
+| Brand name: `AURELIUS PAY` by default, set by `BRAND_NAME` (API), `EXPO_PUBLIC_BRAND_NAME` (apps), `NEXT_PUBLIC_BRAND_NAME` (portals); translations use `{{brand}}`; store identifiers by `APP_ID` (ADR-0026) | `services/api/src/config.ts`, `apps/*/src/brand.ts`, `apps/*/app.config.ts` | DEC-01 | 2026-12-08 |
 | Refunds return the principal only, free: FICTIONAL rules `FICTIONAL_REFUND_FEE` (0) and `FICTIONAL_TAX_ON_REFUND_FEE` (10 % of a 0 fee) (approved by Marc 2026-11-29, decision 2) | `database/seeds/placeholder_pricing.sql` | DEC-19 (returns and refunds), DEC-09 | 2026-11-29 |
 | Refunds above 100 000 XAF need a second approver (approved by Marc 2026-11-29, decision 3); a cashier prepares, only owners and managers approve | `services/api/src/refunds/refunds.policy.ts`, `services/api/src/organizations/roles.ts` | DEC-19, product | 2026-11-29 |
 | Refund quote valid 15 min; refund order waits 72 h for approval, then expires | `refunds.policy.ts` | Spec ch. 27 (durations) | 2026-11-29 |
@@ -164,3 +165,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0023 — Support cases from any operation](ADR-0023-support-cases.md)
 - [ADR-0024 — Emergency stop per circuit](ADR-0024-circuit-stops.md)
 - [ADR-0025 — Business and security dashboard](ADR-0025-dashboard.md)
+- [ADR-0026 — Names, partners, hosting and countries are configuration](ADR-0026-configurable-names-and-countries.md)

@@ -3,7 +3,7 @@ import type { Messages } from './fr';
 /** English texts of the operations portal. Same keys as fr.ts (checked by a test). */
 export const en: Messages = {
   app: {
-    name: 'AURELIUS PAY Operations',
+    name: '{{brand}} Operations',
     simulation: 'SIMULATION — no real money, simulated partners',
     language: 'Français',
     logout: 'Sign out',
@@ -17,7 +17,7 @@ export const en: Messages = {
   },
   login: {
     title: 'Operations portal',
-    body: 'For AURELIUS PAY staff only. Sign in with this computer’s passkey.',
+    body: 'For {{brand}} staff only. Sign in with this computer’s passkey.',
     passkey: 'Sign in with my passkey',
     firstTime: 'New staff member?',
     enroll: 'Enter my enrollment code',
@@ -76,7 +76,7 @@ export const en: Messages = {
     displayName: 'Display name',
     language: 'Language',
     languages: { fr: 'French', en: 'English' },
-    customerAccount: 'Their AURELIUS customer account number (if they have one)',
+    customerAccount: 'Their {{brand}} customer account number (if they have one)',
     changeTitle: 'Change an access',
     member: 'Member',
     action: 'Action',
@@ -176,7 +176,7 @@ export const en: Messages = {
   },
   search: {
     title: 'Find a case',
-    query: 'Reference (DS-…, RC-… or DR-…) or AURELIUS account number',
+    query: 'Reference (DS-…, RC-… or DR-…) or {{brand}} account number',
     help: 'Never by name. Every search is logged.',
     submit: 'Search',
     empty: 'No open case for this search.',
@@ -211,7 +211,7 @@ export const en: Messages = {
       ADJUSTMENT: 'Adjust a customer account',
       RECONCILIATION_CLOSE: 'Close without adjustment',
     },
-    accountNumber: 'AURELIUS account number',
+    accountNumber: '{{brand}} account number',
     direction: 'Direction',
     directions: { CREDIT: 'Credit', DEBIT: 'Debit' },
     counterpart: 'Counterpart',

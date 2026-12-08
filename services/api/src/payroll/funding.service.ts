@@ -98,7 +98,7 @@ export class FundingService {
         },
         db,
       );
-      return view((await this.row(db, id))!);
+      return view((await this.row(db, id))!, this.config.brandName);
     });
   }
 
@@ -106,7 +106,7 @@ export class FundingService {
     const r = await this.row(this.pool, requestId);
     if (!r) throw new ApiError('NOT_FOUND', 'Not found');
     await this.orgs.require(userId, r.organization_id, 'funding.request');
-    return view(r);
+    return view(r, this.config.brandName);
   }
 
   async list(userId: string, orgId: string, limit: number) {
@@ -116,7 +116,7 @@ export class FundingService {
         ORDER BY created_at DESC, id DESC LIMIT $2`,
       [orgId, limit],
     );
-    return { funding_requests: rows.map(view) };
+    return { funding_requests: rows.map((r) => view(r, this.config.brandName)) };
   }
 
   /**
@@ -250,7 +250,7 @@ export class FundingService {
   }
 }
 
-function view(r: FundingRow) {
+function view(r: FundingRow, brandName: string) {
   return {
     funding_request_id: r.id,
     organization_id: r.organization_id,
@@ -260,7 +260,7 @@ function view(r: FundingRow) {
     // What the employer writes on its bank transfer. Announced is not available (spec ch. 8).
     bank_transfer: {
       transfer_reference: r.transfer_reference,
-      beneficiary: 'AURELIUS PAY (SIMULATION)',
+      beneficiary: `${brandName} (SIMULATION)`,
       simulation: true,
     },
     credited: r.status === 'SETTLED',

@@ -2,7 +2,7 @@ import type { Messages } from './fr';
 
 export const en: Messages = {
   app: {
-    name: 'AURELIUS PAY Business',
+    name: '{{brand}} Business',
     simulation: 'SIMULATION — no real money, simulated partners',
     language: 'Français',
     logout: 'Sign out',
@@ -16,7 +16,7 @@ export const en: Messages = {
   },
   link: {
     title: 'Connect this computer',
-    body: 'In the AURELIUS PAY app: My account → Connect the Business portal. Type the code shown. This computer will create its own passkey.',
+    body: 'In the {{brand}} app: My account → Connect the Business portal. Type the code shown. This computer will create its own passkey.',
     code: 'Link code',
     submit: 'Connect this computer',
     invalid: 'Invalid or expired code. Show a new code in the app.',
@@ -54,7 +54,7 @@ export const en: Messages = {
     tillLabel: 'Till name',
     members: 'Team',
     addMember: 'Add a team member',
-    memberNumber: 'Their AURELIUS number',
+    memberNumber: 'Their {{brand}} number',
     memberRole: 'Role',
     memberLocation: 'Location (cashier)',
     revoke: 'Remove access',
@@ -64,12 +64,12 @@ export const en: Messages = {
   },
   poster: {
     title: 'Collect with the AP code',
-    brand: 'AURELIUS PAY',
+    brand: '{{brand}}',
     intro:
       'Display this code in the shop. Customers type it or scan the QR, check the name, then confirm with their own PIN. You confirm nothing to receive.',
     code: 'AP code: {{code}}',
     qrLabel: 'Receive QR of {{name}}',
-    howTo: 'Pay with AURELIUS PAY: scan or type this code, check the name, confirm with your PIN.',
+    howTo: 'Pay with {{brand}}: scan or type this code, check the name, confirm with your PIN.',
     print: 'Print the poster',
   },
   till: {
@@ -227,7 +227,7 @@ export const en: Messages = {
     lineErrors: {
       COLUMN_COUNT: 'wrong number of columns',
       REFERENCE_INVALID: 'invalid reference',
-      ACCOUNT_NUMBER_INVALID: 'invalid AURELIUS number',
+      ACCOUNT_NUMBER_INVALID: 'invalid {{brand}} number',
       AMOUNT_INVALID: 'invalid amount (whole FCFA)',
       CURRENCY_INVALID: 'invalid currency',
       CURRENCY_MISMATCH: 'currency differs from the batch',
@@ -273,7 +273,7 @@ export const en: Messages = {
   },
   errors: {
     CIRCUIT_STOPPED:
-      'This service is paused by AURELIUS PAY for now. No money moved; try again later.',
+      'This service is paused by {{brand}} for now. No money moved; try again later.',
     OFFLINE: 'No connection. Check your network and try again.',
     AUTHENTICATION_REQUIRED: 'Your session expired. Sign in again.',
     PERMISSION_DENIED: 'Your role does not allow this action.',

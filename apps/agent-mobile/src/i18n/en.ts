@@ -26,10 +26,10 @@ export const en: Messages = {
     entered: '{{count}} of 6 digits entered',
   },
   welcome: {
-    title: 'AURELIUS PAY Agent',
+    title: '{{brand}} Agent',
     body: 'This app is for agent points: cash deposits and withdrawals, and the till.',
     howTitle: 'Link this phone',
-    how: 'In your AURELIUS PAY app: My account, then “Link an agent phone”. Type the code it shows here.',
+    how: 'In your {{brand}} app: My account, then “Link an agent phone”. Type the code it shows here.',
     link: 'Enter the code',
     login: 'This phone is already linked',
   },
@@ -89,8 +89,8 @@ export const en: Messages = {
   },
   deposit: {
     title: 'Cash deposit',
-    body: 'The customer’s AURELIUS number and the amount to credit. The customer has no PIN to give.',
-    number: 'Customer’s AURELIUS number',
+    body: 'The customer’s {{brand}} number and the amount to credit. The customer has no PIN to give.',
+    number: 'Customer’s {{brand}} number',
     numberPlaceholder: 'APCM …',
     invalidNumber: 'This number is incomplete or mistyped.',
     amount: 'Amount to credit (FCFA)',
@@ -153,7 +153,7 @@ export const en: Messages = {
     disputedByCustomer:
       'The customer opened a case: the operations team decides. Do nothing more on this withdrawal.',
     scanTitle: 'Scan the customer’s QR',
-    scanInvalid: 'This QR code is not an AURELIUS PAY withdrawal code.',
+    scanInvalid: 'This QR code is not an {{brand}} withdrawal code.',
     scanAgain: 'Scan again',
     cameraDenied: 'The camera is not allowed. Type the code instead.',
     status: {
@@ -195,7 +195,7 @@ export const en: Messages = {
     OPERATION_IMMUTABLE: 'This operation can no longer be changed.',
     reasons: {
       CIRCUIT_STOPPED:
-        'This service is paused by AURELIUS PAY for now. No money moved; try again later.',
+        'This service is paused by {{brand}} for now. No money moved; try again later.',
       AGENT_CASH:
         'The till does not hold enough cash for this withdrawal. The customer can cancel and go to another point.',
       AGENT_FLOAT: 'The agent’s electronic float is too low for this deposit.',

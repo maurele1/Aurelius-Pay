@@ -1,5 +1,6 @@
 import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { BRAND_NAME } from '../brand';
 import { en } from './en';
 import { fr } from './fr';
 
@@ -11,7 +12,7 @@ export function initI18n(language: Language) {
     resources: { fr: { translation: fr }, en: { translation: en } },
     lng: language,
     fallbackLng: 'fr',
-    interpolation: { escapeValue: false },
+    interpolation: { escapeValue: false, defaultVariables: { brand: BRAND_NAME } },
     initAsync: false,
   });
   return instance;

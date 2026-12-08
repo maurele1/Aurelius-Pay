@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
+import { BRAND_NAME } from '../brand';
 import { en } from './en';
 import { fr, type Messages } from './fr';
 
@@ -21,7 +22,8 @@ export function translate(
         : undefined;
   }
   const text = typeof node === 'string' ? node : key;
-  return text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(vars[name] ?? ''));
+  const all: Record<string, string | number> = { brand: BRAND_NAME, ...vars };
+  return text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(all[name] ?? ''));
 }
 
 interface I18n {

@@ -14,6 +14,11 @@ writes the project id) and sets these EAS environment variables per environment,
 
 - `EXPO_PUBLIC_API_URL`: https URL of the API (required for `production`).
 - `APP_LINK_DOMAIN`: the verified-links and passkeys domain (required for `production`, DEC-01).
+- `EXPO_PUBLIC_BRAND_NAME` (optional): the name shown under the icon and in every screen
+  (default `AURELIUS PAY`, DEC-01 provisional).
+- `APP_ID` (optional): the store identifier (default `pay.aurelius.customer` /
+  `pay.aurelius.agent`). It cannot change once the app is published: set it before the first
+  store release.
 
 `app.config.ts` refuses a production build without them, and a production build refuses the
 simulated passkey. Store submission (`eas submit`) needs the store accounts, which are not set up.

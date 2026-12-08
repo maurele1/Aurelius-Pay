@@ -225,6 +225,22 @@ describe('loadConfig', () => {
     ).toThrow(/WEBAUTHN_RP_ID/);
   });
 
+  it('takes the brand name from BRAND_NAME (DEC-01 provisional), also for the passkey prompt', () => {
+    expect(loadConfig(base)).toMatchObject({
+      brandName: 'AURELIUS PAY',
+      webauthn: { rpName: 'AURELIUS PAY' },
+    });
+    expect(loadConfig({ ...base, BRAND_NAME: 'Nouveau Nom' })).toMatchObject({
+      brandName: 'Nouveau Nom',
+      webauthn: { rpName: 'Nouveau Nom' },
+    });
+    expect(
+      loadConfig({ ...base, BRAND_NAME: 'Nouveau Nom', WEBAUTHN_RP_NAME: 'Autre' }).webauthn.rpName,
+    ).toBe('Autre');
+    expect(() => loadConfig({ ...base, BRAND_NAME: '<script>' })).toThrow(/BRAND_NAME/);
+    expect(() => loadConfig({ ...base, BRAND_NAME: 'x' })).toThrow(/BRAND_NAME/);
+  });
+
   it('rejects an unsafe DATABASE_ROLE', () => {
     expect(() => loadConfig({ ...base, DATABASE_ROLE: 'app; drop table x' })).toThrow(
       /DATABASE_ROLE/,

@@ -36,6 +36,11 @@ export interface AppConfig {
    * address (0: none, the socket address is used).
    */
   readonly trustProxyHops: number;
+  /**
+   * Brand name shown to people (passkey prompt, bank transfer beneficiary label). DEC-01 is
+   * provisional, so the name is configuration (BRAND_NAME), never written into the code.
+   */
+  readonly brandName: string;
   readonly webauthn: {
     readonly rpId: string;
     readonly rpName: string;
@@ -196,6 +201,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
   }
 
+  const brandName = (env['BRAND_NAME'] ?? DEFAULT_BRAND_NAME).trim();
+  if (!/^[\p{L}\p{N} .&'’-]{2,40}$/u.test(brandName)) {
+    throw new Error("BRAND_NAME must be 2 to 40 letters, digits, spaces or . & ' -");
+  }
+
   return {
     appEnv,
     port,
@@ -208,9 +218,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     simulatedBankKey,
     publicRateLimitPerMinute,
     trustProxyHops,
+    brandName,
     webauthn: {
       rpId,
-      rpName: env['WEBAUTHN_RP_NAME'] ?? 'AURELIUS PAY',
+      rpName: env['WEBAUTHN_RP_NAME'] ?? brandName,
       origins,
       businessOrigins,
       agentOrigins,
@@ -218,6 +229,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
   };
 }
+
+/** Provisional brand (DEC-01); override with BRAND_NAME without touching the code. */
+export const DEFAULT_BRAND_NAME = 'AURELIUS PAY';
 
 /** Origin scheme of the customer app's simulated passkey (apps/customer-mobile). */
 export const SIMULATED_PASSKEY_SCHEME = 'aurelius-sim:';

@@ -323,7 +323,7 @@ export class LiquidityService {
       // What the agent writes on its bank transfer. Nothing is credited before the bank confirms.
       bank_transfer: {
         transfer_reference: r.transfer_reference,
-        beneficiary: 'AURELIUS PAY (SIMULATION)',
+        beneficiary: `${this.config.brandName} (SIMULATION)`,
         simulation: true,
       },
       credited: r.status === 'SETTLED',

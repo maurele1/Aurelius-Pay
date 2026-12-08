@@ -1,7 +1,7 @@
 /** French texts of the operations portal (source language). Keys are shared with en.ts. */
 export const fr = {
   app: {
-    name: 'AURELIUS PAY Opérations',
+    name: '{{brand}} Opérations',
     simulation: 'SIMULATION — aucun argent réel, partenaires simulés',
     language: 'English',
     logout: 'Me déconnecter',
@@ -15,7 +15,7 @@ export const fr = {
   },
   login: {
     title: 'Portail opérations',
-    body: 'Réservé au personnel AURELIUS PAY. Connecte-toi avec la passkey de cet ordinateur.',
+    body: 'Réservé au personnel {{brand}}. Connecte-toi avec la passkey de cet ordinateur.',
     passkey: 'Me connecter avec ma passkey',
     firstTime: 'Nouveau membre du personnel ?',
     enroll: 'Saisir mon code d’enrôlement',
@@ -74,7 +74,7 @@ export const fr = {
     displayName: 'Nom affiché',
     language: 'Langue',
     languages: { fr: 'Français', en: 'Anglais' },
-    customerAccount: 'Son numéro de compte client AURELIUS (s’il en a un)',
+    customerAccount: 'Son numéro de compte client {{brand}} (s’il en a un)',
     changeTitle: 'Modifier un accès',
     member: 'Membre',
     action: 'Action',
@@ -175,7 +175,7 @@ export const fr = {
   },
   search: {
     title: 'Chercher un dossier',
-    query: 'Référence (DS-…, RC-… ou DR-…) ou numéro de compte AURELIUS',
+    query: 'Référence (DS-…, RC-… ou DR-…) ou numéro de compte {{brand}}',
     help: 'Jamais par nom. Chaque recherche est enregistrée.',
     submit: 'Chercher',
     empty: 'Aucun dossier ouvert pour cette recherche.',
@@ -211,7 +211,7 @@ export const fr = {
       ADJUSTMENT: 'Ajuster un compte client',
       RECONCILIATION_CLOSE: 'Clore sans ajustement',
     },
-    accountNumber: 'Numéro de compte AURELIUS',
+    accountNumber: 'Numéro de compte {{brand}}',
     direction: 'Sens',
     directions: { CREDIT: 'Crédit', DEBIT: 'Débit' },
     counterpart: 'Contrepartie',

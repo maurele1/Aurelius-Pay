@@ -1,7 +1,7 @@
 /** French texts of the Business portal (source language). Keys are shared with en.ts. */
 export const fr = {
   app: {
-    name: 'AURELIUS PAY Business',
+    name: '{{brand}} Business',
     simulation: 'SIMULATION — aucun argent réel, partenaires simulés',
     language: 'English',
     logout: 'Me déconnecter',
@@ -15,7 +15,7 @@ export const fr = {
   },
   link: {
     title: 'Connecter cet ordinateur',
-    body: 'Dans l’app AURELIUS PAY : Mon compte → Connecter le portail Business. Saisis le code affiché. Cet ordinateur créera sa propre passkey.',
+    body: 'Dans l’app {{brand}} : Mon compte → Connecter le portail Business. Saisis le code affiché. Cet ordinateur créera sa propre passkey.',
     code: 'Code de liaison',
     submit: 'Connecter cet ordinateur',
     invalid: 'Code invalide ou expiré. Affiche un nouveau code dans l’app.',
@@ -53,7 +53,7 @@ export const fr = {
     tillLabel: 'Nom de la caisse',
     members: 'Collaborateurs',
     addMember: 'Ajouter un collaborateur',
-    memberNumber: 'Son numéro AURELIUS',
+    memberNumber: 'Son numéro {{brand}}',
     memberRole: 'Rôle',
     memberLocation: 'Point de vente (caissier)',
     revoke: 'Retirer l’accès',
@@ -63,13 +63,13 @@ export const fr = {
   },
   poster: {
     title: 'Encaisser avec le code AP',
-    brand: 'AURELIUS PAY',
+    brand: '{{brand}}',
     intro:
       'Affichez ce code dans la boutique. Le client le saisit ou scanne le QR, vérifie le nom puis confirme avec son propre PIN. Vous n’avez rien à confirmer pour recevoir.',
     code: 'Code AP : {{code}}',
     qrLabel: 'QR de réception de {{name}}',
     howTo:
-      'Payez avec AURELIUS PAY : scannez ou saisissez ce code, vérifiez le nom, confirmez avec votre PIN.',
+      'Payez avec {{brand}} : scannez ou saisissez ce code, vérifiez le nom, confirmez avec votre PIN.',
     print: 'Imprimer l’affiche',
   },
   till: {
@@ -229,7 +229,7 @@ export const fr = {
     lineErrors: {
       COLUMN_COUNT: 'nombre de colonnes incorrect',
       REFERENCE_INVALID: 'référence invalide',
-      ACCOUNT_NUMBER_INVALID: 'numéro AURELIUS invalide',
+      ACCOUNT_NUMBER_INVALID: 'numéro {{brand}} invalide',
       AMOUNT_INVALID: 'montant invalide (entier en FCFA)',
       CURRENCY_INVALID: 'devise invalide',
       CURRENCY_MISMATCH: 'devise différente de celle du lot',
@@ -275,7 +275,7 @@ export const fr = {
   },
   errors: {
     CIRCUIT_STOPPED:
-      'Ce service est momentanément suspendu par AURELIUS PAY. Aucun argent n’a bougé ; réessaie plus tard.',
+      'Ce service est momentanément suspendu par {{brand}}. Aucun argent n’a bougé ; réessaie plus tard.',
     OFFLINE: 'Pas de connexion. Vérifie ton réseau puis réessaie.',
     AUTHENTICATION_REQUIRED: 'Ta session a expiré. Reconnecte-toi.',
     PERMISSION_DENIED: 'Ton rôle ne permet pas cette action.',

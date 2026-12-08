@@ -24,10 +24,10 @@ export const fr = {
     entered: '{{count}} chiffres saisis sur 6',
   },
   welcome: {
-    title: 'AURELIUS PAY Agent',
+    title: '{{brand}} Agent',
     body: 'Cette application sert aux points agents : dépôts et retraits d’espèces, et caisse.',
     howTitle: 'Lier ce téléphone',
-    how: 'Dans ton application AURELIUS PAY : Mon compte, puis « Lier un téléphone agent ». Saisis ici le code affiché.',
+    how: 'Dans ton application {{brand}} : Mon compte, puis « Lier un téléphone agent ». Saisis ici le code affiché.',
     link: 'Saisir le code',
     login: 'Ce téléphone est déjà lié',
   },
@@ -87,8 +87,8 @@ export const fr = {
   },
   deposit: {
     title: 'Dépôt d’espèces',
-    body: 'Le numéro AURELIUS du client et le montant à créditer. Le client n’a pas de code PIN à donner.',
-    number: 'Numéro AURELIUS du client',
+    body: 'Le numéro {{brand}} du client et le montant à créditer. Le client n’a pas de code PIN à donner.',
+    number: 'Numéro {{brand}} du client',
     numberPlaceholder: 'APCM …',
     invalidNumber: 'Ce numéro est incomplet ou mal saisi.',
     amount: 'Montant à créditer (FCFA)',
@@ -152,7 +152,7 @@ export const fr = {
     disputedByCustomer:
       'Le client a ouvert un dossier : l’équipe des opérations décide. Ne fais plus rien sur ce retrait.',
     scanTitle: 'Scanner le QR du client',
-    scanInvalid: 'Ce QR code n’est pas un code de retrait AURELIUS PAY.',
+    scanInvalid: 'Ce QR code n’est pas un code de retrait {{brand}}.',
     scanAgain: 'Scanner de nouveau',
     cameraDenied: 'L’appareil photo n’est pas autorisé. Saisis le code à la main.',
     status: {
@@ -194,7 +194,7 @@ export const fr = {
     OPERATION_IMMUTABLE: 'Cette opération ne peut plus être modifiée.',
     reasons: {
       CIRCUIT_STOPPED:
-        'Ce service est momentanément suspendu par AURELIUS PAY. Aucun argent n’a bougé ; réessaie plus tard.',
+        'Ce service est momentanément suspendu par {{brand}}. Aucun argent n’a bougé ; réessaie plus tard.',
       AGENT_CASH:
         'La caisse n’a pas assez d’espèces pour ce retrait. Le client peut annuler et aller à un autre point.',
       AGENT_FLOAT: 'Le float électronique de l’agent est insuffisant pour ce dépôt.',

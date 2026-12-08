@@ -21,7 +21,7 @@ export const en: Messages = {
   },
   language: { title: 'Choose your language', fr: 'Français', en: 'English' },
   welcome: {
-    title: 'Welcome to AURELIUS PAY',
+    title: 'Welcome to {{brand}}',
     feesTitle: 'Fees and terms',
     feesBody:
       'Fees and taxes are computed by the server and shown before every payment. During the simulation they are fictional.',
@@ -73,7 +73,7 @@ export const en: Messages = {
   },
   activation: {
     title: 'Your account is ready',
-    number: 'Your AURELIUS number',
+    number: 'Your {{brand}} number',
     limitsTitle: 'Your limits (provisional)',
     perOperation: 'Per payment',
     daily: 'Per day',
@@ -113,7 +113,7 @@ export const en: Messages = {
   card: {
     title: 'My AP card',
     open: 'My AP card',
-    brand: 'AURELIUS PAY',
+    brand: '{{brand}}',
     pay: 'Pay',
     receive: 'Receive',
     payById: 'Recipient’s AP code or favorite',
@@ -133,7 +133,7 @@ export const en: Messages = {
     noPin: 'You have nothing to confirm to receive: the credit appears in your history.',
     qrOff: 'The receive QR code is not available right now; share the code instead.',
     share: 'Share the code',
-    shareText: '{{name}}: pay with AURELIUS PAY, code {{code}}',
+    shareText: '{{name}}: pay with {{brand}}, code {{code}}',
     copyHint: 'Press and hold the code to copy it.',
     poster: 'Printable poster: Business portal, Collect section.',
     statusValue: {
@@ -155,7 +155,7 @@ export const en: Messages = {
     new: 'Create a payment request',
     from: 'Requested by',
     to: 'Requested from',
-    business: 'Business verified by AURELIUS PAY.',
+    business: 'Business verified by {{brand}}.',
     amount: 'Amount',
     reason: 'Reason',
     reasonOptional: 'Reason (optional)',
@@ -172,7 +172,7 @@ export const en: Messages = {
     receipt: 'See the receipt',
     payerCode: 'Their AP code',
     creditTo: 'Credit to: {{name}}',
-    newNotice: 'They receive your request in AURELIUS PAY. Nothing is taken without their PIN.',
+    newNotice: 'They receive your request in {{brand}}. Nothing is taken without their PIN.',
     send: 'Send the request',
     unavailable: 'Payment requests are not available right now.',
     mine: 'My payment requests',
@@ -188,7 +188,7 @@ export const en: Messages = {
   nearby: {
     radio: 'Search around me (Bluetooth)',
     radioTitle: 'Nearby · Bluetooth',
-    radioSearching: 'Looking for AURELIUS PAY phones around you…',
+    radioSearching: 'Looking for {{brand}} phones around you…',
     radioNotice:
       'Your phone only broadcasts a temporary reference: no name, no AP code, no amount. Pick the phone of the person in front of you; their verified name shows next.',
     radioNone: 'No phone found yet. Ask the other person to open “Nearby”.',
@@ -209,7 +209,7 @@ export const en: Messages = {
     manual: 'Or type the reference shown',
     referenceLabel: 'Reference',
     join: 'Join',
-    scanInvalid: 'This is not an AURELIUS PAY rendezvous QR.',
+    scanInvalid: 'This is not an {{brand}} rendezvous QR.',
     cameraDenied:
       'Without the camera, type the reference shown, or pay with an AP code or a favorite.',
     fallback: 'Pay with an AP code or a favorite',
@@ -218,7 +218,7 @@ export const en: Messages = {
     showThis:
       'Let them scan this QR. It expires in a few minutes and holds no name, no AP code and no amount.',
     with: 'You are with',
-    business: 'Business verified by AURELIUS PAY.',
+    business: 'Business verified by {{brand}}.',
     checkPartner: 'Check this is the person in front of you before you go on.',
     choose: 'Who pays?',
     iPay: 'I pay',
@@ -256,14 +256,14 @@ export const en: Messages = {
   send: {
     title: 'Send',
     favorites: 'Favorites',
-    number: 'AURELIUS number',
+    number: '{{brand}} number',
     numberPlaceholder: 'APCM …',
     invalidNumber: 'This number is incomplete or mistyped.',
     scan: 'Scan a QR code',
     search: 'Search',
     unavailable: 'This account cannot receive payments.',
     scanTitle: 'Scan',
-    scanInvalid: 'This is not an AURELIUS PAY QR code.',
+    scanInvalid: 'This is not an {{brand}} QR code.',
     cameraDenied: 'Camera access is denied. Type the number instead.',
     recipient: 'Recipient',
     checkName: 'Check that the name matches the person.',
@@ -295,7 +295,7 @@ export const en: Messages = {
     linkLabel: 'Payment link',
     linkPlaceholder: 'aurelius:pay?v=1&link=…',
     openLink: 'Open the link',
-    invalidLink: 'This is not an AURELIUS PAY payment link.',
+    invalidLink: 'This is not an {{brand}} payment link.',
     bills: 'Pay a bill',
     billsTitle: 'Bills',
     billersEmpty: 'No biller is available yet.',
@@ -307,7 +307,7 @@ export const en: Messages = {
     invoiceTitle: 'Bill',
     issuer: 'Issuer',
     verifiedByBiller: 'Amount confirmed by the biller.',
-    verifiedOrganization: 'Request made by a verified organization on AURELIUS PAY.',
+    verifiedOrganization: 'Request made by a verified organization on {{brand}}.',
     referenceLabel: 'Reference',
     label: 'For',
     amountDue: 'Total amount',
@@ -492,9 +492,9 @@ export const en: Messages = {
   myData: {
     title: 'My personal data',
     exportBody:
-      'Download everything AURELIUS PAY holds about you: identity, accounts, movements, devices and security events. Your phone asks you where to save or send the file.',
+      'Download everything {{brand}} holds about you: identity, accounts, movements, devices and security events. Your phone asks you where to save or send the file.',
     export: 'Download my data',
-    fileTitle: 'AURELIUS PAY — my data',
+    fileTitle: '{{brand}} — my data',
     exported: 'Your data is ready.',
     requestTitle: 'Ask for a correction or an erasure',
     requestBody:
@@ -510,7 +510,7 @@ export const en: Messages = {
   },
   agentLink: {
     title: 'Agent phone',
-    body: 'On the phone of your agent point, open the AURELIUS PAY Agent app and type this code. That phone creates its own passkey, used for the till only.',
+    body: 'On the phone of your agent point, open the {{brand}} Agent app and type this code. That phone creates its own passkey, used for the till only.',
   },
   agents: {
     title: 'Agent points',
@@ -520,8 +520,8 @@ export const en: Messages = {
   },
   deposit: {
     title: 'Deposit cash',
-    body: 'Go to an agent point, give your AURELIUS number and the cash. The agent checks your name with you, then your account is credited.',
-    number: 'Your AURELIUS number',
+    body: 'Go to an agent point, give your {{brand}} number and the cash. The agent checks your name with you, then your account is credited.',
+    number: 'Your {{brand}} number',
     neverPin: 'Never give your PIN to an agent: a deposit does not need it.',
   },
   withdraw: {
@@ -583,14 +583,14 @@ export const en: Messages = {
     invitedBadge: 'Invitation received',
     status: { FORMING: 'Being set up', ACTIVE: 'In progress', COMPLETED: 'Completed' },
     create: 'Create a tontine',
-    createBody: 'You will be its first responsible. You pay and receive on your AURELIUS account.',
+    createBody: 'You will be its first responsible. You pay and receive on your {{brand}} account.',
     name: 'Group name',
     createAction: 'Create',
     statusLabel: 'Status',
     myRole: 'My role',
     role: { RESPONSIBLE: 'Responsible', MEMBER: 'Member' },
     invitedBody:
-      'You are invited to this group. If you join, you pay and receive on your AURELIUS account.',
+      'You are invited to this group. If you join, you pay and receive on your {{brand}} account.',
     join: 'Join',
     decline: 'Decline',
     pendingRules: 'Rules to accept',
@@ -617,8 +617,8 @@ export const en: Messages = {
     exitTerms: 'Exit terms',
     acceptedCount: 'Accepted by {{count}} of {{total}} member(s)',
     inviteBody:
-      'Enter the person’s AURELIUS number. They will see the group name and your short name.',
-    accountNumber: 'AURELIUS number',
+      'Enter the person’s {{brand}} number. They will see the group name and your short name.',
+    accountNumber: '{{brand}} number',
     inviteAsMember: 'Role: member',
     inviteAsResponsible: 'Role: responsible',
     inviteSent: 'Invitation sent.',
