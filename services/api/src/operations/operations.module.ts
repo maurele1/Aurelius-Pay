@@ -13,6 +13,8 @@ import { CircuitsController } from './circuits.controller.js';
 import { CircuitsService } from './circuits.service.js';
 import { CountriesAdminController } from './countries-admin.controller.js';
 import { CountriesAdminService } from './countries-admin.service.js';
+import { FundingMethodsAdminController } from './funding-methods-admin.controller.js';
+import { FundingMethodsAdminService } from './funding-methods-admin.service.js';
 import { FinanceController } from './finance.controller.js';
 import { FinanceService } from './finance.service.js';
 import { OperationsController } from './operations.controller.js';
@@ -35,12 +37,14 @@ import { StaffAccessService } from './staff-access.service.js';
     FinanceController,
     CircuitsController,
     CountriesAdminController,
+    FundingMethodsAdminController,
   ],
   providers: [
     OperationsService,
     CasesService,
     CircuitsService,
     CountriesAdminService,
+    FundingMethodsAdminService,
     DashboardService,
     FinanceService,
     AuditViewerService,

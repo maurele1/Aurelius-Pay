@@ -56,6 +56,45 @@ paths:
                     items: { $ref: '#/components/schemas/OpenCountry' }
         '429': { $ref: '#/components/responses/Error' }
 
+  /v1/funding-methods:
+    get:
+      operationId: listFundingMethods
+      summary: >
+        The open ways to fund an account in a country (ADR-0028): MTN MoMo, Orange Money, card,
+        transfer partner. Every method starts closed; simulation says it is served by the simulated
+        connector (no real provider yet, DEC-11).
+      security: []
+      parameters:
+        - {
+            name: country,
+            in: query,
+            required: true,
+            schema: { type: string, pattern: '^[A-Z]{2}$' },
+          }
+      responses:
+        '200':
+          description: Open funding methods
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [country, funding_methods]
+                properties:
+                  country: { type: string }
+                  funding_methods:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [method, provider_name, simulation]
+                      properties:
+                        method: { $ref: '#/components/schemas/FundingMethod' }
+                        provider_name: { type: [string, 'null'] }
+                        simulation: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
   /v1/registrations:
     post:
       operationId: createRegistration
@@ -3871,6 +3910,18 @@ paths:
                     kind: { type: string, enum: [COUNTRY_CHANGE] }
                     reason: { type: string, minLength: 5, maxLength: 500 }
                     country: { $ref: '#/components/schemas/CountrySettings' }
+                - type: object
+                  description: >
+                    Opens, closes or changes a funding method of a country (ADR-0028): the whole row
+                    is sent. COMPLIANCE prepares, FINANCE approves, never the same person. The
+                    connector must be built in the code; 409 REQUEST_PENDING when one is already
+                    pending for the country and method.
+                  additionalProperties: false
+                  required: [kind, reason, funding_method]
+                  properties:
+                    kind: { type: string, enum: [FUNDING_METHOD_CHANGE] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    funding_method: { $ref: '#/components/schemas/FundingMethodSettings' }
       responses:
         '201':
           description: Pending request
@@ -3977,6 +4028,38 @@ paths:
                             pending_request_id: { type: [string, 'null'], format: uuid }
                   currencies: { type: array, items: { type: string } }
                   bank_connectors: { type: array, items: { type: string } }
+                  can_prepare: { type: boolean }
+                  simulation: { type: boolean }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/ops/funding-methods:
+    get:
+      operationId: listOpsFundingMethods
+      summary: >
+        Funding methods per country with their connector and state (ADR-0028), for COMPLIANCE,
+        FINANCE and AUDITOR. can_prepare for COMPLIANCE.
+      responses:
+        '200':
+          description: Funding methods
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [funding_methods, methods, connectors, can_prepare, simulation]
+                properties:
+                  funding_methods:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/FundingMethodSettings' }
+                        - type: object
+                          required: [simulation, updated_at, pending_request_id]
+                          properties:
+                            simulation: { type: boolean }
+                            updated_at: { type: string, format: date-time }
+                            pending_request_id: { type: [string, 'null'], format: uuid }
+                  methods: { type: array, items: { $ref: '#/components/schemas/FundingMethod' } }
+                  connectors: { type: array, items: { type: string } }
                   can_prepare: { type: boolean }
                   simulation: { type: boolean }
         '401': { $ref: '#/components/responses/Error' }
@@ -6605,6 +6688,7 @@ components:
               RECONCILIATION_CLOSE,
               CIRCUIT_REOPEN,
               COUNTRY_CHANGE,
+              FUNDING_METHOD_CHANGE,
             ]
         status: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED] }
         reason: { type: string }
@@ -6859,7 +6943,23 @@ components:
           CASH_DEPOSIT,
           CASH_WITHDRAWAL,
           PAYROLL,
+          MOBILE_MONEY_TOPUP,
+          CARD_TOPUP,
+          INBOUND_TRANSFER,
         ]
+    FundingMethod:
+      type: string
+      enum: [MTN_MOMO, ORANGE_MONEY, CARD, CORRIDOR_PARTNER]
+    FundingMethodSettings:
+      type: object
+      additionalProperties: false
+      required: [country, method, connector, provider_name, enabled]
+      properties:
+        country: { type: string, pattern: '^[A-Z]{2}$' }
+        method: { $ref: '#/components/schemas/FundingMethod' }
+        connector: { type: string, pattern: '^[A-Z][A-Z0-9_]{2,39}$' }
+        provider_name: { type: [string, 'null'], minLength: 2, maxLength: 120 }
+        enabled: { type: boolean }
     CircuitState:
       type: object
       required: [circuit, stopped, reason, changed_by, changed_at, pending_reopen_request_id]

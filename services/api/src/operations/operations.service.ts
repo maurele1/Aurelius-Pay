@@ -8,6 +8,10 @@ import { PG_POOL } from '../tokens.js';
 import { CasesService, type CaseRequestInput } from './cases.service.js';
 import { type Circuit, CircuitsService } from './circuits.service.js';
 import { CountriesAdminService, type CountrySettings } from './countries-admin.service.js';
+import {
+  FundingMethodsAdminService,
+  type FundingMethodSettings,
+} from './funding-methods-admin.service.js';
 import { FinanceService, type FinanceRequestInput, isFinanceRequest } from './finance.service.js';
 import { OPERATIONS_POLICY } from './operations.policy.js';
 import { createStaffLink, createStaffMember, roleConflict, type StaffRole } from './staff.js';
@@ -24,7 +28,8 @@ export type RequestKind =
   | 'ADJUSTMENT'
   | 'RECONCILIATION_CLOSE'
   | 'CIRCUIT_REOPEN'
-  | 'COUNTRY_CHANGE';
+  | 'COUNTRY_CHANGE'
+  | 'FUNDING_METHOD_CHANGE';
 
 export type RequestInput =
   | {
@@ -40,7 +45,8 @@ export type RequestInput =
   | CaseRequestInput
   | FinanceRequestInput
   | { kind: 'CIRCUIT_REOPEN'; reason: string; circuit: Circuit }
-  | { kind: 'COUNTRY_CHANGE'; reason: string; country: CountrySettings };
+  | { kind: 'COUNTRY_CHANGE'; reason: string; country: CountrySettings }
+  | { kind: 'FUNDING_METHOD_CHANGE'; reason: string; funding_method: FundingMethodSettings };
 
 interface Staff {
   user_id: string;
@@ -82,6 +88,8 @@ const REQUEST_ROLE: Record<RequestKind, StaffRole> = {
   CIRCUIT_REOPEN: 'FRAUD',
   // A country is prepared by COMPLIANCE and approved by FINANCE (ADR-0027).
   COUNTRY_CHANGE: 'FINANCE',
+  // A funding method is prepared by COMPLIANCE and approved by FINANCE (ADR-0028).
+  FUNDING_METHOD_CHANGE: 'FINANCE',
 };
 /** Who prepares each kind (same table as app.ops_request_initiator_role). */
 const INITIATOR_ROLE: Record<RequestKind, StaffRole> = {
@@ -91,6 +99,7 @@ const INITIATOR_ROLE: Record<RequestKind, StaffRole> = {
   TAX_RULE_CHANGE: 'FINANCE',
   CIRCUIT_REOPEN: 'FINANCE',
   COUNTRY_CHANGE: 'COMPLIANCE',
+  FUNDING_METHOD_CHANGE: 'COMPLIANCE',
 };
 const CASE_KINDS: readonly RequestKind[] = ['RECOVERY_APPROVAL', 'DISPUTE_CREDIT'];
 const FINANCE_KINDS: readonly RequestKind[] = [
@@ -134,6 +143,7 @@ export class OperationsService {
     private readonly finance: FinanceService,
     private readonly circuits: CircuitsService,
     private readonly countries: CountriesAdminService,
+    private readonly fundingMethods: FundingMethodsAdminService,
   ) {}
 
   async me(userId: string) {
@@ -195,6 +205,8 @@ export class OperationsService {
         ({ payload } = await this.circuits.prepareReopen(db, input.circuit));
       } else if (input.kind === 'COUNTRY_CHANGE') {
         ({ payload } = await this.countries.prepare(db, input.country));
+      } else if (input.kind === 'FUNDING_METHOD_CHANGE') {
+        ({ payload } = await this.fundingMethods.prepare(db, input.funding_method));
       } else if (input.kind === 'STAFF_ENROLLMENT') {
         const roles = [...new Set(input.roles)];
         const conflict = roleConflict(roles);
@@ -262,7 +274,8 @@ export class OperationsService {
             isUniqueViolation(err, 'ops_requests_one_pending_per_case') ||
             isUniqueViolation(err, 'ops_requests_one_pending_resolution') ||
             isUniqueViolation(err, 'ops_requests_one_pending_reopen') ||
-            isUniqueViolation(err, 'ops_requests_one_pending_country')
+            isUniqueViolation(err, 'ops_requests_one_pending_country') ||
+            isUniqueViolation(err, 'ops_requests_one_pending_funding_method')
           ) {
             throw new ApiError('CONFLICT', 'A request is already pending on this case', {
               reason: 'REQUEST_PENDING',
@@ -423,6 +436,9 @@ export class OperationsService {
     if (FINANCE_KINDS.includes(r.kind)) return { result: await this.finance.apply(db, r) };
     if (r.kind === 'CIRCUIT_REOPEN') return { result: await this.circuits.applyReopen(db, r) };
     if (r.kind === 'COUNTRY_CHANGE') return { result: await this.countries.apply(db, r) };
+    if (r.kind === 'FUNDING_METHOD_CHANGE') {
+      return { result: await this.fundingMethods.apply(db, r) };
+    }
     const subject = r.subject_user_id!;
     const target = await this.staff(db, subject, true);
     if (r.kind === 'STAFF_ENROLLMENT') {

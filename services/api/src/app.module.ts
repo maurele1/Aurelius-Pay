@@ -28,6 +28,7 @@ import { PrivacyModule } from './privacy/privacy.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
 import { GroupsModule } from './groups/groups.module.js';
+import { FundingModule } from './funding/funding.module.js';
 import { OperationsModule } from './operations/operations.module.js';
 
 @Module({})
@@ -56,6 +57,7 @@ export class AppModule implements NestModule {
         PaymentRequestsModule,
         ProximityModule,
         SupportModule,
+        FundingModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],

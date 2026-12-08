@@ -15,7 +15,7 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 | DEC-08 | Fees and agent commissions | Open | | | |
 | DEC-09 | Tax rules and collector | Open | | | |
 | DEC-10 | Fraud thresholds | Open | | | Calibrate in pilot |
-| DEC-11 | First diaspora corridor | Open | | | |
+| DEC-11 | First diaspora corridor | Open | | | Plan of 2026-12-08 (5 steps, all SIMULATED until providers are chosen). Funding methods per country sit behind connectors and open with two people (ADR-0028) |
 | DEC-12 | Tontine fund custody | Open | | | |
 | DEC-13 | Customers without smartphones | Open | | | |
 | DEC-14 | Minimum phone/OS versions | Open | | | |
@@ -93,6 +93,7 @@ Values used while a decision is open. Each one is simulation-only and must be re
 | A delivery left in progress for 30 min becomes DISPUTED with a case (no refund, no new delivery) | `services/workers/src/cash-timeouts.ts` | Spec ch. 27 (temporisations), operations | 2026-11-29 |
 | Customer limits are consumed when a withdrawal reserves its funds and not given back on expiry or cancellation; a risk REVIEW refuses a withdrawal (ADR-0009) | `services/api/src/agents/withdrawals.service.ts` | DEC-07, DEC-10 | 2026-11-29 |
 | Dispute categories limited to cash (deposit not credited, cash not received, incorrect amount, uncertain delivery); no resolution delay promised, resolution by operations in Phase 8 | `database/migrations/0009_cash_withdrawals_disputes.sql` | Spec ch. 23, operations | 2026-11-29 |
+| Funding providers (MTN MoMo, Orange Money, card, corridor partner): SIMULATED connector, notices signed under `SIMULATED_FUNDING_KEY` (refused in production); the four methods of Cameroon seeded closed (ADR-0028) | `services/api/src/funding/funding.connector.ts`, `database/migrations/0027_funding_methods.sql` | DEC-11 (providers and corridor) | 2026-12-08 |
 | Notifications: SIMULATED connector (records, sends nothing; refuses production) | `services/workers/src/notification.connector.ts` | DEC-11 (providers) | 2026-11-29 |
 | Payroll: FICTIONAL rules `FICTIONAL_PAYROLL_FEE` (100 XAF per paid line, paid by the employer) and `FICTIONAL_TAX_ON_PAYROLL_FEE` (10 % of the fee) (Phase 7 decision 4) | `database/seeds/placeholder_pricing.sql` | DEC-08, DEC-09 | 2026-11-29 |
 | Payroll file: at most 500 lines and 1 MB; an approved version stays payable 30 days (Phase 7 plan) | `services/api/src/payroll/payroll.policy.ts` | Product, operations | 2026-11-29 |
@@ -167,3 +168,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0025 — Business and security dashboard](ADR-0025-dashboard.md)
 - [ADR-0026 — Names, partners, hosting and countries are configuration](ADR-0026-configurable-names-and-countries.md)
 - [ADR-0027 — Countries, partner bank, domain and hosting from the operations portal](ADR-0027-country-settings-in-the-portal.md)
+- [ADR-0028 — Funding methods per country (diaspora plan, step 1)](ADR-0028-funding-methods.md)

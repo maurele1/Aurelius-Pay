@@ -16,6 +16,10 @@ export const CIRCUITS = [
   'CASH_DEPOSIT',
   'CASH_WITHDRAWAL',
   'PAYROLL',
+  // Funding from outside (ADR-0028): used from the diaspora plan's steps 2 to 4.
+  'MOBILE_MONEY_TOPUP',
+  'CARD_TOPUP',
+  'INBOUND_TRANSFER',
 ] as const;
 export type Circuit = (typeof CIRCUITS)[number];
 
