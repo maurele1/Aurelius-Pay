@@ -7,6 +7,7 @@ import { inTransaction, isUniqueViolation } from '../common/db.js';
 import { PG_POOL } from '../tokens.js';
 import { CasesService, type CaseRequestInput } from './cases.service.js';
 import { type Circuit, CircuitsService } from './circuits.service.js';
+import { CountriesAdminService, type CountrySettings } from './countries-admin.service.js';
 import { FinanceService, type FinanceRequestInput, isFinanceRequest } from './finance.service.js';
 import { OPERATIONS_POLICY } from './operations.policy.js';
 import { createStaffLink, createStaffMember, roleConflict, type StaffRole } from './staff.js';
@@ -22,7 +23,8 @@ export type RequestKind =
   | 'TAX_RULE_CHANGE'
   | 'ADJUSTMENT'
   | 'RECONCILIATION_CLOSE'
-  | 'CIRCUIT_REOPEN';
+  | 'CIRCUIT_REOPEN'
+  | 'COUNTRY_CHANGE';
 
 export type RequestInput =
   | {
@@ -37,7 +39,8 @@ export type RequestInput =
   | { kind: 'STAFF_SUSPEND'; reason: string; staff_user_id: string }
   | CaseRequestInput
   | FinanceRequestInput
-  | { kind: 'CIRCUIT_REOPEN'; reason: string; circuit: Circuit };
+  | { kind: 'CIRCUIT_REOPEN'; reason: string; circuit: Circuit }
+  | { kind: 'COUNTRY_CHANGE'; reason: string; country: CountrySettings };
 
 interface Staff {
   user_id: string;
@@ -77,6 +80,8 @@ const REQUEST_ROLE: Record<RequestKind, StaffRole> = {
   RECONCILIATION_CLOSE: 'FINANCE',
   // Stopping takes one person (FRAUD or FINANCE); reopening takes two (ADR-0024).
   CIRCUIT_REOPEN: 'FRAUD',
+  // A country is prepared by COMPLIANCE and approved by FINANCE (ADR-0027).
+  COUNTRY_CHANGE: 'FINANCE',
 };
 /** Who prepares each kind (same table as app.ops_request_initiator_role). */
 const INITIATOR_ROLE: Record<RequestKind, StaffRole> = {
@@ -85,6 +90,7 @@ const INITIATOR_ROLE: Record<RequestKind, StaffRole> = {
   DISPUTE_CREDIT: 'SUPPORT',
   TAX_RULE_CHANGE: 'FINANCE',
   CIRCUIT_REOPEN: 'FINANCE',
+  COUNTRY_CHANGE: 'COMPLIANCE',
 };
 const CASE_KINDS: readonly RequestKind[] = ['RECOVERY_APPROVAL', 'DISPUTE_CREDIT'];
 const FINANCE_KINDS: readonly RequestKind[] = [
@@ -127,6 +133,7 @@ export class OperationsService {
     private readonly cases: CasesService,
     private readonly finance: FinanceService,
     private readonly circuits: CircuitsService,
+    private readonly countries: CountriesAdminService,
   ) {}
 
   async me(userId: string) {
@@ -186,6 +193,8 @@ export class OperationsService {
         ({ caseId, customerUserId, payload } = await this.finance.prepare(db, userId, input));
       } else if (input.kind === 'CIRCUIT_REOPEN') {
         ({ payload } = await this.circuits.prepareReopen(db, input.circuit));
+      } else if (input.kind === 'COUNTRY_CHANGE') {
+        ({ payload } = await this.countries.prepare(db, input.country));
       } else if (input.kind === 'STAFF_ENROLLMENT') {
         const roles = [...new Set(input.roles)];
         const conflict = roleConflict(roles);
@@ -252,7 +261,8 @@ export class OperationsService {
           if (
             isUniqueViolation(err, 'ops_requests_one_pending_per_case') ||
             isUniqueViolation(err, 'ops_requests_one_pending_resolution') ||
-            isUniqueViolation(err, 'ops_requests_one_pending_reopen')
+            isUniqueViolation(err, 'ops_requests_one_pending_reopen') ||
+            isUniqueViolation(err, 'ops_requests_one_pending_country')
           ) {
             throw new ApiError('CONFLICT', 'A request is already pending on this case', {
               reason: 'REQUEST_PENDING',
@@ -412,6 +422,7 @@ export class OperationsService {
     if (CASE_KINDS.includes(r.kind)) return { result: await this.cases.applyRequest(db, r) };
     if (FINANCE_KINDS.includes(r.kind)) return { result: await this.finance.apply(db, r) };
     if (r.kind === 'CIRCUIT_REOPEN') return { result: await this.circuits.applyReopen(db, r) };
+    if (r.kind === 'COUNTRY_CHANGE') return { result: await this.countries.apply(db, r) };
     const subject = r.subject_user_id!;
     const target = await this.staff(db, subject, true);
     if (r.kind === 'STAFF_ENROLLMENT') {

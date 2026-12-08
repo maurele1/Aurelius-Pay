@@ -3859,6 +3859,18 @@ paths:
                     kind: { type: string, enum: [CIRCUIT_REOPEN] }
                     reason: { type: string, minLength: 5, maxLength: 500 }
                     circuit: { $ref: '#/components/schemas/Circuit' }
+                - type: object
+                  description: >
+                    Adds a country or changes its settings (ADR-0027): the whole row is sent.
+                    COMPLIANCE prepares, FINANCE approves, never the same person. The currency of
+                    an existing country never changes; 409 REQUEST_PENDING when one is already
+                    pending for the country.
+                  additionalProperties: false
+                  required: [kind, reason, country]
+                  properties:
+                    kind: { type: string, enum: [COUNTRY_CHANGE] }
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+                    country: { $ref: '#/components/schemas/CountrySettings' }
       responses:
         '201':
           description: Pending request
@@ -3937,6 +3949,38 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/ops/countries:
+    get:
+      operationId: listOpsCountries
+      summary: >
+        Countries with their partner bank, link domain and hosting (ADR-0027), for COMPLIANCE,
+        FINANCE and AUDITOR. Hosting is recorded only; a move stays a planned technical operation.
+        can_prepare for COMPLIANCE.
+      responses:
+        '200':
+          description: Countries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [countries, currencies, bank_connectors, can_prepare, simulation]
+                properties:
+                  countries:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/CountrySettings' }
+                        - type: object
+                          required: [updated_at, pending_request_id]
+                          properties:
+                            updated_at: { type: string, format: date-time }
+                            pending_request_id: { type: [string, 'null'], format: uuid }
+                  currencies: { type: array, items: { type: string } }
+                  bank_connectors: { type: array, items: { type: string } }
+                  can_prepare: { type: boolean }
+                  simulation: { type: boolean }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /v1/ops/circuits:
     get:
       operationId: listCircuits
@@ -4626,6 +4670,36 @@ components:
             status: { type: string, enum: [NOT_CONFIGURED], description: 'DEC-07 open' }
         activated_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
+    CountrySettings:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          code,
+          currency,
+          time_zone,
+          opening_enabled,
+          partner_bank,
+          partner_bank_name,
+          link_domain,
+          hosting_provider,
+          hosting_region,
+        ]
+      properties:
+        code: { type: string, pattern: '^[A-Z]{2}$' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        time_zone: { type: string, maxLength: 64 }
+        opening_enabled: { type: boolean }
+        partner_bank:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,39}$'
+          description: A bank connector built in the code (bank_connectors); SIMULATED for now.
+        partner_bank_name: { type: [string, 'null'], minLength: 2, maxLength: 120 }
+        link_domain:
+          type: [string, 'null']
+          description: Recorded; the mobile apps need a new build to use another domain.
+        hosting_provider: { type: [string, 'null'], minLength: 2, maxLength: 80 }
+        hosting_region: { type: [string, 'null'], minLength: 2, maxLength: 80 }
     OpenCountry:
       type: object
       additionalProperties: false
@@ -6530,6 +6604,7 @@ components:
               ADJUSTMENT,
               RECONCILIATION_CLOSE,
               CIRCUIT_REOPEN,
+              COUNTRY_CHANGE,
             ]
         status: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED] }
         reason: { type: string }

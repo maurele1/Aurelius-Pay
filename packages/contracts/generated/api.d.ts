@@ -2223,6 +2223,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ops/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Countries with their partner bank, link domain and hosting (ADR-0027), for COMPLIANCE, FINANCE and AUDITOR. Hosting is recorded only; a move stays a planned technical operation. can_prepare for COMPLIANCE. */
+        get: operations["listOpsCountries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ops/circuits": {
         parameters: {
             query?: never;
@@ -2576,6 +2593,19 @@ export interface components {
             activated_at: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        CountrySettings: {
+            code: string;
+            currency: string;
+            time_zone: string;
+            opening_enabled: boolean;
+            /** @description A bank connector built in the code (bank_connectors); SIMULATED for now. */
+            partner_bank: string;
+            partner_bank_name: string | null;
+            /** @description Recorded; the mobile apps need a new build to use another domain. */
+            link_domain: string | null;
+            hosting_provider: string | null;
+            hosting_region: string | null;
         };
         OpenCountry: {
             code: string;
@@ -3830,7 +3860,7 @@ export interface components {
             /** Format: uuid */
             request_id: string;
             /** @enum {string} */
-            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND" | "RECOVERY_APPROVAL" | "DISPUTE_CREDIT" | "FEE_RULE_CHANGE" | "TAX_RULE_CHANGE" | "ADJUSTMENT" | "RECONCILIATION_CLOSE" | "CIRCUIT_REOPEN";
+            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND" | "RECOVERY_APPROVAL" | "DISPUTE_CREDIT" | "FEE_RULE_CHANGE" | "TAX_RULE_CHANGE" | "ADJUSTMENT" | "RECONCILIATION_CLOSE" | "CIRCUIT_REOPEN" | "COUNTRY_CHANGE";
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED";
             reason: string;
@@ -8803,6 +8833,11 @@ export interface operations {
                     kind: "CIRCUIT_REOPEN";
                     reason: string;
                     circuit: components["schemas"]["Circuit"];
+                } | {
+                    /** @enum {string} */
+                    kind: "COUNTRY_CHANGE";
+                    reason: string;
+                    country: components["schemas"]["CountrySettings"];
                 };
             };
         };
@@ -8910,6 +8945,39 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listOpsCountries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Countries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        countries: (components["schemas"]["CountrySettings"] & {
+                            /** Format: date-time */
+                            updated_at: string;
+                            /** Format: uuid */
+                            pending_request_id: string | null;
+                        })[];
+                        currencies: string[];
+                        bank_connectors: string[];
+                        can_prepare: boolean;
+                        simulation: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listCircuits: {

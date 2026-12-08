@@ -11,6 +11,8 @@ import { CasesService } from './cases.service.js';
 import { DashboardService } from './dashboard.service.js';
 import { CircuitsController } from './circuits.controller.js';
 import { CircuitsService } from './circuits.service.js';
+import { CountriesAdminController } from './countries-admin.controller.js';
+import { CountriesAdminService } from './countries-admin.service.js';
 import { FinanceController } from './finance.controller.js';
 import { FinanceService } from './finance.service.js';
 import { OperationsController } from './operations.controller.js';
@@ -27,11 +29,18 @@ import { StaffAccessService } from './staff-access.service.js';
     PaymentsModule,
     PrivacyModule,
   ],
-  controllers: [OperationsController, CasesController, FinanceController, CircuitsController],
+  controllers: [
+    OperationsController,
+    CasesController,
+    FinanceController,
+    CircuitsController,
+    CountriesAdminController,
+  ],
   providers: [
     OperationsService,
     CasesService,
     CircuitsService,
+    CountriesAdminService,
     DashboardService,
     FinanceService,
     AuditViewerService,

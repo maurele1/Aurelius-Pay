@@ -44,13 +44,13 @@ async function addTestPricing() {
 }
 
 describe('countries are configuration (ADR-0026)', () => {
-  it('only the schema owner changes them, with a real time zone', async () => {
+  it('the app role changes them only through an approved request, with a real time zone', async () => {
     const db = await ctx.owner.connect();
     try {
       await db.query('SET ROLE aurelius_app');
       await expect(
         db.query("UPDATE app.countries SET opening_enabled = false WHERE code = 'CM'"),
-      ).rejects.toThrow(/permission denied/);
+      ).rejects.toThrow(/APPROVAL_REQUIRED/); // two-person request (ADR-0027)
       await expect(
         db.query("UPDATE app.platform_settings SET accounting_time_zone = 'UTC'"),
       ).rejects.toThrow(/permission denied/);

@@ -36,6 +36,27 @@ const requestSchema = z.discriminatedUnion('kind', [
     amount_minor: z.string().regex(/^[1-9][0-9]{0,15}$/),
   }),
   z.strictObject({ kind: z.literal('CIRCUIT_REOPEN'), reason, circuit: z.enum(CIRCUITS) }),
+  z.strictObject({
+    kind: z.literal('COUNTRY_CHANGE'),
+    reason,
+    country: z.strictObject({
+      code: z.string().regex(/^[A-Z]{2}$/),
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      time_zone: z
+        .string()
+        .regex(/^[A-Za-z]+(\/[A-Za-z0-9_+-]+)+$/)
+        .max(64),
+      opening_enabled: z.boolean(),
+      partner_bank: z.string().regex(/^[A-Z][A-Z0-9_]{2,39}$/),
+      partner_bank_name: z.string().trim().min(2).max(120).nullable(),
+      link_domain: z
+        .string()
+        .regex(/^(?=.{4,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/)
+        .nullable(),
+      hosting_provider: z.string().trim().min(2).max(80).nullable(),
+      hosting_region: z.string().trim().min(2).max(80).nullable(),
+    }),
+  }),
 ]);
 const minor = z.string().regex(/^(0|[1-9][0-9]{0,15})$/);
 const positive = z.string().regex(/^[1-9][0-9]{0,15}$/);

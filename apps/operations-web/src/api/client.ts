@@ -111,7 +111,15 @@ export type NewOpsRequest =
       amount_minor: string;
     }
   | { kind: 'RECONCILIATION_CLOSE'; reason: string; reconciliation_item_id: string }
-  | { kind: 'CIRCUIT_REOPEN'; reason: string; circuit: Circuit };
+  | { kind: 'CIRCUIT_REOPEN'; reason: string; circuit: Circuit }
+  | { kind: 'COUNTRY_CHANGE'; reason: string; country: CountrySettings };
+
+/** A country and its partner bank, link domain and hosting (ADR-0027). */
+export type CountrySettings = Schemas['CountrySettings'];
+export type CountryRow = CountrySettings & {
+  updated_at: string;
+  pending_request_id: string | null;
+};
 
 /** Emergency stop per circuit (ADR-0024). */
 export type Circuit = Schemas['Circuit'];
@@ -339,6 +347,15 @@ export class Api {
     );
   }
   /** Configured countries and their currencies (ADR-0026). */
+  opsCountries() {
+    return this.send<{
+      countries: CountryRow[];
+      currencies: string[];
+      bank_connectors: string[];
+      can_prepare: boolean;
+      simulation: boolean;
+    }>('GET', '/ops/countries');
+  }
   countries() {
     return this.send<{ countries: Schemas['OpenCountry'][] }>('GET', '/countries', {
       auth: 'none',

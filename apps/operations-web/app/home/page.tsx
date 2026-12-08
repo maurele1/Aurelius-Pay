@@ -57,6 +57,11 @@ export default function HomePage() {
                   <li>
                     <Link href="/pricing">{t('nav.pricing')}</Link>
                   </li>
+                  <li>
+                    <Link href="/countries" data-testid="countries-link">
+                      {t('nav.countries')}
+                    </Link>
+                  </li>
                   {me.roles.includes('FINANCE') || me.roles.includes('AUDITOR') ? (
                     <li>
                       <Link href="/checks">{t('nav.checks')}</Link>
