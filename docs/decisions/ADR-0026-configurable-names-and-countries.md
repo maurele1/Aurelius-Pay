@@ -43,6 +43,7 @@ Choices made while building it (deviations from the plan above, owner to confirm
 
 - A country is added or opened by a reviewed migration (like feature flags), not yet by a
   two-person request in the operations portal. The table is read-only for the application role.
+  Superseded by ADR-0027: the operations portal now does it with a two-person request.
 - The ledger check runs once per accounting day of the operating entity, not per country: the
   ledger belongs to one legal entity (DEC-05). A second entity would get its own settings.
 
@@ -54,5 +55,5 @@ which also checks that limit periods follow that country's day).
 
 - Renaming the brand is a change of settings and a rebuild, not of code. Domains already were.
 - Choosing the bank (DEC-05) adds one connector; choosing a host (DEC-16) adds deployment files.
-- Opening a new country is a migration that adds one row, then approved fee, tax and limit rules
+- Opening a new country is a two-person request in the operations portal (ADR-0027), then approved fee, tax and limit rules
   for it (DEC-07/08/09). Until those exist, nothing can be paid there.

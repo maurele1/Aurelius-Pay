@@ -127,6 +127,7 @@ function RequestCard({
   const rule = r.payload['rule'] as Record<string, unknown> | undefined;
   const direction = r.payload['direction'];
   const circuit = r.payload['circuit'];
+  const country = r.kind === 'COUNTRY_CHANGE' ? r.payload : null;
 
   return (
     <section className="card" data-testid={`request-${r.request_id}`}>
@@ -161,6 +162,21 @@ function RequestCard({
       {typeof circuit === 'string' ? (
         <p data-testid="request-circuit">
           {t('requests.payloadCircuit', { circuit: t(`circuits.names.${circuit}`) })}
+        </p>
+      ) : null}
+      {country ? (
+        <p data-testid="request-country">
+          {t('requests.payloadCountry', {
+            code: text(country['code']),
+            currency: text(country['currency']),
+            bank: [country['partner_bank_name'], country['partner_bank']]
+              .filter((x) => typeof x === 'string')
+              .join(' / '),
+            domain: text(country['link_domain'] ?? '—'),
+            hosting: [country['hosting_provider'], country['hosting_region']]
+              .filter((x) => typeof x === 'string')
+              .join(' · '),
+          })}
         </p>
       ) : null}
       {typeof direction === 'string' ? (

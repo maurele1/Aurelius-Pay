@@ -9,7 +9,7 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 | DEC-02 | PIN and attempt policy | Approved by owner: 6 digits, escalating lockout after 5 | Marc Aurèle Yetgang | 2026-12-05 | Independent security review still to confirm |
 | DEC-03 | Batch payment authorization | Approved by owner: PIN per order (no batch mandate) | Marc Aurèle Yetgang | 2026-12-05 | A batch mandate would need a new decision |
 | DEC-04 | Account number format | Approved by owner: AP + CC + 14 digits + 2 check | Marc Aurèle Yetgang | 2026-12-05 | Bank routing separate |
-| DEC-05 | Operating entity and partner bank | Provisional (owner): partnership with a COBAC-licensed bank rather than an own e-money licence first; candidates Afriland First Bank, Ecobank Cameroun, UBA Cameroun, chosen after consulting two or three (API, fees, lead times) | Marc Aurèle Yetgang | 2026-12-08 | Subject to legal confirmation; no bank chosen yet, so still blocks any real money. The bank sits behind a connector (only SIMULATED today), one per country possible (ADR-0026) |
+| DEC-05 | Operating entity and partner bank | Provisional (owner): partnership with a COBAC-licensed bank rather than an own e-money licence first; candidates Afriland First Bank, Ecobank Cameroun, UBA Cameroun, chosen after consulting two or three (API, fees, lead times) | Marc Aurèle Yetgang | 2026-12-08 | Subject to legal confirmation; no bank chosen yet, so still blocks any real money. The bank sits behind a connector (only SIMULATED today), one per country possible (ADR-0026); chosen per country in the operations portal with two people (ADR-0027) |
 | DEC-06 | Authentication and recovery | Approved by owner: passkeys, backup codes, no SMS | Marc Aurèle Yetgang | 2026-12-05 | Regulatory validation still to do |
 | DEC-07 | KYC levels and limits | Open | | | Per country and role |
 | DEC-08 | Fees and agent commissions | Open | | | |
@@ -20,7 +20,7 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 | DEC-13 | Customers without smartphones | Open | | | |
 | DEC-14 | Minimum phone/OS versions | Open | | | |
 | DEC-15 | Native hotel booking | Open | | | |
-| DEC-16 | Hosting and data transfers | Provisional (owner): pilot on a major cloud close to Cameroon, e.g. AWS Africa (Cape Town, `af-south-1`) | Marc Aurèle Yetgang | 2026-12-08 | The lawyer must confirm, before production, whether Cameroon's 2024 personal data law requires hosting in the country. Provider and region are deployment settings, never in code (ADR-0026) |
+| DEC-16 | Hosting and data transfers | Provisional (owner): pilot on a major cloud close to Cameroon, e.g. AWS Africa (Cape Town, `af-south-1`) | Marc Aurèle Yetgang | 2026-12-08 | The lawyer must confirm, before production, whether Cameroon's 2024 personal data law requires hosting in the country. Provider and region are deployment settings, never in code (ADR-0026); recorded per country in the operations portal (ADR-0027) |
 | DEC-17 | Retention and complaints | Open | | | |
 | DEC-18 | Continuity and load | Open | | | |
 | DEC-19 | Returns and refunds | Open | | | |
@@ -166,3 +166,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0024 — Emergency stop per circuit](ADR-0024-circuit-stops.md)
 - [ADR-0025 — Business and security dashboard](ADR-0025-dashboard.md)
 - [ADR-0026 — Names, partners, hosting and countries are configuration](ADR-0026-configurable-names-and-countries.md)
+- [ADR-0027 — Countries, partner bank, domain and hosting from the operations portal](ADR-0027-country-settings-in-the-portal.md)
