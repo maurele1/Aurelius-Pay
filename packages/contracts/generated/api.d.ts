@@ -615,6 +615,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/simulated-corridor/beneficiary-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** SIMULATION only (refused in production): a corridor partner checks that a personal AP account can receive an inbound transfer (ADR-0031) and gets a masked name to show the sender. Signed over {route, ...body} with route "POST /simulated-corridor/beneficiary-checks". */
+        post: operations["simulatedCorridorBeneficiaryCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/simulated-corridor/inbound-quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** SIMULATION only: a corridor partner's quote request for one transfer (ADR-0031). Aurelius Pay prices its own side in the received currency; the source amount, the partner's fee and the rate are the licensed partner's declaration, recorded and never booked. The same partner_transfer_id with the same body returns the same quote; with another body, IDEMPOTENCY_CONFLICT. Signed with route "POST /simulated-corridor/inbound-quotes". */
+        post: operations["simulatedCorridorInboundQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/simulated-corridor/inbound-quotes/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** SIMULATION only: the partner confirms a quoted transfer with the reference of its proof that the foreign currency was repatriated (BEAC instruction of 5 May 2026). The daily limit is checked under the account's lock, then the account is credited once in the received currency. A resent confirmation with the same proof is answered as before (replayed true). Signed with route "POST /simulated-corridor/inbound-quotes/{id}/confirm". */
+        post: operations["simulatedCorridorInboundConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inbound-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's 20 latest transfers received through a corridor partner (ADR-0031). */
+        get: operations["listInboundTransfers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/inbound-transfers/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Monthly report of credited inbound transfers (BEAC, ADR-0031) for FINANCE, COMPLIANCE and AUDITOR: one line per operation, totals per partner and currency pair (currencies are never added together). */
+        get: operations["inboundTransfersMonthlyReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/payment-quotes": {
         parameters: {
             query?: never;
@@ -2800,6 +2885,85 @@ export interface components {
             created_at: string;
             simulation: boolean;
         };
+        InboundQuote: {
+            /** Format: uuid */
+            inbound_transfer_id: string;
+            reference: string;
+            partner_transfer_id: string;
+            /** @enum {string} */
+            status: "QUOTED" | "CREDITED";
+            source: {
+                currency: string;
+                amount_minor: components["schemas"]["Amount"];
+                partner_fee_minor: components["schemas"]["Amount"];
+                fx_rate: string;
+            };
+            currency: string;
+            received_minor: components["schemas"]["Amount"];
+            fee_minor: components["schemas"]["Amount"];
+            taxes: components["schemas"]["TaxLine"][];
+            tax_total_minor: components["schemas"]["Amount"];
+            owed_by_partner_minor: components["schemas"]["Amount"];
+            /** Format: date-time */
+            quote_expires_at: string;
+            credited: boolean;
+            /** Format: date-time */
+            credited_at: string | null;
+            simulation: boolean;
+        };
+        InboundTransfer: {
+            /** Format: uuid */
+            inbound_transfer_id: string;
+            reference: string;
+            /** @description Masked */
+            sender_name: string;
+            sender_country: string;
+            purpose: string;
+            source_currency: string;
+            source_amount_minor: components["schemas"]["Amount"];
+            fx_rate: string;
+            currency: string;
+            received_minor: components["schemas"]["Amount"];
+            /** Format: date-time */
+            credited_at: string;
+            simulation: boolean;
+        };
+        InboundMonthlyReport: {
+            month: string;
+            operations: {
+                reference: string;
+                connector: string;
+                partner_transfer_id: string;
+                /** Format: date-time */
+                credited_at: string;
+                beneficiary_account_masked: string;
+                /** @description Masked */
+                sender_name: string;
+                sender_country: string;
+                purpose: string;
+                source_currency: string;
+                source_amount_minor: components["schemas"]["Amount"];
+                partner_fee_minor: components["schemas"]["Amount"];
+                fx_rate: string;
+                currency: string;
+                received_minor: components["schemas"]["Amount"];
+                fee_minor: components["schemas"]["Amount"];
+                tax_total_minor: components["schemas"]["Amount"];
+                owed_by_partner_minor: components["schemas"]["Amount"];
+                fx_proof_reference: string | null;
+                simulation: boolean;
+            }[];
+            totals: {
+                connector: string;
+                source_currency: string;
+                currency: string;
+                count: number;
+                source_amount_minor: components["schemas"]["Amount"];
+                received_minor: components["schemas"]["Amount"];
+                owed_by_partner_minor: components["schemas"]["Amount"];
+            }[];
+            simulation: boolean;
+        };
         TaxLine: {
             tax_code: string;
             rule_version: number;
@@ -4259,7 +4423,7 @@ export interface components {
             effective_from: string;
         };
         /** @enum {string} */
-        PricedOperation: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL" | "GROUP_CONTRIBUTION" | "WALLET_TOPUP" | "CARD_TOPUP";
+        PricedOperation: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL" | "GROUP_CONTRIBUTION" | "WALLET_TOPUP" | "CARD_TOPUP" | "INBOUND_TRANSFER";
         /** @description One currency's revenue for the period. Amounts are strings in minor units; customer_funds are balances at the end of the period (liabilities, not revenue). */
         RevenueByCurrency: {
             currency: string;
@@ -5579,6 +5743,177 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    simulatedCorridorBeneficiaryCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Simulated-Funding-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    account_number: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The account can receive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        account_number_masked: string;
+                        display_name: string;
+                        country: string;
+                        currency: string;
+                        can_receive: boolean;
+                        simulation: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    simulatedCorridorInboundQuote: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Simulated-Funding-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    partner_transfer_id: string;
+                    account_number: string;
+                    receive_currency: string;
+                    receive_amount_minor: components["schemas"]["PositiveAmount"];
+                    source_currency: string;
+                    source_amount_minor: components["schemas"]["PositiveAmount"];
+                    partner_fee_minor: string;
+                    /** @description Units of the received currency for one unit of the source currency */
+                    fx_rate: string;
+                    sender_name: string;
+                    sender_country: string;
+                    /** @enum {string} */
+                    purpose: "FAMILY_SUPPORT" | "EDUCATION" | "HEALTH" | "HOUSING" | "GIFT" | "OTHER";
+                };
+            };
+        };
+        responses: {
+            /** @description Quote */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundQuote"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    simulatedCorridorInboundConfirm: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Simulated-Funding-Signature": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    partner_transfer_id: string;
+                    fx_proof_reference: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Credited */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundQuote"] & {
+                        replayed: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listInboundTransfers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Received transfers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        inbound_transfers: components["schemas"]["InboundTransfer"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    inboundTransfersMonthlyReport: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundMonthlyReport"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     createPaymentQuote: {

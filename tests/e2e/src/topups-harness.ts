@@ -115,3 +115,47 @@ export function chargeback(
     .set('X-Simulated-Funding-Signature', signFundingMessage(key, cb))
     .send(cb);
 }
+
+/** SIMULATION: a corridor partner's signed request (ADR-0031), signed over {route, ...body}. */
+export function partnerPost(
+  http: Http,
+  path: string,
+  body: Record<string, unknown>,
+  key = Buffer.from(FUNDING_KEY, 'base64'),
+) {
+  const signature = signFundingMessage(key, { route: `POST ${path}`, ...body });
+  return http().post(`/v1${path}`).set('X-Simulated-Funding-Signature', signature).send(body);
+}
+
+/** A partner quote for an EUR → XAF transfer to an AP account (the partner declares the rate). */
+export function inboundQuote(
+  http: Http,
+  accountNumber: string,
+  over: Record<string, unknown> = {},
+) {
+  return partnerPost(http, '/simulated-corridor/inbound-quotes', {
+    partner_transfer_id: `PT-${randomUUID()}`,
+    account_number: accountNumber,
+    receive_currency: 'XAF',
+    receive_amount_minor: '65595',
+    source_currency: 'EUR',
+    source_amount_minor: '10000',
+    partner_fee_minor: '300',
+    fx_rate: '655.957',
+    sender_name: 'Jean-Paul Mbarga',
+    sender_country: 'FR',
+    purpose: 'FAMILY_SUPPORT',
+    ...over,
+  });
+}
+
+export function inboundConfirm(
+  http: Http,
+  q: { inbound_transfer_id: string; partner_transfer_id: string },
+  proof = 'BEAC-FX-PROOF-1',
+) {
+  return partnerPost(http, `/simulated-corridor/inbound-quotes/${q.inbound_transfer_id}/confirm`, {
+    partner_transfer_id: q.partner_transfer_id,
+    fx_proof_reference: proof,
+  });
+}

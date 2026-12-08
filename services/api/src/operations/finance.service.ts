@@ -23,6 +23,7 @@ export const OPERATION_TYPES = [
   'GROUP_CONTRIBUTION',
   'WALLET_TOPUP',
   'CARD_TOPUP',
+  'INBOUND_TRANSFER',
 ] as const;
 export type Rounding = 'DOWN' | 'UP' | 'HALF_UP';
 

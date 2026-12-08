@@ -71,7 +71,15 @@ export interface FundingConnector {
   startCollection(req: CollectionRequest): Promise<CollectionStarted>;
   verifyNotice(notice: FundingNotice, signature: string | undefined): boolean;
   verifyChargeback(chargeback: CardChargeback, signature: string | undefined): boolean;
+  /**
+   * A corridor partner's request (beneficiary check, quote, confirmation; ADR-0031), signed over
+   * its whole body. The route is part of the body, so a signature never serves another request.
+   */
+  verifyPartnerRequest(request: PartnerRequest, signature: string | undefined): boolean;
 }
+
+/** What a corridor partner sends, with the route it is meant for. */
+export type PartnerRequest = { route: string } & Record<string, unknown>;
 
 /**
  * SIMULATION: no MTN, Orange, card acquirer or transfer partner is connected yet (DEC-11). The
@@ -112,13 +120,22 @@ export class SimulatedFundingConnector implements FundingConnector {
     if (!key || !signature) return false;
     return safeEqual(signFundingMessage(key, chargeback), signature);
   }
+
+  verifyPartnerRequest(request: PartnerRequest, signature: string | undefined): boolean {
+    const key = this.opts.key;
+    if (!key || !signature) return false;
+    return safeEqual(signFundingMessage(key, request), signature);
+  }
 }
 
 /**
  * SIMULATION: how the simulated providers sign a notice or a chargeback (tests and the simulator
  * use it): HMAC-SHA256 over the canonical JSON of the message.
  */
-export function signFundingMessage(key: Buffer, message: FundingNotice | CardChargeback): string {
+export function signFundingMessage(
+  key: Buffer,
+  message: FundingNotice | CardChargeback | PartnerRequest,
+): string {
   return `v1=${createHmac('sha256', key).update(stableStringify(message), 'utf8').digest('hex')}`;
 }
 
