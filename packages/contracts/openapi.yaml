@@ -822,6 +822,161 @@ paths:
         '422': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+  /v1/wallet-topups:
+    post:
+      operationId: createWalletTopup
+      summary: >
+        Top-up quote by MTN MoMo or Orange Money (ADR-0029): the server computes the fee, each tax
+        and the total the payer pays on the provider's side. Nothing is started. The method must be
+        open in the account's country (422 PRICING_NOT_CONFIGURED, component FUNDING_METHOD);
+        LIMIT_EXCEEDED above the per-top-up limit.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [payment_account_id, method, amount_minor, payer_phone]
+              properties:
+                payment_account_id: { type: string, format: uuid }
+                method: { type: string, enum: [MTN_MOMO, ORANGE_MONEY] }
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+                payer_phone:
+                  {
+                    type: string,
+                    pattern: '^\+[1-9][0-9]{7,14}$',
+                    description: E.164 wallet number,
+                  }
+      responses:
+        '201':
+          description: Quote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WalletTopup' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listWalletTopups
+      summary: The caller's 20 latest started top-ups, newest first.
+      responses:
+        '200':
+          description: Top-ups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [wallet_topups]
+                properties:
+                  wallet_topups:
+                    type: array
+                    items: { $ref: '#/components/schemas/WalletTopup' }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/wallet-topups/{id}:
+    get:
+      operationId: getWalletTopup
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Top-up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WalletTopup' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/wallet-topups/{id}/start:
+    post:
+      operationId: startWalletTopup
+      summary: >
+        Starts a quoted top-up: limits are checked and consumed under the account's lock (daily
+        limit, pending top-ups), then the provider asks the payer to approve on the phone. The
+        account is NOT credited here, nor when the app comes back: only the provider's verified
+        notice credits it. 403 PERMISSION_DENIED (reason CIRCUIT_STOPPED) during an emergency stop;
+        422 QUOTE_EXPIRED; 202 PROVIDER_UNKNOWN if the provider did not accept it.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '200':
+          description: Pending top-up and what the payer does next
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/WalletTopup' }
+                  - type: object
+                    required: [next]
+                    properties:
+                      next:
+                        type: object
+                        required: [kind]
+                        properties:
+                          kind: { type: string, enum: [APPROVE_ON_PHONE, HOSTED_PAGE] }
+                          url: { type: string }
+        '202': { $ref: '#/components/responses/Error' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/simulated-funding/notices:
+    post:
+      operationId: simulatedFundingNotice
+      summary: >
+        SIMULATION only (refused in production, disabled without SIMULATED_FUNDING_KEY): a simulated
+        provider's notice about a top-up, signed in X-Simulated-Funding-Signature ("v1=" + hex
+        HMAC-SHA256 of the canonical JSON). Every notice is kept. Only an exact match of a pending
+        top-up (method, currency, total, provider reference) changes it: SUCCEEDED credits the
+        account once on the ledger, FAILED records the failure. A resent notice is answered as
+        before; another notice with the same identifier is IDEMPOTENCY_CONFLICT.
+      security: []
+      parameters:
+        - {
+            name: X-Simulated-Funding-Signature,
+            in: header,
+            required: true,
+            schema: { type: string },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                [notice_id, method, reference, provider_reference, status, currency, amount_minor]
+              properties:
+                notice_id: { type: string, minLength: 1, maxLength: 128 }
+                method: { $ref: '#/components/schemas/FundingMethod' }
+                reference: { type: string }
+                provider_reference: { type: string }
+                status: { type: string, enum: [SUCCEEDED, FAILED] }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+      responses:
+        '200':
+          description: Outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outcome, wallet_topup_id, replayed, simulation]
+                properties:
+                  outcome: { type: string, enum: [CREDITED, FAILED, UNMATCHED, MISMATCH] }
+                  wallet_topup_id: { type: [string, 'null'], format: uuid }
+                  replayed: { type: boolean }
+                  simulation: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /v1/payment-quotes:
     post:
       operationId: createPaymentQuote
@@ -4831,6 +4986,50 @@ components:
         display_name:
           { type: string, description: 'Verified given name and initial, e.g. "Awa N."' }
         account_number_masked: { type: string, examples: ['APCM •••• 4821'] }
+    WalletTopup:
+      type: object
+      required:
+        [
+          wallet_topup_id,
+          reference,
+          payment_account_id,
+          method,
+          status,
+          currency,
+          principal_minor,
+          fee_minor,
+          taxes,
+          tax_total_minor,
+          total_minor,
+          payer_phone,
+          provider_reference,
+          credited,
+          quote_expires_at,
+          started_at,
+          completed_at,
+          created_at,
+          simulation,
+        ]
+      properties:
+        wallet_topup_id: { type: string, format: uuid }
+        reference: { type: string }
+        payment_account_id: { type: string, format: uuid }
+        method: { type: string, enum: [MTN_MOMO, ORANGE_MONEY] }
+        status: { type: string, enum: [QUOTED, PENDING, SUCCEEDED, FAILED] }
+        currency: { type: string }
+        principal_minor: { $ref: '#/components/schemas/Amount' }
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        taxes: { type: array, items: { $ref: '#/components/schemas/TaxLine' } }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+        total_minor: { $ref: '#/components/schemas/Amount' }
+        payer_phone: { type: string, description: Masked }
+        provider_reference: { type: [string, 'null'] }
+        credited: { type: boolean }
+        quote_expires_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        simulation: { type: boolean }
     TaxLine:
       type: object
       required: [tax_code, rule_version, base, amount_minor]
@@ -7086,6 +7285,7 @@ components:
           CASH_WITHDRAWAL,
           PAYROLL,
           GROUP_CONTRIBUTION,
+          WALLET_TOPUP,
         ]
     RevenueByCurrency:
       type: object

@@ -329,6 +329,7 @@ export const fr = {
       CASH_WITHDRAWAL: 'Retrait d’espèces',
       PAYROLL: 'Paie',
       GROUP_CONTRIBUTION: 'Cotisation de groupe',
+      WALLET_TOPUP: 'Recharge par mobile money',
       PROJECTION_MISMATCH: 'solde affiché différent du registre',
       HOLD_MISMATCH: 'blocages différents du registre',
       UNBALANCED_TRANSACTION: 'transaction déséquilibrée',

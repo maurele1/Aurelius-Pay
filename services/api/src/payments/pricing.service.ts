@@ -9,7 +9,13 @@ import type { OperationType } from './views.js';
 
 /** Every priced operation: payments, refunds (ADR-0007), cash (ADR-0008/9), payroll (ADR-0011). */
 export type PricedOperation =
-  OperationType | 'REFUND' | 'CASH_DEPOSIT' | 'CASH_WITHDRAWAL' | 'PAYROLL';
+  | OperationType
+  | 'REFUND'
+  | 'CASH_DEPOSIT'
+  | 'CASH_WITHDRAWAL'
+  | 'PAYROLL'
+  // Top-up by mobile money (ADR-0029).
+  | 'WALLET_TOPUP';
 
 export interface PricingContext {
   operationType: PricedOperation;
