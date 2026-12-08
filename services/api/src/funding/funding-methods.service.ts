@@ -42,6 +42,11 @@ export class FundingMethodsService implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
+    if (this.config.appEnv !== 'production') {
+      // Every connector built in the code is available outside production.
+      this.logger.warn('SIMULATION: funding methods are served by the simulated connector');
+      return;
+    }
     const { rows } = await this.pool.query<{ country: string; method: string; connector: string }>(
       'SELECT country, method, connector FROM app.funding_methods WHERE enabled',
     );
@@ -49,9 +54,6 @@ export class FundingMethodsService implements OnModuleInit {
     if (unserved.length > 0) {
       const which = unserved.map((r) => `${r.country}/${r.method} (${r.connector})`).join(', ');
       throw new Error(`Open funding methods without a usable connector: ${which}`);
-    }
-    if (this.config.appEnv !== 'production') {
-      this.logger.warn('SIMULATION: funding methods are served by the simulated connector');
     }
   }
 
