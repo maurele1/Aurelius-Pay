@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/funding-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The open ways to fund an account in a country (ADR-0028): MTN MoMo, Orange Money, card, transfer partner. Every method starts closed; simulation says it is served by the simulated connector (no real provider yet, DEC-11). */
+        get: operations["listFundingMethods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/registrations": {
         parameters: {
             query?: never;
@@ -2240,6 +2257,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ops/funding-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Funding methods per country with their connector and state (ADR-0028), for COMPLIANCE, FINANCE and AUDITOR. can_prepare for COMPLIANCE. */
+        get: operations["listOpsFundingMethods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ops/circuits": {
         parameters: {
             query?: never;
@@ -3860,7 +3894,7 @@ export interface components {
             /** Format: uuid */
             request_id: string;
             /** @enum {string} */
-            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND" | "RECOVERY_APPROVAL" | "DISPUTE_CREDIT" | "FEE_RULE_CHANGE" | "TAX_RULE_CHANGE" | "ADJUSTMENT" | "RECONCILIATION_CLOSE" | "CIRCUIT_REOPEN" | "COUNTRY_CHANGE";
+            kind: "STAFF_ENROLLMENT" | "ROLE_GRANT" | "ROLE_REVOKE" | "STAFF_SUSPEND" | "RECOVERY_APPROVAL" | "DISPUTE_CREDIT" | "FEE_RULE_CHANGE" | "TAX_RULE_CHANGE" | "ADJUSTMENT" | "RECONCILIATION_CLOSE" | "CIRCUIT_REOPEN" | "COUNTRY_CHANGE" | "FUNDING_METHOD_CHANGE";
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED";
             reason: string;
@@ -4004,7 +4038,16 @@ export interface components {
             simulation: boolean;
         };
         /** @enum {string} */
-        Circuit: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "GROUP_CONTRIBUTION" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL";
+        Circuit: "INTERNAL_TRANSFER" | "MERCHANT_PAYMENT" | "BILL_PAYMENT" | "GROUP_CONTRIBUTION" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "PAYROLL" | "MOBILE_MONEY_TOPUP" | "CARD_TOPUP" | "INBOUND_TRANSFER";
+        /** @enum {string} */
+        FundingMethod: "MTN_MOMO" | "ORANGE_MONEY" | "CARD" | "CORRIDOR_PARTNER";
+        FundingMethodSettings: {
+            country: string;
+            method: components["schemas"]["FundingMethod"];
+            connector: string;
+            provider_name: string | null;
+            enabled: boolean;
+        };
         CircuitState: {
             circuit: components["schemas"]["Circuit"];
             stopped: boolean;
@@ -4264,6 +4307,37 @@ export interface operations {
                     };
                 };
             };
+            429: components["responses"]["Error"];
+        };
+    };
+    listFundingMethods: {
+        parameters: {
+            query: {
+                country: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open funding methods */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        country: string;
+                        funding_methods: {
+                            method: components["schemas"]["FundingMethod"];
+                            provider_name: string | null;
+                            simulation: boolean;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -8838,6 +8912,11 @@ export interface operations {
                     kind: "COUNTRY_CHANGE";
                     reason: string;
                     country: components["schemas"]["CountrySettings"];
+                } | {
+                    /** @enum {string} */
+                    kind: "FUNDING_METHOD_CHANGE";
+                    reason: string;
+                    funding_method: components["schemas"]["FundingMethodSettings"];
                 };
             };
         };
@@ -8971,6 +9050,40 @@ export interface operations {
                         })[];
                         currencies: string[];
                         bank_connectors: string[];
+                        can_prepare: boolean;
+                        simulation: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listOpsFundingMethods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Funding methods */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        funding_methods: (components["schemas"]["FundingMethodSettings"] & {
+                            simulation: boolean;
+                            /** Format: date-time */
+                            updated_at: string;
+                            /** Format: uuid */
+                            pending_request_id: string | null;
+                        })[];
+                        methods: components["schemas"]["FundingMethod"][];
+                        connectors: string[];
                         can_prepare: boolean;
                         simulation: boolean;
                     };

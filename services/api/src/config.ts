@@ -26,6 +26,8 @@ export interface AppConfig {
    * agents, ADR-0008). Absent: settlement notices are refused. Refused when APP_ENV=production.
    */
   readonly simulatedBankKey: Buffer | null;
+  /** SIMULATION: key of the simulated funding providers' signed notices (ADR-0028); never in production. */
+  readonly simulatedFundingKey: Buffer | null;
   /**
    * Calls per minute that one client may make to one public endpoint (sign-up, login, recovery…).
    * PLACEHOLDER (docs/decisions/README.md); tests raise it.
@@ -201,6 +203,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
   }
 
+  const rawFundingKey = env['SIMULATED_FUNDING_KEY'];
+  let simulatedFundingKey: Buffer | null = null;
+  if (rawFundingKey) {
+    if (appEnv === 'production') {
+      throw new Error(
+        'SIMULATED_FUNDING_KEY is refused when APP_ENV=production (simulated funding providers)',
+      );
+    }
+    simulatedFundingKey = Buffer.from(rawFundingKey, 'base64');
+    if (simulatedFundingKey.length < 32) {
+      throw new Error('SIMULATED_FUNDING_KEY must decode to at least 32 bytes');
+    }
+    if (
+      simulatedFundingKey.equals(pinPepper) ||
+      simulatedFundingKey.equals(paymentLinkKey) ||
+      (simulatedBankKey !== null && simulatedFundingKey.equals(simulatedBankKey)) ||
+      previousPinPepper?.key.equals(simulatedFundingKey)
+    ) {
+      throw new Error('SIMULATED_FUNDING_KEY must differ from the other keys');
+    }
+  }
+
   const brandName = (env['BRAND_NAME'] ?? DEFAULT_BRAND_NAME).trim();
   if (!/^[\p{L}\p{N} .&'’-]{2,40}$/u.test(brandName)) {
     throw new Error("BRAND_NAME must be 2 to 40 letters, digits, spaces or . & ' -");
@@ -216,6 +240,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     previousPinPepper,
     paymentLinkKey,
     simulatedBankKey,
+    simulatedFundingKey,
     publicRateLimitPerMinute,
     trustProxyHops,
     brandName,

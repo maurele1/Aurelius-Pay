@@ -112,11 +112,21 @@ export type NewOpsRequest =
     }
   | { kind: 'RECONCILIATION_CLOSE'; reason: string; reconciliation_item_id: string }
   | { kind: 'CIRCUIT_REOPEN'; reason: string; circuit: Circuit }
-  | { kind: 'COUNTRY_CHANGE'; reason: string; country: CountrySettings };
+  | { kind: 'COUNTRY_CHANGE'; reason: string; country: CountrySettings }
+  | { kind: 'FUNDING_METHOD_CHANGE'; reason: string; funding_method: FundingMethodSettings };
 
 /** A country and its partner bank, link domain and hosting (ADR-0027). */
 export type CountrySettings = Schemas['CountrySettings'];
 export type CountryRow = CountrySettings & {
+  updated_at: string;
+  pending_request_id: string | null;
+};
+
+/** A funding method of a country: its connector and whether it is open (ADR-0028). */
+export type FundingMethod = Schemas['FundingMethod'];
+export type FundingMethodSettings = Schemas['FundingMethodSettings'];
+export type FundingMethodRow = FundingMethodSettings & {
+  simulation: boolean;
   updated_at: string;
   pending_request_id: string | null;
 };
@@ -355,6 +365,16 @@ export class Api {
       can_prepare: boolean;
       simulation: boolean;
     }>('GET', '/ops/countries');
+  }
+  /** Funding methods per country (ADR-0028). */
+  opsFundingMethods() {
+    return this.send<{
+      funding_methods: FundingMethodRow[];
+      methods: FundingMethod[];
+      connectors: string[];
+      can_prepare: boolean;
+      simulation: boolean;
+    }>('GET', '/ops/funding-methods');
   }
   countries() {
     return this.send<{ countries: Schemas['OpenCountry'][] }>('GET', '/countries', {

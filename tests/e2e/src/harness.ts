@@ -10,6 +10,8 @@ import { FakeAuthenticator } from './fake-authenticator.js';
 export const PEPPER = Buffer.alloc(32, 7).toString('base64'); // test-only
 export const LINK_KEY = Buffer.alloc(32, 9).toString('base64'); // test-only
 export const BANK_KEY = Buffer.alloc(32, 11).toString('base64'); // test-only (simulated bank)
+// test-only (simulated funding providers, ADR-0028)
+export const FUNDING_KEY = Buffer.alloc(32, 12).toString('base64');
 export const TERMS = '2026-11-draft';
 export const GOOD_PIN = '483920';
 
@@ -36,6 +38,7 @@ export function useApi(env: Record<string, string> = {}, opts: { ownDatabase?: b
         PIN_PEPPER: PEPPER,
         PAYMENT_LINK_KEY: LINK_KEY,
         SIMULATED_BANK_KEY: BANK_KEY,
+        SIMULATED_FUNDING_KEY: FUNDING_KEY,
         PUBLIC_RATE_LIMIT_PER_MINUTE: '1000000',
         ...env,
       }),

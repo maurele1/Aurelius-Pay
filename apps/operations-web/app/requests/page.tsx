@@ -128,6 +128,7 @@ function RequestCard({
   const direction = r.payload['direction'];
   const circuit = r.payload['circuit'];
   const country = r.kind === 'COUNTRY_CHANGE' ? r.payload : null;
+  const funding = r.kind === 'FUNDING_METHOD_CHANGE' ? r.payload : null;
 
   return (
     <section className="card" data-testid={`request-${r.request_id}`}>
@@ -162,6 +163,16 @@ function RequestCard({
       {typeof circuit === 'string' ? (
         <p data-testid="request-circuit">
           {t('requests.payloadCircuit', { circuit: t(`circuits.names.${circuit}`) })}
+        </p>
+      ) : null}
+      {funding ? (
+        <p data-testid="request-funding-method">
+          {t('requests.payloadFundingMethod', {
+            method: t(`fundingMethods.names.${text(funding['method'])}`),
+            country: text(funding['country']),
+            state: t(funding['enabled'] === true ? 'fundingMethods.open' : 'fundingMethods.closed'),
+            connector: text(funding['connector']),
+          })}
         </p>
       ) : null}
       {country ? (

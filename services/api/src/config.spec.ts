@@ -27,6 +27,7 @@ describe('loadConfig', () => {
         operationsOrigins: ['http://localhost:3002'],
       },
       simulatedBankKey: null,
+      simulatedFundingKey: null,
     });
   });
 
@@ -217,6 +218,27 @@ describe('loadConfig', () => {
         SIMULATED_BANK_KEY: key,
       }),
     ).toThrow(/SIMULATED_BANK_KEY is refused/);
+  });
+
+  it('accepts the simulated funding key outside production only, distinct from the bank key', () => {
+    const key = Buffer.alloc(32, 4).toString('base64');
+    expect(loadConfig({ ...base, APP_ENV: 'test' }).simulatedFundingKey).toBeNull();
+    expect(
+      loadConfig({ ...base, APP_ENV: 'test', SIMULATED_FUNDING_KEY: key }).simulatedFundingKey,
+    ).toEqual(Buffer.alloc(32, 4));
+    expect(() =>
+      loadConfig({ ...base, APP_ENV: 'test', SIMULATED_BANK_KEY: key, SIMULATED_FUNDING_KEY: key }),
+    ).toThrow(/must differ/);
+    expect(() =>
+      loadConfig({
+        ...base,
+        APP_ENV: 'production',
+        DATABASE_URL: 'postgres://db/x',
+        WEBAUTHN_RP_ID: 'aurelius.example',
+        WEBAUTHN_ORIGINS: 'https://app.aurelius.example',
+        SIMULATED_FUNDING_KEY: key,
+      }),
+    ).toThrow(/SIMULATED_FUNDING_KEY is refused/);
   });
 
   it('requires WebAuthn settings in production', () => {

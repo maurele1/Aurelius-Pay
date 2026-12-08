@@ -9,6 +9,7 @@ import {
 } from '../access/access.decorators.js';
 import { uuid } from '../common/schemas.js';
 import { parseBody, UuidParam } from '../common/validation.js';
+import { FUNDING_METHODS } from '../funding/funding.connector.js';
 import { CIRCUITS } from './circuits.service.js';
 import { OPERATION_TYPES } from './finance.service.js';
 import { OperationsService } from './operations.service.js';
@@ -55,6 +56,17 @@ const requestSchema = z.discriminatedUnion('kind', [
         .nullable(),
       hosting_provider: z.string().trim().min(2).max(80).nullable(),
       hosting_region: z.string().trim().min(2).max(80).nullable(),
+    }),
+  }),
+  z.strictObject({
+    kind: z.literal('FUNDING_METHOD_CHANGE'),
+    reason,
+    funding_method: z.strictObject({
+      country: z.string().regex(/^[A-Z]{2}$/),
+      method: z.enum(FUNDING_METHODS),
+      connector: z.string().regex(/^[A-Z][A-Z0-9_]{2,39}$/),
+      provider_name: z.string().trim().min(2).max(120).nullable(),
+      enabled: z.boolean(),
     }),
   }),
 ]);
