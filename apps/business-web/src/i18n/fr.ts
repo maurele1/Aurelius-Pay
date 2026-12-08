@@ -29,6 +29,8 @@ export const fr = {
     tradeName: 'Nom commercial (facultatif)',
     registrationNumber: 'Numéro du registre du commerce',
     address: 'Adresse du siège',
+    country: 'Pays',
+    countryRequired: 'Choisis le pays de l’organisation.',
     submit: 'Créer l’organisation',
     kybSimulation: 'Vérification de l’entreprise SIMULÉE',
     role: 'Mon rôle : {{role}}',

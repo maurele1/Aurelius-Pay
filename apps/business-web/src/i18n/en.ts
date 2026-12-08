@@ -30,6 +30,8 @@ export const en: Messages = {
     tradeName: 'Trade name (optional)',
     registrationNumber: 'Trade register number',
     address: 'Registered address',
+    country: 'Country',
+    countryRequired: 'Choose the organization’s country.',
     submit: 'Create the organization',
     kybSimulation: 'SIMULATED business verification',
     role: 'My role: {{role}}',

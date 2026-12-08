@@ -157,6 +157,9 @@ describe('texts', () => {
   it('format amounts from integer strings, never floats', () => {
     expect(formatMinor('1234567', 'XAF', 'en')).toBe('1,234,567 FCFA');
     expect(formatMinor('9007199254740993', 'XAF', 'en')).toBe('9,007,199,254,740,993 FCFA');
+    // Other currencies take their ISO decimals, still without a float (ADR-0026).
+    expect(formatMinor('123456', 'EUR', 'en')).toBe('1,234.56 EUR');
+    expect(formatMinor('5', 'EUR', 'fr')).toBe('0,05 EUR');
   });
 });
 
@@ -359,7 +362,11 @@ describe('till', () => {
     params.id = ORG;
     renderPage(<OrganizationPage />, api);
     await screen.findByTestId('till');
-    fireEvent.click(await screen.findByTestId('create-request'));
+    // The amount is read in the organization's currency, known once its country is loaded.
+    await waitFor(() =>
+      expect(screen.getByTestId('create-request')).toHaveProperty('disabled', false),
+    );
+    fireEvent.click(screen.getByTestId('create-request'));
     expect(await screen.findByText(fr.till.invalid)).toBeTruthy();
     expect(calls.some((c) => c.key === 'POST /invoices')).toBe(false);
 

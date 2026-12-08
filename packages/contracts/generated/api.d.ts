@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Countries where an account or an organization can be opened now, with the account currency and the time zone of its business day (configuration, ADR-0026). */
+        get: operations["listCountries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/registrations": {
         parameters: {
             query?: never;
@@ -2281,7 +2298,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Business and security indicators for a period of business dates in Douala (1 to 366 days), spec ch. 24, ADR-0025. Counts, rates (basis points) and durations only: no person, account number or individual amount. Money figures stay in /v1/ops/finance/revenue. Audited (OPS_DASHBOARD_VIEWED). FINANCE, FRAUD, COMPLIANCE, AUDITOR. */
+        /** Business and security indicators for a period of business dates in the accounting time zone (1 to 366 days), spec ch. 24, ADR-0025. Counts, rates (basis points) and durations only: no person, account number or individual amount. Money figures stay in /v1/ops/finance/revenue. Audited (OPS_DASHBOARD_VIEWED). FINANCE, FRAUD, COMPLIANCE, AUDITOR. */
         get: operations["opsDashboard"];
         put?: never;
         post?: never;
@@ -2315,7 +2332,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The daily ledger checks (00:30 Douala time, for the day that ended), newest first. A FAILED check opened reconciliation items; nothing is corrected automatically. FINANCE, AUDITOR. */
+        /** The daily ledger checks (00:30 in the accounting time zone, for the day that ended), newest first. A FAILED check opened reconciliation items; nothing is corrected automatically. FINANCE, AUDITOR. */
         get: operations["opsLedgerChecks"];
         put?: never;
         post?: never;
@@ -2560,6 +2577,12 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        OpenCountry: {
+            code: string;
+            currency: string;
+            currency_decimals: number;
+            time_zone: string;
+        };
         Balance: {
             /** Format: uuid */
             account_id: string;
@@ -2585,7 +2608,7 @@ export interface components {
             /** @enum {string} */
             status: "APPROVED" | "REVIEW_REQUIRED" | "COMPLETED" | "REJECTED";
         };
-        /** @description Integer amount in minor units, as a string (XAF has no decimals). */
+        /** @description Integer amount in minor units of its currency, as a string (XAF has no decimals). */
         PositiveAmount: string;
         Amount: string;
         Recipient: {
@@ -3705,7 +3728,7 @@ export interface components {
                 due_on: string;
                 /** @enum {string} */
                 status: "OPEN" | "COMPLETED";
-                /** @description Payable from opens_on (Africa/Douala) */
+                /** @description Payable from opens_on (the group's country) */
                 open: boolean;
                 amount_minor: components["schemas"]["PositiveAmount"];
                 beneficiary: {
@@ -3882,7 +3905,7 @@ export interface components {
                     withdrawal_service_rate_bp: number | null;
                     delivery_seconds_p50: number | null;
                 };
-                /** @description Per calendar month (Douala) touched by the period, in XAF. Entries are money coming from outside (cash deposits, settled bank fundings), counted once; rates compare withdrawals and personal electronic payments with those entries, without amounts. */
+                /** @description Per calendar month (accounting time zone) touched by the period, in the home country's currency. Entries are money coming from outside (cash deposits, settled bank fundings), counted once; rates compare withdrawals and personal electronic payments with those entries, without amounts. */
                 cash_reduction: {
                     /** @enum {string} */
                     period: "MONTH";
@@ -4001,10 +4024,10 @@ export interface components {
         FeeRuleInput: {
             rule_code: string;
             operation_type: components["schemas"]["PricedOperation"];
-            /** @enum {string} */
-            country: "CM";
-            /** @enum {string} */
-            currency: "XAF";
+            /** @description A configured country */
+            country: string;
+            /** @description A configured currency */
+            currency: string;
             min_amount_minor: string;
             max_amount_minor: string | null;
             fixed_minor: string;
@@ -4023,11 +4046,10 @@ export interface components {
         };
         TaxRuleInput: {
             tax_code: string;
-            /** @enum {string} */
-            jurisdiction: "CM";
+            /** @description A configured country */
+            jurisdiction: string;
             operation_type: components["schemas"]["PricedOperation"];
-            /** @enum {string} */
-            currency: "XAF";
+            currency: string;
             legal_basis: string;
             collector: string;
             /** @enum {string} */
@@ -4192,6 +4214,29 @@ export interface operations {
             };
         };
     };
+    listCountries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open countries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        countries: components["schemas"]["OpenCountry"][];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+        };
+    };
     createRegistration: {
         parameters: {
             query?: never;
@@ -4204,7 +4249,7 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     language: "fr" | "en";
-                    /** @description CM only for now (DEC-20) */
+                    /** @description A country of GET /v1/countries (ADR-0026) */
                     country: string;
                     terms_version: string;
                     /** Format: email */
@@ -9098,8 +9143,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @enum {string} */
-                    currency: "XAF";
+                    currency: string;
                     /** @description Expected minus recorded, signed. */
                     difference_minor: string;
                     description: string;

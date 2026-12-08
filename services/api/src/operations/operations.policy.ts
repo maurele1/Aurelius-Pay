@@ -9,8 +9,10 @@ export const OPERATIONS_POLICY = {
   minAccessAdmins: 2,
   /** A reconciliation item should be resolved within this time (its due date). */
   reconciliationDueSeconds: 2 * 24 * 3600,
-  /** The daily ledger check covers the Douala day that just ended, from this local time. */
-  ledgerCheckTimeZone: 'Africa/Douala',
+  /**
+   * The daily ledger check covers the accounting day that just ended (time zone in
+   * app.platform_settings, ADR-0026), from this local time.
+   */
   ledgerCheckLocalTime: '00:30',
   /** Rows in one audit page and in one CSV export. */
   auditPageSize: 100,

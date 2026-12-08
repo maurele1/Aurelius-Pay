@@ -9,7 +9,7 @@ import { LedgerService } from '../ledger/ledger.service.js';
 import { type InvoiceRow, payable, remainingOf } from '../invoices/invoice.js';
 import { PG_POOL } from '../tokens.js';
 import { maskAccountNumber } from './beneficiaries.service.js';
-import { LIMITS_POLICY, PAYMENTS_POLICY } from './payments.policy.js';
+import { limitsFor, PAYMENTS_POLICY } from './payments.policy.js';
 import { price } from './pricing.js';
 import { PricingService } from './pricing.service.js';
 import { quoteHash } from './quote-hash.js';
@@ -299,7 +299,7 @@ export class PaymentsService {
       amountMinor: target.amountMinor,
       beneficiaryLookupId: target.beneficiaryLookupId,
     };
-    const limits = LIMITS_POLICY[payer.currency];
+    const limits = limitsFor(payer.country, payer.currency);
     if (!limits) {
       throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
         component: 'LIMITS',

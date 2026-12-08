@@ -1,6 +1,7 @@
 import type { components } from '@aurelius/contracts/api';
 import { ApiClient } from '@aurelius/ui/src/api/client-base';
 import type { AuthenticationJSON, RequestOptionsJSON } from '@aurelius/security/src/passkey';
+import type { OpenCountry } from '@aurelius/ui/src/countries';
 
 export type Schemas = components['schemas'];
 export type Account = Schemas['Account'];
@@ -102,13 +103,17 @@ export interface ActivityFilter {
 /** The customer app's routes; the session and the passkey login live in ApiClient. */
 export class Api extends ApiClient {
   // ---- signup (spec ch. 5, 6) ----
-  createRegistration(language: 'fr' | 'en', termsVersion: string) {
+  /** Countries where an account can be opened (configuration on the server, ADR-0026). */
+  countries() {
+    return this.send<{ countries: OpenCountry[] }>('GET', '/countries', { auth: 'none' });
+  }
+  createRegistration(language: 'fr' | 'en', country: string, termsVersion: string) {
     return this.send<{ registration_id: string; registration_token: string }>(
       'POST',
       '/registrations',
       {
         auth: 'none',
-        body: { language, country: 'CM', terms_version: termsVersion },
+        body: { language, country, terms_version: termsVersion },
       },
     );
   }

@@ -1,7 +1,7 @@
 /**
  * PLACEHOLDER payment policy values (simulation stage). Each one is logged in
  * docs/decisions/README.md and must be replaced by an approved value before go-live.
- * Amounts are XAF minor units (XAF has no decimals).
+ * Amounts are minor units of the currency named by each entry.
  */
 export const PAYMENTS_POLICY = {
   /** Spec ch. 27 "Durée des devis". */
@@ -17,16 +17,24 @@ export const PAYMENTS_POLICY = {
   idempotencyLockSeconds: 60,
   /** Product choice, not regulatory: favorites per customer. */
   maxFavorites: 50,
-  /** Business day and limit periods. */
-  timeZone: 'Africa/Douala',
 } as const;
+// Limit periods follow the account's country (app.countries.time_zone, ADR-0026); the journal's
+// business date follows app.platform_settings.accounting_time_zone.
 
-/** DEC-07 open: PLACEHOLDER limits per currency. A currency without limits cannot be debited. */
+/**
+ * DEC-07 open: PLACEHOLDER limits per country and currency ("CM:XAF"). A country without its own
+ * limits cannot be debited (PRICING_NOT_CONFIGURED): a new country never inherits another's
+ * limits (ADR-0026).
+ */
 export const LIMITS_POLICY: Readonly<
   Record<string, { perOperationMinor: bigint; dailyMinor: bigint; monthlyMinor: bigint }>
 > = {
-  XAF: { perOperationMinor: 500_000n, dailyMinor: 1_000_000n, monthlyMinor: 3_000_000n },
+  'CM:XAF': { perOperationMinor: 500_000n, dailyMinor: 1_000_000n, monthlyMinor: 3_000_000n },
 };
+
+export function limitsFor(country: string, currency: string) {
+  return LIMITS_POLICY[`${country}:${currency}`];
+}
 
 /** DEC-10 open: PLACEHOLDER risk thresholds (spec ch. 16). Never shown to clients. */
 export const RISK_POLICY = {

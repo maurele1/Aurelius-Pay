@@ -1,16 +1,18 @@
 import type pg from 'pg';
 
-/** PLACEHOLDER (ADR-0015, Phase 8 decision 6): 00:30 Douala time, items due within 2 days. */
+/**
+ * PLACEHOLDER (ADR-0015, Phase 8 decision 6): 00:30 local time, items due within 2 days. The time
+ * zone is the accounting time zone in app.platform_settings (ADR-0026), read at each run.
+ */
 export const LEDGER_CHECK = {
-  timeZone: 'Africa/Douala',
   localTime: '00:30',
   dueInterval: '2 days',
 } as const;
 
-/** The Douala date and time of `now` as YYYY-MM-DD and HH:MM. */
-export function doualaClock(now: Date): { date: string; time: string } {
+/** The local date and time of `now` in `timeZone`, as YYYY-MM-DD and HH:MM. */
+export function localClock(now: Date, timeZone: string): { date: string; time: string } {
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: LEDGER_CHECK.timeZone,
+    timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -26,8 +28,8 @@ export function doualaClock(now: Date): { date: string; time: string } {
 }
 
 /** The business day a check run at `now` covers, or null before the check time (00:30). */
-export function dueBusinessDate(now: Date): string | null {
-  const { date, time } = doualaClock(now);
+export function dueBusinessDate(now: Date, timeZone: string): string | null {
+  const { date, time } = localClock(now, timeZone);
   if (time < LEDGER_CHECK.localTime) return null;
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - 1);
@@ -44,7 +46,8 @@ export async function runLedgerCheck(
   pool: pg.Pool,
   now: Date = new Date(),
 ): Promise<{ business_date: string; status: string; findings: number } | null> {
-  const businessDate = dueBusinessDate(now);
+  const tz = await pool.query<{ tz: string }>('SELECT app.accounting_time_zone() AS tz');
+  const businessDate = dueBusinessDate(now, tz.rows[0]!.tz);
   if (!businessDate) return null;
   const { rows } = await pool.query<{ business_date: string; status: string; findings: number }>(
     `SELECT business_date::text, status, findings FROM app.run_ledger_check($1::date, $2::interval)`,

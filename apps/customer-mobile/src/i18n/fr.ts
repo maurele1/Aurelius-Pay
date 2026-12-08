@@ -31,6 +31,9 @@ export const fr = {
       "J'ai lu et j'accepte les conditions et l'information sur mes données personnelles.",
     create: 'Créer un compte',
     login: "J'ai déjà un compte",
+    country: 'Pays : {{name}}',
+    countryTitle: 'Ton pays',
+    countryNone: 'Aucun pays n’est ouvert pour le moment.',
   },
   passkey: {
     createTitle: 'Sécurise ton appareil',

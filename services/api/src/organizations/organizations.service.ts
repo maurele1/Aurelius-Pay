@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type pg from 'pg';
-import { OPENING_COUNTRIES, SIMULATED_LEGAL_ENTITY } from '../accounts/accounts.policy.js';
+import { SIMULATED_LEGAL_ENTITY } from '../accounts/accounts.policy.js';
+import { CountriesService } from '../accounts/countries.service.js';
 import { AccountsService } from '../accounts/accounts.service.js';
 import { formatAccountNumber } from '../accounts/account-number.js';
 import { ApiError } from '../common/api-error.js';
@@ -63,10 +64,11 @@ export class OrganizationsService {
     private readonly accounts: AccountsService,
     private readonly kyb: KybConnector,
     private readonly audit: AuditService,
+    private readonly countries: CountriesService,
   ) {}
 
   async create(userId: string, input: OrganizationInput, correlationId: string | null) {
-    const opening = OPENING_COUNTRIES[input.country];
+    const opening = await this.countries.opening(input.country);
     if (!opening) {
       throw new ApiError('VALIDATION_FAILED', 'Organizations cannot be opened in this country', {
         fields: ['country'],
@@ -140,7 +142,7 @@ export class OrganizationsService {
         orgId,
       ])
     ).rows[0]!;
-    const opening = OPENING_COUNTRIES[org.country];
+    const opening = await this.countries.opening(org.country, db);
     if (!opening) throw new ApiError('CONFLICT', 'Organizations cannot be opened in this country');
     await this.accounts.openBusinessAccount(
       db,

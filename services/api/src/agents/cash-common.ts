@@ -8,9 +8,8 @@ import type { Queryable } from '../common/audit.service.js';
 import type { AppConfig } from '../config.js';
 import { LedgerError } from '../ledger/ledger.errors.js';
 import { displayName, maskAccountNumber } from '../payments/beneficiaries.service.js';
-import { PAYMENTS_POLICY } from '../payments/payments.policy.js';
 import { applyRate, type Rounding } from '../payments/pricing.js';
-import { AGENT_LIMITS_POLICY } from './agents.policy.js';
+import { agentLimitsFor } from './agents.policy.js';
 import type { TillRow } from './tills.service.js';
 
 /** Shared by cash deposits and withdrawals (spec ch. 11; ADR-0008, ADR-0009). */
@@ -21,6 +20,7 @@ export interface CustomerRow {
   id: string;
   user_id: string;
   status: string;
+  country: string;
   currency: string;
   ledger_account_id: string | null;
   account_number: string;
@@ -29,7 +29,7 @@ export interface CustomerRow {
 }
 
 export const CUSTOMER_SELECT = `
-  SELECT pa.id, pa.user_id, pa.status, pa.currency, pa.ledger_account_id, pa.account_number,
+  SELECT pa.id, pa.user_id, pa.status, pa.country, pa.currency, pa.ledger_account_id, pa.account_number,
          pp.given_name, pp.family_name
     FROM app.payment_accounts pa JOIN app.person_profiles pp ON pp.user_id = pa.user_id`;
 
@@ -107,7 +107,7 @@ export async function checkAgentLimits(
   till: TillRow,
   principal: bigint,
 ): Promise<void> {
-  const limits = AGENT_LIMITS_POLICY[till.currency];
+  const limits = agentLimitsFor(await orgCountry(db, till.organization_id), till.currency);
   if (!limits) {
     throw new ApiError('PRICING_NOT_CONFIGURED', 'This operation is not available yet', {
       component: 'AGENT_LIMITS',
@@ -123,7 +123,11 @@ export async function checkAgentLimits(
     throw exceeded('AGENT_PER_OPERATION', limits.perOperationMinor, 0n);
   }
   const { rows } = await db.query<{ point: string; till: string; operator: string }>(
-    `WITH day AS (SELECT (date_trunc('day', now() AT TIME ZONE $4) AT TIME ZONE $4) AS start)
+    `WITH tz AS (SELECT app.country_time_zone(o.country) AS name
+                   FROM app.agent_points p JOIN app.organizations o ON o.id = p.organization_id
+                  WHERE p.location_id = $1),
+          day AS (SELECT (date_trunc('day', now() AT TIME ZONE tz.name) AT TIME ZONE tz.name) AS start
+                    FROM tz)
      SELECT
        (SELECT coalesce(sum(principal_minor), 0) FROM app.cash_operations, day
          WHERE location_id = $1 AND status IN ${ENGAGED}
@@ -133,7 +137,7 @@ export async function checkAgentLimits(
        (SELECT coalesce(sum(principal_minor), 0) FROM app.cash_operations, day
          WHERE operator_user_id = $3 AND status IN ${ENGAGED}
            AND coalesce(accepted_at, completed_at) >= day.start)::text AS operator`,
-    [till.location_id, till.id, till.operator_user_id, PAYMENTS_POLICY.timeZone],
+    [till.location_id, till.id, till.operator_user_id],
   );
   const used = rows[0]!;
   const check = (limit: string, max: bigint, u: string) => {

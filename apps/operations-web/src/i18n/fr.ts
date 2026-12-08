@@ -631,7 +631,8 @@ export const fr = {
     reportTitle: 'Signaler un écart de règlement',
     reportBody:
       'Un relevé de partenaire qui ne correspond pas au registre ouvre un dossier de rapprochement.',
-    difference: 'Écart (FCFA, négatif si manquant)',
+    currency: 'Devise',
+    difference: 'Écart en unités mineures de la devise (négatif si manquant)',
     description: 'Description',
     report: 'Signaler',
     reported: 'Dossier {{reference}} ouvert.',

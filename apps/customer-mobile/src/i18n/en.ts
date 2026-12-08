@@ -28,6 +28,9 @@ export const en: Messages = {
     termsLabel: 'I have read and accept the terms and the information about my personal data.',
     create: 'Create an account',
     login: 'I already have an account',
+    country: 'Country: {{name}}',
+    countryTitle: 'Your country',
+    countryNone: 'No country is open for now.',
   },
   passkey: {
     createTitle: 'Secure your device',

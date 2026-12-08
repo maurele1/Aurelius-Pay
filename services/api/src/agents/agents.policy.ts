@@ -16,7 +16,8 @@ export const AGENTS_POLICY = {
 
 /**
  * DEC-07 / DEC-08 open: PLACEHOLDER agent limits (spec ch. 11: per operation, per day, per till
- * and per operator). A currency without limits cannot be served.
+ * and per operator), per country and currency of the agent ("CM:XAF"). A country without its own
+ * limits cannot be served (ADR-0026).
  */
 export const AGENT_LIMITS_POLICY: Readonly<
   Record<
@@ -29,13 +30,17 @@ export const AGENT_LIMITS_POLICY: Readonly<
     }
   >
 > = {
-  XAF: {
+  'CM:XAF': {
     perOperationMinor: 500_000n,
     pointDailyMinor: 5_000_000n,
     tillMinor: 2_000_000n,
     operatorDailyMinor: 2_000_000n,
   },
 };
+
+export function agentLimitsFor(country: string, currency: string) {
+  return AGENT_LIMITS_POLICY[`${country}:${currency}`];
+}
 
 /**
  * PLACEHOLDER withdrawal values (Phase 6 decision 5, spec ch. 27 "durée des codes de retrait").

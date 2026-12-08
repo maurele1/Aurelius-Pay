@@ -39,7 +39,7 @@ export default function DepositPin() {
     flow.update({ sent: body, keys: { deposit: key } });
     try {
       const done = await api.deposit(body, key);
-      flow.reset({ tillId: flow.get().tillId });
+      flow.reset({ tillId: flow.get().tillId, currency: flow.get().currency });
       router.replace({ pathname: '/operation/[id]', params: { id: done.cash_operation_id } });
     } catch (e) {
       if (isAppError(e) && e.offline) {

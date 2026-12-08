@@ -46,8 +46,8 @@ const effective = z.string().datetime({ offset: true });
 const feeRule = z.strictObject({
   rule_code: code,
   operation_type: operationType,
-  country: z.literal('CM'),
-  currency: z.literal('XAF'),
+  country: z.string().regex(/^[A-Z]{2}$/),
+  currency: z.string().regex(/^[A-Z]{3}$/),
   min_amount_minor: positive,
   max_amount_minor: positive.nullable(),
   fixed_minor: minor,
@@ -60,9 +60,9 @@ const feeRule = z.strictObject({
 });
 const taxRule = z.strictObject({
   tax_code: code,
-  jurisdiction: z.literal('CM'),
+  jurisdiction: z.string().regex(/^[A-Z]{2}$/),
   operation_type: operationType,
-  currency: z.literal('XAF'),
+  currency: z.string().regex(/^[A-Z]{3}$/),
   legal_basis: z.string().trim().min(5).max(500),
   collector: z.string().regex(/^[A-Z0-9_]{2,64}$/),
   base: z.enum(['PRINCIPAL', 'FEE']),

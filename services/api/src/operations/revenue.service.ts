@@ -94,7 +94,7 @@ export class RevenueService {
        )
        SELECT currency, kind, count(*)::text AS count, sum(amount)::text AS amount
          FROM done
-        WHERE (at AT TIME ZONE 'Africa/Douala')::date BETWEEN $1::date AND $2::date
+        WHERE (at AT TIME ZONE app.accounting_time_zone())::date BETWEEN $1::date AND $2::date
         GROUP BY currency, kind
         ORDER BY currency, kind`,
       [from, to],

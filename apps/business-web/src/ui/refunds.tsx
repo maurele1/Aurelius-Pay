@@ -5,6 +5,7 @@ import {
   type Collection,
   formatMinor,
   newIdempotencyKey,
+  parseAmount,
   type RefundOrder,
   type RefundQuote,
 } from '../api/client';
@@ -15,10 +16,8 @@ import { Field, Notice, useErrorText } from './components';
 import { StateView } from './state';
 import { useResource } from './use-resource';
 
-const AMOUNT = /^[1-9]\d{0,14}$/;
-
 /** The error text, with the refund-specific reasons the API gives in details. */
-function useRefundErrorText() {
+function useRefundErrorText(currency: string) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
   return (e: unknown) => {
@@ -26,7 +25,7 @@ function useRefundErrorText() {
       if (e.details['reason'] === 'SECOND_APPROVER_REQUIRED') return t('refunds.secondApprover');
       if (typeof e.details['refundable_minor'] === 'string') {
         return t('refunds.beyond', {
-          amount: formatMinor(e.details['refundable_minor'], 'XAF', lang),
+          amount: formatMinor(e.details['refundable_minor'], currency, lang),
         });
       }
       if (e.code === 'PIN_INVALID') return t('refunds.pinInvalid');
@@ -49,7 +48,7 @@ export function ApproveRefund({
 }) {
   const { t } = useI18n();
   const { api, passkey } = useServices();
-  const errorText = useRefundErrorText();
+  const errorText = useRefundErrorText(refund.currency);
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -150,7 +149,7 @@ export function RefundAction({
 }) {
   const { t } = useI18n();
   const { api } = useServices();
-  const errorText = useRefundErrorText();
+  const errorText = useRefundErrorText(collection.currency);
   const refundable = BigInt(collection.amount_minor) - BigInt(collection.refunded_minor);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ amount: refundable.toString(), reason: '' });
@@ -175,8 +174,8 @@ export function RefundAction({
 
   const prepare = async () => {
     setError(null);
-    const amount = form.amount.replace(/\s/g, '');
-    if (!AMOUNT.test(amount) || form.reason.trim().length < 3) {
+    const amount = parseAmount(form.amount, collection.currency);
+    if (amount === null || form.reason.trim().length < 3) {
       setError(t('refunds.invalid'));
       return;
     }

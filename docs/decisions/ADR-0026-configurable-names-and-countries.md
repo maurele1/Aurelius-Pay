@@ -1,6 +1,6 @@
 # ADR-0026 — Names, partners, hosting and countries are configuration
 
-Status: accepted for step 1 (this change); step 2 is a plan awaiting the owner's approval.
+Status: accepted. Step 1 (names) and step 2 (countries, approved by the owner on 2026-12-08) are built.
 Date: 2026-12-08
 
 ## Context
@@ -25,39 +25,34 @@ be able to change these names later without rewriting the app.
 | Account number                                                               | `AP` + country + 14 digits + 2 check digits; the country is a parameter                                           | Unchanged (DEC-04 approved)                                                                                                                                                                                                                         |
 | Data model                                                                   | `country` columns accept any ISO code; currencies are rows of `ledger.currencies`; limits are keyed by currency   | Unchanged                                                                                                                                                                                                                                           |
 
-## Still tied to Cameroon (step 2)
+## Step 2: countries, currencies and time zones (approved by the owner on 2026-12-08)
 
-These are not hidden: each is already a labeled placeholder in `docs/decisions/README.md`.
+What was tied to Cameroon, and what replaces it:
 
-1. Opening countries: `OPENING_COUNTRIES = { CM: XAF }` in `services/api/src/accounts/accounts.policy.ts`.
-2. The customer app and the Business portal send `country: 'CM'` when opening an account or an
-   organization (`apps/customer-mobile/src/api/client.ts`, `apps/business-web/app/organizations/page.tsx`).
-3. Business day and limit periods in `Africa/Douala`, written in `payments.policy.ts`,
-   `operations.policy.ts`, `groups.service.ts`, `authorization.service.ts`, `dashboard.service.ts`,
-   `revenue.service.ts`, `services/workers/src/ledger-check.ts` and the tontine SQL functions
-   (migration 0011).
-4. Currency XAF written in the operations portal's pricing forms, the finance and operations
-   request schemas (`z.literal('XAF')`, `z.literal('CM')`), the dashboard's cash indicator, the
-   agent deposit screen and the money formatter (`packages/ui/src/money.ts` knows only XAF).
-5. Only XAF in `ledger.currencies` (waiting on DEC-11).
+| Before                                                                                                     | After                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENING_COUNTRIES = { CM: XAF }` in `accounts.policy.ts`                                                  | Table `app.countries` (code, currency, time zone, opening allowed), migration 0025, seeded `CM / XAF / Africa/Douala`                                                                                      |
+| The customer app and the Business portal sent `country: 'CM'`                                              | `GET /v1/countries` (public); the app chooses the only open country itself, or asks when there are several; the portal shows a list                                                                        |
+| `Africa/Douala` for limits, agent point days and tontine dates                                             | The time zone of the account's country (`app.account_time_zone`), of the agent's country, of the group's country (`app.group_today`; a group takes its creator's country)                                  |
+| `Africa/Douala` for the journal business date, the ledger check, the dashboard and revenue                 | `app.platform_settings.accounting_time_zone` (the operating entity's day; one value, seeded `Africa/Douala`). The operations portal shows dates in `NEXT_PUBLIC_ACCOUNTING_TIME_ZONE`, which must match it |
+| `z.literal('CM')` / `z.literal('XAF')` in fee, tax and reconciliation requests                             | Any configured country and currency, checked against the tables before a request is prepared; foreign keys from every country column                                                                       |
+| Placeholder payment and agent limits keyed by currency (a new XAF country would have inherited Cameroon's) | Keyed by country and currency (`CM:XAF`): a new country has no limits, so nothing can be debited there until DEC-07 gives its values                                                                       |
+| XAF-only formatting and amount entry                                                                       | Every currency with its ISO 4217 decimals, never through a float; the agent till and the Business portal type amounts in the till's or organization's currency                                             |
 
-## Step 2 plan (needs the owner's approval: it touches limits and money)
+Choices made while building it (deviations from the plan above, owner to confirm):
 
-- A `app.countries` table (code, currency, time zone, opening allowed, status), seeded with
-  `CM / XAF / Africa/Douala`. Adding a country is a two-person request in the operations portal
-  (prepared by COMPLIANCE, approved by FINANCE), like fee and tax rules. No country is added by
-  this work, and no fee, tax, limit or KYC value is invented for one: a country without approved
-  rules answers `PRICING_NOT_CONFIGURED`, as today.
-- `GET /v1/countries` (public, read-only); the apps show the list instead of sending `CM`.
-- The business day follows the time zone of the account's country (limits, tontine dates);
-  the daily ledger check runs per country. Concurrency and limit tests in `tests/financial` are
-  repeated for a second, test-only country.
-- Request schemas accept any currency present in `ledger.currencies`; the money formatter reads
-  decimals and symbol from a currency list instead of knowing only XAF.
-- A new currency stays a migration with its decimals (DEC-11), never a free-text input.
+- A country is added or opened by a reviewed migration (like feature flags), not yet by a
+  two-person request in the operations portal. The table is read-only for the application role.
+- The ledger check runs once per accounting day of the operating entity, not per country: the
+  ledger belongs to one legal entity (DEC-05). A second entity would get its own settings.
+
+No fee, tax, limit or KYC value was added: a country without approved rules answers
+`PRICING_NOT_CONFIGURED` (tested with a test-only country `ZZ` in `tests/financial/src/countries.spec.ts`,
+which also checks that limit periods follow that country's day).
 
 ## Consequences
 
 - Renaming the brand is a change of settings and a rebuild, not of code. Domains already were.
 - Choosing the bank (DEC-05) adds one connector; choosing a host (DEC-16) adds deployment files.
-- Until step 2, opening an account outside Cameroon is refused by the server (placeholder).
+- Opening a new country is a migration that adds one row, then approved fee, tax and limit rules
+  for it (DEC-07/08/09). Until those exist, nothing can be paid there.

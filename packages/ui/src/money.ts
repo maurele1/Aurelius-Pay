@@ -3,10 +3,28 @@
  * money rule 2). Never a JavaScript number, never a float. The app only displays what the server
  * computed; the only amount it creates is what the customer types.
  */
-const DECIMALS: Record<string, number> = { XAF: 0 };
+/**
+ * ISO 4217 decimals of the currencies the app can show (ADR-0026). The server's list of currencies
+ * (ledger.currencies, GET /v1/countries) decides which ones are used; a currency missing here is
+ * refused rather than shown with guessed decimals. Adding a currency to the ledger adds it here.
+ */
+const DECIMALS: Record<string, number> = {
+  XAF: 0,
+  XOF: 0,
+  EUR: 2,
+  USD: 2,
+  GBP: 2,
+  CAD: 2,
+  CHF: 2,
+  NGN: 2,
+  GHS: 2,
+  KES: 2,
+  ZAR: 2,
+  MAD: 2,
+};
 /** Narrow no-break space, the French thousands separator ("10 000 FCFA"). */
 const GROUP = ' ';
-const SYMBOL: Record<string, string> = { XAF: 'FCFA' };
+const SYMBOL: Record<string, string> = { XAF: 'FCFA', XOF: 'FCFA' };
 
 export function decimalsOf(currency: string): number {
   const d = DECIMALS[currency];

@@ -1,12 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type pg from 'pg';
-import {
-  CURRENT_TERMS_VERSION,
-  OPENING_COUNTRIES,
-  SIMULATED_LEGAL_ENTITY,
-} from '../accounts/accounts.policy.js';
+import { CURRENT_TERMS_VERSION, SIMULATED_LEGAL_ENTITY } from '../accounts/accounts.policy.js';
 import { AccountsService } from '../accounts/accounts.service.js';
+import { CountriesService } from '../accounts/countries.service.js';
 import type { Principal } from '../access/access.decorators.js';
 import { ACCESS_POLICY } from '../access/access.policy.js';
 import { newWebAuthnHandle } from '../access/webauthn.service.js';
@@ -42,10 +39,11 @@ export class RegistrationService {
     private readonly kyc: KycConnector,
     private readonly accounts: AccountsService,
     private readonly audit: AuditService,
+    private readonly countries: CountriesService,
   ) {}
 
   async create(input: CreateRegistrationInput, correlationId: string | null) {
-    const opening = OPENING_COUNTRIES[input.country];
+    const opening = await this.countries.opening(input.country);
     if (!opening) {
       throw new ApiError('VALIDATION_FAILED', 'Accounts cannot be opened in this country yet', {
         fields: ['country'],

@@ -4,6 +4,7 @@ import { AppError } from './errors';
 type Schemas = components['schemas'];
 export type Organization = Schemas['Organization'];
 export type MerchantLocation = Schemas['MerchantLocation'];
+export type OpenCountry = Schemas['OpenCountry'];
 export type MerchantTill = Schemas['MerchantTill'];
 export type Membership = Schemas['Membership'];
 export type OrgRole = Schemas['OrgRole'];
@@ -185,6 +186,10 @@ export class Api {
   }
   organization(id: string) {
     return this.send<Organization>('GET', `/organizations/${id}`);
+  }
+  /** Countries where an organization can be opened, with their currency (ADR-0026). */
+  countries() {
+    return this.send<{ countries: OpenCountry[] }>('GET', '/countries', { auth: 'none' });
   }
   balance(id: string) {
     return this.send<Balance>('GET', `/organizations/${id}/balance`);
@@ -390,8 +395,55 @@ export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
 
-/** Integer minor units as text, grouped, never through a float. XAF has no decimals. */
+/**
+ * Decimals of a currency from the platform's ISO 4217 data (ADR-0026: no currency list written in
+ * the portal). Null for a code the platform does not know: the amount is then shown in minor units.
+ */
+function currencyDecimals(currency: string): number | null {
+  try {
+    return (
+      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
+        .maximumFractionDigits ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Integer minor units as text, grouped, never through a float (XAF has no decimals). */
 export function formatMinor(minor: string, currency: string, lang: 'fr' | 'en'): string {
-  const grouped = new Intl.NumberFormat(lang === 'fr' ? 'fr-FR' : 'en-GB').format(BigInt(minor));
-  return `${grouped} ${currency === 'XAF' ? 'FCFA' : currency}`;
+  const negative = minor.startsWith('-');
+  const digits = BigInt(negative ? minor.slice(1) : minor).toString();
+  const d = currencyDecimals(currency);
+  const locale = lang === 'fr' ? 'fr-FR' : 'en-GB';
+  if (d === null) return `${minor} ${currency} (minor)`;
+  const whole = d === 0 ? digits : digits.padStart(d + 1, '0').slice(0, -d);
+  const frac = d === 0 ? '' : digits.padStart(d + 1, '0').slice(-d);
+  const grouped = new Intl.NumberFormat(locale).format(BigInt(whole));
+  const symbol = currency === 'XAF' || currency === 'XOF' ? 'FCFA' : currency;
+  return `${negative ? '-' : ''}${grouped}${frac ? (lang === 'fr' ? ',' : '.') + frac : ''} ${symbol}`;
+}
+
+/**
+ * What a person typed → minor units as a string, or null if it is not a positive amount in this
+ * currency (its ISO decimals at most; XAF none). Never through a float.
+ */
+export function parseAmount(text: string, currency: string): string | null {
+  const clean = text.replace(/[\s\u202f\u00a0]/g, '');
+  const d = currencyDecimals(currency);
+  if (d === null) return null;
+  const re = d === 0 ? /^\d{1,15}$/ : new RegExp(`^\\d{1,15}([.,]\\d{1,${d}})?$`);
+  if (!re.test(clean)) return null;
+  const [whole, frac = ''] = clean.split(/[.,]/);
+  const minor = BigInt(whole! + frac.padEnd(d, '0'));
+  return minor > 0n ? minor.toString() : null;
+}
+
+/** The country's name in the reader's language, from the browser (no list in the portal). */
+export function countryName(code: string, lang: 'fr' | 'en'): string {
+  try {
+    return new Intl.DisplayNames([lang], { type: 'region' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
 }

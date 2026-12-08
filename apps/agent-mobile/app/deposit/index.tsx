@@ -26,10 +26,10 @@ export default function DepositStart() {
   const [error, setError] = useState<string | null>(null);
   const normalized = normalizeAccountNumber(number);
   const numberOk = isValidAccountNumber(normalized);
-  // Agent tills hold XAF for now (ADR-0008); the server refuses another currency.
-  const minor = parseAmountInput(amount, 'XAF');
+  // Amounts are typed in the till's currency (ADR-0026); the server refuses another one.
+  const minor = start.currency ? parseAmountInput(amount, start.currency) : null;
 
-  if (!start.tillId) {
+  if (!start.tillId || !start.currency) {
     return (
       <Screen title={t('deposit.title')}>
         <Button label={t('common.back')} onPress={() => router.replace('/till')} />

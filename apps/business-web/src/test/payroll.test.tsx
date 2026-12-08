@@ -190,6 +190,10 @@ describe('employer funding', () => {
     fireEvent.change(await screen.findByLabelText(fr.payroll.funding.amount), {
       target: { value: '400 000' },
     });
+    // The amount is read in the organization's currency, known once its country is loaded.
+    await waitFor(() =>
+      expect(screen.getByTestId('funding-request')).toHaveProperty('disabled', false),
+    );
     fireEvent.click(screen.getByTestId('funding-request'));
     await waitFor(() =>
       expect(calls.some((c) => c.key.startsWith('POST /organizations'))).toBe(true),
