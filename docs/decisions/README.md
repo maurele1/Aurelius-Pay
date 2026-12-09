@@ -15,7 +15,7 @@ Until then the code uses clearly labeled placeholders and the feature stays in s
 | DEC-08 | Fees and agent commissions | Open | | | |
 | DEC-09 | Tax rules and collector | Open | | | |
 | DEC-10 | Fraud thresholds | Open | | | Calibrate in pilot |
-| DEC-11 | First diaspora corridor | Open | | | Plan of 2026-12-08 (5 steps, all SIMULATED until providers are chosen). Funding methods per country sit behind connectors and open with two people (ADR-0028) |
+| DEC-11 | First diaspora corridor | Open | | | Plan of 2026-12-08 (5 steps, all SIMULATED until providers are chosen), built as ADR-0028 to ADR-0032: funding methods per country behind connectors, opened by two people; MoMo/Orange and card top-ups with chargebacks; inbound transfers through a corridor partner; diaspora screens. Real providers and the first corridor remain to choose |
 | DEC-12 | Tontine fund custody | Open | | | |
 | DEC-13 | Customers without smartphones | Open | | | |
 | DEC-14 | Minimum phone/OS versions | Open | | | |
@@ -178,3 +178,4 @@ teaching values from ch. 15, used only in tests. They are not a tariff.
 - [ADR-0029 — Top-up by MTN MoMo and Orange Money (diaspora plan, step 2)](ADR-0029-mobile-money-topup.md)
 - [ADR-0030 — Top-up by card and chargebacks (diaspora plan, step 3)](ADR-0030-card-topup-and-chargebacks.md)
 - [ADR-0031 — Inbound transfers through a corridor partner (diaspora plan, step 4)](ADR-0031-inbound-transfers-corridor-partner.md)
+- [ADR-0032 — Diaspora screens and history (diaspora plan, step 5)](ADR-0032-diaspora-screens.md)

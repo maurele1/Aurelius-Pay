@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import type pg from 'pg';
 import { ApiError } from '../common/api-error.js';
 import { PG_POOL } from '../tokens.js';
+import { maskName } from '../funding/inbound.service.js';
+import { maskPhone } from '../funding/topups.service.js';
 import { displayName, maskAccountNumber } from './beneficiaries.service.js';
 import { limitsFor } from './payments.policy.js';
 import type { OrderStatus } from './views.js';
@@ -34,7 +36,15 @@ export interface ActivityFilter {
 
 interface ActivityRow {
   direction: 'IN' | 'OUT';
-  kind: 'PAYMENT' | 'REFUND' | 'CASH_DEPOSIT' | 'CASH_WITHDRAWAL' | 'SALARY';
+  kind:
+    | 'PAYMENT'
+    | 'REFUND'
+    | 'CASH_DEPOSIT'
+    | 'CASH_WITHDRAWAL'
+    | 'SALARY'
+    | 'TOPUP'
+    | 'INBOUND_TRANSFER'
+    | 'CARD_CHARGEBACK';
   period: string | null;
   order_id: string;
   status: OrderStatus;
@@ -50,6 +60,7 @@ interface ActivityRow {
   cp_family: string | null;
   cp_number: string | null;
   placeholder_pricing: boolean;
+  extra: Record<string, string> | null;
   ts: Date;
   ts_us: string;
 }
@@ -75,7 +86,8 @@ export class ActivityService {
                 o.fee_minor::text AS fee_minor, o.tax_total_minor::text AS tax_total_minor,
                 l.display_name AS cp_name, l.masked_number AS cp_masked,
                 NULL::text AS cp_given, NULL::text AS cp_family, NULL::text AS cp_number,
-                q.placeholder_pricing, coalesce(o.completed_at, o.created_at) AS ts, NULL::text AS period
+                q.placeholder_pricing, coalesce(o.completed_at, o.created_at) AS ts, NULL::text AS period,
+                NULL::jsonb AS extra
            FROM app.payment_orders o
            JOIN app.payment_quotes q ON q.id = o.quote_id
            JOIN app.beneficiary_lookups l ON l.id = q.beneficiary_lookup_id
@@ -86,7 +98,7 @@ export class ActivityService {
          SELECT 'IN', 'PAYMENT', o.id, o.status, NULL, o.currency,
                 q.recipient_credit_minor::text, o.principal_minor::text, NULL, NULL,
                 NULL, NULL, pp.given_name, pp.family_name, pa.account_number,
-                q.placeholder_pricing, o.completed_at, NULL
+                q.placeholder_pricing, o.completed_at, NULL, NULL
            FROM app.payment_orders o
            JOIN app.payment_quotes q ON q.id = o.quote_id
            JOIN app.payment_accounts pa ON pa.id = o.payer_account_id
@@ -97,7 +109,7 @@ export class ActivityService {
          SELECT 'IN', 'REFUND', r.id, r.status, NULL, r.currency,
                 r.principal_minor::text, r.principal_minor::text, NULL, NULL,
                 coalesce(org.trade_name, org.legal_name), org_pa.account_number, NULL, NULL, NULL,
-                q.placeholder_pricing, r.completed_at, NULL
+                q.placeholder_pricing, r.completed_at, NULL, NULL
            FROM app.refund_orders r
            JOIN app.refund_quotes q ON q.id = r.refund_quote_id
            JOIN app.organizations org ON org.id = r.organization_id
@@ -108,7 +120,7 @@ export class ActivityService {
          SELECT 'IN', 'CASH_DEPOSIT', c.id, c.status, NULL, c.currency,
                 c.principal_minor::text, c.principal_minor::text, NULL, NULL,
                 coalesce(org.trade_name, org.legal_name) || ' — ' || l.name, org_pa.account_number,
-                NULL, NULL, NULL, q.placeholder_pricing, c.completed_at, NULL
+                NULL, NULL, NULL, q.placeholder_pricing, c.completed_at, NULL, NULL
            FROM app.cash_operations c
            JOIN app.cash_deposit_quotes q ON q.id = c.deposit_quote_id
            JOIN app.organizations org ON org.id = c.organization_id
@@ -121,7 +133,7 @@ export class ActivityService {
                 c.total_debit_minor::text, c.principal_minor::text, c.fee_minor::text,
                 c.tax_total_minor::text,
                 coalesce(org.trade_name, org.legal_name) || ' — ' || l.name, org_pa.account_number,
-                NULL, NULL, NULL, q.placeholder_pricing, c.completed_at, NULL
+                NULL, NULL, NULL, q.placeholder_pricing, c.completed_at, NULL, NULL
            FROM app.cash_operations c
            JOIN app.cash_withdrawal_quotes q ON q.id = c.withdrawal_quote_id
            JOIN app.organizations org ON org.id = c.organization_id
@@ -134,11 +146,40 @@ export class ActivityService {
          SELECT 'IN', 'SALARY', i.id, 'COMPLETED', NULL, i.currency,
                 i.net_minor::text, i.net_minor::text, NULL, NULL,
                 coalesce(org.trade_name, org.legal_name), org_pa.account_number, NULL, NULL, NULL,
-                i.placeholder_pricing, i.paid_at, i.period
+                i.placeholder_pricing, i.paid_at, i.period, NULL
            FROM app.payroll_items i
            JOIN app.organizations org ON org.id = i.organization_id
            JOIN app.payment_accounts org_pa ON org_pa.id = i.payer_account_id
           WHERE i.payee_account_id = $1 AND i.status = 'PAID'
+         UNION ALL
+         -- A top-up credited (ADR-0029, ADR-0030): the method and the masked paying number.
+         SELECT 'IN', 'TOPUP', t.id, 'COMPLETED', NULL, t.currency,
+                t.principal_minor::text, t.principal_minor::text, NULL, NULL,
+                t.method, t.payer_phone, NULL, NULL, NULL,
+                t.placeholder_pricing, t.completed_at, NULL, NULL
+           FROM app.wallet_topups t
+          WHERE t.payment_account_id = $1 AND t.status = 'SUCCEEDED'
+         UNION ALL
+         -- Money received from abroad (ADR-0031): the sender's masked name and both currencies.
+         SELECT 'IN', 'INBOUND_TRANSFER', x.id, 'COMPLETED', NULL, x.currency,
+                x.principal_minor::text, x.principal_minor::text, NULL, NULL,
+                x.sender_name, NULL, NULL, NULL, NULL,
+                x.placeholder_pricing, x.credited_at, NULL,
+                jsonb_build_object('source_currency', x.source_currency,
+                                   'source_amount_minor', x.source_amount_minor::text,
+                                   'fx_rate', x.fx_rate, 'sender_country', x.sender_country)
+           FROM app.inbound_transfers x
+          WHERE x.payment_account_id = $1 AND x.status = 'CREDITED'
+         UNION ALL
+         -- A card top-up taken back by the cardholder's bank (ADR-0030): what was recovered.
+         SELECT 'OUT', 'CARD_CHARGEBACK', c.id, 'COMPLETED', NULL, t.currency,
+                c.recovered_minor::text, c.recovered_minor::text, NULL, NULL,
+                'CARD', NULL, NULL, NULL, NULL,
+                t.placeholder_pricing, c.received_at, NULL,
+                jsonb_build_object('wallet_topup_id', t.id)
+           FROM app.card_chargebacks c
+           JOIN app.wallet_topups t ON t.id = c.wallet_topup_id
+          WHERE t.payment_account_id = $1 AND c.outcome = 'APPLIED' AND c.recovered_minor > 0
        ) a
        CROSS JOIN LATERAL (SELECT (extract(epoch FROM a.ts) * 1000000)::bigint::text AS ts_us) t
        WHERE ($2::text IS NULL OR a.direction = $2)
@@ -231,6 +272,31 @@ export class ActivityService {
   }
 }
 
+function counterpartyOf(r: ActivityRow) {
+  const incoming = r.direction === 'IN';
+  const cash = r.kind === 'CASH_DEPOSIT' || r.kind === 'CASH_WITHDRAWAL';
+  switch (r.kind) {
+    // The method (MTN_MOMO, ORANGE_MONEY, CARD), translated by the app; no account number.
+    case 'TOPUP':
+    case 'CARD_CHARGEBACK':
+      return {
+        display_name: r.cp_name!,
+        account_number_masked: r.cp_masked ? maskPhone(r.cp_masked) : null,
+      };
+    case 'INBOUND_TRANSFER':
+      return { display_name: maskName(r.cp_name!), account_number_masked: null };
+    default:
+      return r.kind === 'REFUND' || r.kind === 'SALARY' || cash
+        ? { display_name: r.cp_name, account_number_masked: maskAccountNumber(r.cp_masked!) }
+        : incoming
+          ? {
+              display_name: displayName(r.cp_given!, r.cp_family!),
+              account_number_masked: maskAccountNumber(r.cp_number!),
+            }
+          : { display_name: r.cp_name, account_number_masked: r.cp_masked };
+  }
+}
+
 function itemView(r: ActivityRow) {
   const incoming = r.direction === 'IN';
   const cash = r.kind === 'CASH_DEPOSIT' || r.kind === 'CASH_WITHDRAWAL';
@@ -249,17 +315,22 @@ function itemView(r: ActivityRow) {
     principal_minor: r.principal_minor,
     fee_minor: r.fee_minor,
     tax_total_minor: r.tax_total_minor,
-    counterparty:
-      r.kind === 'REFUND' || r.kind === 'SALARY' || cash
-        ? { display_name: r.cp_name, account_number_masked: maskAccountNumber(r.cp_masked!) }
-        : incoming
-          ? {
-              display_name: displayName(r.cp_given!, r.cp_family!),
-              account_number_masked: maskAccountNumber(r.cp_number!),
-            }
-          : { display_name: r.cp_name, account_number_masked: r.cp_masked },
+    counterparty: counterpartyOf(r),
     occurred_at: r.ts.toISOString(),
     ...(r.kind === 'SALARY' ? { salary_period: r.period } : {}),
+    ...(r.kind === 'TOPUP' ? { wallet_topup_id: r.order_id } : {}),
+    ...(r.kind === 'CARD_CHARGEBACK' ? { wallet_topup_id: r.extra!.wallet_topup_id } : {}),
+    ...(r.kind === 'INBOUND_TRANSFER'
+      ? {
+          inbound_transfer_id: r.order_id,
+          inbound: {
+            source_currency: r.extra!.source_currency!,
+            source_amount_minor: r.extra!.source_amount_minor!,
+            fx_rate: r.extra!.fx_rate!,
+            sender_country: r.extra!.sender_country!,
+          },
+        }
+      : {}),
     simulation: r.placeholder_pricing,
   };
 }

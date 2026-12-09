@@ -1227,6 +1227,20 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/InboundTransfer' }
         '401': { $ref: '#/components/responses/Error' }
+  /v1/inbound-transfers/{id}:
+    get:
+      operationId: getInboundTransfer
+      summary: One transfer received through a corridor partner, for its beneficiary (receipt).
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          description: Received transfer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundTransfer' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /v1/ops/inbound-transfers/report:
     get:
       operationId: inboundTransfersMonthlyReport
@@ -5693,7 +5707,37 @@ components:
       properties:
         activity_id: { type: string }
         direction: { type: string, enum: [IN, OUT] }
-        kind: { type: string, enum: [PAYMENT, REFUND, CASH_DEPOSIT, CASH_WITHDRAWAL, SALARY] }
+        kind:
+          type: string
+          enum:
+            [
+              PAYMENT,
+              REFUND,
+              CASH_DEPOSIT,
+              CASH_WITHDRAWAL,
+              SALARY,
+              TOPUP,
+              INBOUND_TRANSFER,
+              CARD_CHARGEBACK,
+            ]
+        wallet_topup_id:
+          type: string
+          format: uuid
+          description: TOPUP and CARD_CHARGEBACK only; the top-up is GET /v1/wallet-topups/{id}.
+        inbound_transfer_id:
+          type: string
+          format: uuid
+          description: INBOUND_TRANSFER only (ADR-0031).
+        inbound:
+          type: object
+          description: >
+            INBOUND_TRANSFER only: the source side as the licensed partner declared it (never booked).
+          required: [source_currency, source_amount_minor, fx_rate, sender_country]
+          properties:
+            source_currency: { type: string }
+            source_amount_minor: { $ref: '#/components/schemas/Amount' }
+            fx_rate: { type: string }
+            sender_country: { type: string }
         salary_period:
           type: string
           pattern: '^\d{4}-(0[1-9]|1[0-2])$'
@@ -5716,7 +5760,16 @@ components:
         principal_minor: { $ref: '#/components/schemas/Amount' }
         fee_minor: { type: [string, 'null'], pattern: '^-?[0-9]{1,19}$' }
         tax_total_minor: { type: [string, 'null'], pattern: '^-?[0-9]{1,19}$' }
-        counterparty: { $ref: '#/components/schemas/Recipient' }
+        counterparty:
+          type: object
+          description: >
+            Who paid or was paid. TOPUP and CARD_CHARGEBACK: display_name is the method (MTN_MOMO,
+            ORANGE_MONEY, CARD) and account_number_masked the masked paying number or null.
+            INBOUND_TRANSFER: the sender's masked name, no account number.
+          required: [display_name, account_number_masked]
+          properties:
+            display_name: { type: [string, 'null'] }
+            account_number_masked: { type: [string, 'null'] }
         occurred_at: { type: string, format: date-time }
         simulation: { type: boolean }
     LimitPeriod:

@@ -100,6 +100,13 @@ export class InboundTransfersController {
     return this.inbound.listForUser(requireSession(principal).userId);
   }
 
+  /** One received transfer: the beneficiary's receipt, both currencies. */
+  @Get('inbound-transfers/:id')
+  @Access('session')
+  get(@Param('id', UuidParam) id: string, @CurrentPrincipal() principal: Principal) {
+    return this.inbound.getForUser(requireSession(principal).userId, id);
+  }
+
   private partner(request: PartnerRequest, signature: string | undefined): string {
     const connector = this.methods.connectorNamed('SIMULATED');
     if (!connector || !connector.verifyPartnerRequest(request, signature)) {

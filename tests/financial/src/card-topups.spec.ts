@@ -163,6 +163,25 @@ describe('top-up by card', () => {
       details: { reason: 'CHARGEBACK_UNRECOVERED' },
     });
     await topupQuote(http, user, '1000', 'MTN_MOMO').expect(201);
+
+    // The history shows the card top-up and what the chargeback took back.
+    const activity = await http()
+      .get(`/v1/accounts/${user.accountId}/activity`)
+      .set(bearer(user.accessToken))
+      .expect(200);
+    const kinds = activity.body.items.map((i: { kind: string; amount_minor: string }) => [
+      i.kind,
+      i.amount_minor,
+    ]);
+    expect(kinds).toEqual([
+      ['CARD_CHARGEBACK', '4000'],
+      ['TOPUP', '10000'],
+    ]);
+    expect(activity.body.items[1]).toMatchObject({
+      direction: 'IN',
+      counterparty: { display_name: 'CARD', account_number_masked: null },
+      wallet_topup_id: t.wallet_topup_id,
+    });
     await verifyLedger();
   });
 

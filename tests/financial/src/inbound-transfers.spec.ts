@@ -96,6 +96,30 @@ describe('inbound transfer through a corridor partner', () => {
       source_currency: 'EUR',
       received_minor: '65595',
     });
+    const one = await http()
+      .get(`/v1/inbound-transfers/${q.body.inbound_transfer_id}`)
+      .set(bearer(user.accessToken))
+      .expect(200);
+    expect(one.body.fx_rate).toBe('655.957');
+    // The history shows it as money from abroad, the sender masked, both currencies.
+    const activity = await http()
+      .get(`/v1/accounts/${user.accountId}/activity`)
+      .set(bearer(user.accessToken))
+      .expect(200);
+    expect(activity.body.items[0]).toMatchObject({
+      direction: 'IN',
+      kind: 'INBOUND_TRANSFER',
+      amount_minor: '65595',
+      counterparty: { display_name: 'Jean-Paul M.', account_number_masked: null },
+      inbound_transfer_id: q.body.inbound_transfer_id,
+      inbound: { source_currency: 'EUR', source_amount_minor: '10000', fx_rate: '655.957' },
+    });
+    // Another customer never sees it.
+    const other = await signUpActive(http);
+    await http()
+      .get(`/v1/inbound-transfers/${q.body.inbound_transfer_id}`)
+      .set(bearer(other.accessToken))
+      .expect(404);
     await verifyLedger();
   });
 

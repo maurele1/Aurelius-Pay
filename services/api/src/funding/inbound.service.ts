@@ -331,6 +331,15 @@ export class InboundTransfersService {
     return { inbound_transfers: rows.map(customerView) };
   }
 
+  async getForUser(userId: string, id: string) {
+    const { rows } = await this.pool.query<InboundRow>(
+      `SELECT * FROM app.inbound_transfers WHERE id = $1 AND user_id = $2 AND status = 'CREDITED'`,
+      [id, userId],
+    );
+    if (!rows[0]) throw new ApiError('NOT_FOUND', 'Not found');
+    return customerView(rows[0]);
+  }
+
   /**
    * The monthly report of credited inbound transfers (BEAC instruction of 5 May 2026): one line
    * per operation file, and totals per partner and currency pair, never adding currencies.
