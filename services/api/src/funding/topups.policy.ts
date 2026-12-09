@@ -26,3 +26,16 @@ export const TOPUP_LIMITS: Readonly<
 export function topupLimitsFor(country: string, currency: string) {
   return TOPUP_LIMITS[`${country}:${currency}`];
 }
+
+/**
+ * PLACEHOLDER inbound-transfer policy (ADR-0031): a partner's quote stays valid 15 minutes, and an
+ * inbound transfer uses the same per-operation and daily limit values as a top-up (counted on its
+ * own credited transfers), until DEC-07 sets the real ones.
+ */
+export const INBOUND_POLICY = {
+  quoteTtlSeconds: 15 * 60,
+} as const;
+
+export function inboundLimitsFor(country: string, currency: string) {
+  return TOPUP_LIMITS[`${country}:${currency}`];
+}

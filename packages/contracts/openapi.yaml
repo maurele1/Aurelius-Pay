@@ -1051,6 +1051,205 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/simulated-corridor/beneficiary-checks:
+    post:
+      operationId: simulatedCorridorBeneficiaryCheck
+      summary: >
+        SIMULATION only (refused in production): a corridor partner checks that a personal AP
+        account can receive an inbound transfer (ADR-0031) and gets a masked name to show the
+        sender. Signed over {route, ...body} with route "POST /simulated-corridor/beneficiary-checks".
+      security: []
+      parameters:
+        - {
+            name: X-Simulated-Funding-Signature,
+            in: header,
+            required: true,
+            schema: { type: string },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account_number]
+              properties:
+                account_number: { type: string, pattern: '^AP[A-Z]{2}[0-9]{16}$' }
+      responses:
+        '200':
+          description: The account can receive
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [account_number_masked, display_name, country, currency, can_receive, simulation]
+                properties:
+                  account_number_masked: { type: string }
+                  display_name: { type: string }
+                  country: { type: string }
+                  currency: { type: string }
+                  can_receive: { type: boolean }
+                  simulation: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/simulated-corridor/inbound-quotes:
+    post:
+      operationId: simulatedCorridorInboundQuote
+      summary: >
+        SIMULATION only: a corridor partner's quote request for one transfer (ADR-0031). Aurelius
+        Pay prices its own side in the received currency; the source amount, the partner's fee and
+        the rate are the licensed partner's declaration, recorded and never booked. The same
+        partner_transfer_id with the same body returns the same quote; with another body,
+        IDEMPOTENCY_CONFLICT. Signed with route "POST /simulated-corridor/inbound-quotes".
+      security: []
+      parameters:
+        - {
+            name: X-Simulated-Funding-Signature,
+            in: header,
+            required: true,
+            schema: { type: string },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                [
+                  partner_transfer_id,
+                  account_number,
+                  receive_currency,
+                  receive_amount_minor,
+                  source_currency,
+                  source_amount_minor,
+                  partner_fee_minor,
+                  fx_rate,
+                  sender_name,
+                  sender_country,
+                  purpose,
+                ]
+              properties:
+                partner_transfer_id: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,64}$' }
+                account_number: { type: string, pattern: '^AP[A-Z]{2}[0-9]{16}$' }
+                receive_currency: { type: string, pattern: '^[A-Z]{3}$' }
+                receive_amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+                source_currency: { type: string, pattern: '^[A-Z]{3}$' }
+                source_amount_minor: { $ref: '#/components/schemas/PositiveAmount' }
+                partner_fee_minor: { type: string, pattern: '^(0|[1-9][0-9]{0,18})$' }
+                fx_rate:
+                  {
+                    type: string,
+                    pattern: '^[0-9]{1,9}(\.[0-9]{1,9})?$',
+                    description: Units of the received currency for one unit of the source currency,
+                  }
+                sender_name: { type: string, minLength: 1, maxLength: 140 }
+                sender_country: { type: string, pattern: '^[A-Z]{2}$' }
+                purpose:
+                  { type: string, enum: [FAMILY_SUPPORT, EDUCATION, HEALTH, HOUSING, GIFT, OTHER] }
+      responses:
+        '200':
+          description: Quote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundQuote' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/simulated-corridor/inbound-quotes/{id}/confirm:
+    post:
+      operationId: simulatedCorridorInboundConfirm
+      summary: >
+        SIMULATION only: the partner confirms a quoted transfer with the reference of its proof
+        that the foreign currency was repatriated (BEAC instruction of 5 May 2026). The daily limit
+        is checked under the account's lock, then the account is credited once in the received
+        currency. A resent confirmation with the same proof is answered as before (replayed true).
+        Signed with route "POST /simulated-corridor/inbound-quotes/{id}/confirm".
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - {
+            name: X-Simulated-Funding-Signature,
+            in: header,
+            required: true,
+            schema: { type: string },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [partner_transfer_id, fx_proof_reference]
+              properties:
+                partner_transfer_id: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,64}$' }
+                fx_proof_reference: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Credited
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/InboundQuote' }
+                  - type: object
+                    required: [replayed]
+                    properties:
+                      replayed: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/inbound-transfers:
+    get:
+      operationId: listInboundTransfers
+      summary: The caller's 20 latest transfers received through a corridor partner (ADR-0031).
+      responses:
+        '200':
+          description: Received transfers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inbound_transfers]
+                properties:
+                  inbound_transfers:
+                    type: array
+                    items: { $ref: '#/components/schemas/InboundTransfer' }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/ops/inbound-transfers/report:
+    get:
+      operationId: inboundTransfersMonthlyReport
+      summary: >
+        Monthly report of credited inbound transfers (BEAC, ADR-0031) for FINANCE, COMPLIANCE and
+        AUDITOR: one line per operation, totals per partner and currency pair (currencies are never
+        added together).
+      parameters:
+        - {
+            name: month,
+            in: query,
+            required: true,
+            schema: { type: string, pattern: '^20[0-9]{2}-(0[1-9]|1[0-2])$' },
+          }
+      responses:
+        '200':
+          description: Report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundMonthlyReport' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /v1/payment-quotes:
     post:
       operationId: createPaymentQuote
@@ -5113,6 +5312,153 @@ components:
         completed_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
         simulation: { type: boolean }
+    InboundQuote:
+      type: object
+      required:
+        [
+          inbound_transfer_id,
+          reference,
+          partner_transfer_id,
+          status,
+          source,
+          currency,
+          received_minor,
+          fee_minor,
+          taxes,
+          tax_total_minor,
+          owed_by_partner_minor,
+          quote_expires_at,
+          credited,
+          credited_at,
+          simulation,
+        ]
+      properties:
+        inbound_transfer_id: { type: string, format: uuid }
+        reference: { type: string }
+        partner_transfer_id: { type: string }
+        status: { type: string, enum: [QUOTED, CREDITED] }
+        source:
+          type: object
+          required: [currency, amount_minor, partner_fee_minor, fx_rate]
+          properties:
+            currency: { type: string }
+            amount_minor: { $ref: '#/components/schemas/Amount' }
+            partner_fee_minor: { $ref: '#/components/schemas/Amount' }
+            fx_rate: { type: string }
+        currency: { type: string }
+        received_minor: { $ref: '#/components/schemas/Amount' }
+        fee_minor: { $ref: '#/components/schemas/Amount' }
+        taxes: { type: array, items: { $ref: '#/components/schemas/TaxLine' } }
+        tax_total_minor: { $ref: '#/components/schemas/Amount' }
+        owed_by_partner_minor: { $ref: '#/components/schemas/Amount' }
+        quote_expires_at: { type: string, format: date-time }
+        credited: { type: boolean }
+        credited_at: { type: [string, 'null'], format: date-time }
+        simulation: { type: boolean }
+    InboundTransfer:
+      type: object
+      required:
+        [
+          inbound_transfer_id,
+          reference,
+          sender_name,
+          sender_country,
+          purpose,
+          source_currency,
+          source_amount_minor,
+          fx_rate,
+          currency,
+          received_minor,
+          credited_at,
+          simulation,
+        ]
+      properties:
+        inbound_transfer_id: { type: string, format: uuid }
+        reference: { type: string }
+        sender_name: { type: string, description: Masked }
+        sender_country: { type: string }
+        purpose: { type: string }
+        source_currency: { type: string }
+        source_amount_minor: { $ref: '#/components/schemas/Amount' }
+        fx_rate: { type: string }
+        currency: { type: string }
+        received_minor: { $ref: '#/components/schemas/Amount' }
+        credited_at: { type: string, format: date-time }
+        simulation: { type: boolean }
+    InboundMonthlyReport:
+      type: object
+      required: [month, operations, totals, simulation]
+      properties:
+        month: { type: string }
+        operations:
+          type: array
+          items:
+            type: object
+            required:
+              [
+                reference,
+                connector,
+                partner_transfer_id,
+                credited_at,
+                beneficiary_account_masked,
+                sender_name,
+                sender_country,
+                purpose,
+                source_currency,
+                source_amount_minor,
+                partner_fee_minor,
+                fx_rate,
+                currency,
+                received_minor,
+                fee_minor,
+                tax_total_minor,
+                owed_by_partner_minor,
+                fx_proof_reference,
+                simulation,
+              ]
+            properties:
+              reference: { type: string }
+              connector: { type: string }
+              partner_transfer_id: { type: string }
+              credited_at: { type: string, format: date-time }
+              beneficiary_account_masked: { type: string }
+              sender_name: { type: string, description: Masked }
+              sender_country: { type: string }
+              purpose: { type: string }
+              source_currency: { type: string }
+              source_amount_minor: { $ref: '#/components/schemas/Amount' }
+              partner_fee_minor: { $ref: '#/components/schemas/Amount' }
+              fx_rate: { type: string }
+              currency: { type: string }
+              received_minor: { $ref: '#/components/schemas/Amount' }
+              fee_minor: { $ref: '#/components/schemas/Amount' }
+              tax_total_minor: { $ref: '#/components/schemas/Amount' }
+              owed_by_partner_minor: { $ref: '#/components/schemas/Amount' }
+              fx_proof_reference: { type: [string, 'null'] }
+              simulation: { type: boolean }
+        totals:
+          type: array
+          items:
+            type: object
+            required:
+              [
+                connector,
+                source_currency,
+                currency,
+                count,
+                source_amount_minor,
+                received_minor,
+                owed_by_partner_minor,
+              ]
+            properties:
+              connector: { type: string }
+              source_currency: { type: string }
+              currency: { type: string }
+              count: { type: integer }
+              source_amount_minor: { $ref: '#/components/schemas/Amount' }
+              received_minor: { $ref: '#/components/schemas/Amount' }
+              owed_by_partner_minor: { $ref: '#/components/schemas/Amount' }
+        simulation: { type: boolean }
     TaxLine:
       type: object
       required: [tax_code, rule_version, base, amount_minor]
@@ -7370,6 +7716,7 @@ components:
           GROUP_CONTRIBUTION,
           WALLET_TOPUP,
           CARD_TOPUP,
+          INBOUND_TRANSFER,
         ]
     RevenueByCurrency:
       type: object

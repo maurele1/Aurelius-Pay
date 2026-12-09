@@ -57,6 +57,18 @@ describe('SimulatedFundingConnector (ADR-0028)', () => {
     expect(c.verifyChargeback(cb, undefined)).toBe(false);
   });
 
+  it('accepts a partner request only for the route it was signed for (ADR-0031)', () => {
+    const c = new SimulatedFundingConnector({ appEnv: 'test', key });
+    const body = { account_number: 'APCM1111222233334444' };
+    const route = 'POST /simulated-corridor/beneficiary-checks';
+    const sig = signFundingMessage(key, { route, ...body });
+    expect(c.verifyPartnerRequest({ route, ...body }, sig)).toBe(true);
+    expect(
+      c.verifyPartnerRequest({ route: 'POST /simulated-corridor/inbound-quotes', ...body }, sig),
+    ).toBe(false);
+    expect(c.verifyPartnerRequest({ route, ...body }, undefined)).toBe(false);
+  });
+
   it('asks mobile money payers to approve on their phone and card payers to use a hosted page', async () => {
     const c = new SimulatedFundingConnector({ appEnv: 'test', key });
     const momo = await c.startCollection({
