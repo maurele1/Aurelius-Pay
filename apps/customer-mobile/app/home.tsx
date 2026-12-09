@@ -75,6 +75,7 @@ function HomeContent({ account }: { account: Account }) {
     },
     { key: 'receive', label: t('home.receive'), go: () => router.push('/receive') },
     { key: 'topup', label: t('home.topup'), go: () => router.push('/topup') },
+    { key: 'diaspora', label: t('home.diaspora'), go: () => router.push('/diaspora') },
     { key: 'deposit', label: t('home.deposit'), go: () => router.push('/deposit') },
     { key: 'withdraw', label: t('home.withdraw'), go: () => router.push('/withdraw') },
   ];

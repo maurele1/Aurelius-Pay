@@ -16,6 +16,9 @@ import Nearby from '../../app/nearby/index';
 import NearbyRadio from '../../app/nearby/radio';
 import NearbyScan from '../../app/nearby/scan';
 import Deposit from '../../app/deposit';
+import Diaspora from '../../app/diaspora/index';
+import ReceivedReceipt from '../../app/diaspora/received/[id]';
+import Received from '../../app/diaspora/received/index';
 import TopupStatus from '../../app/topup/[id]';
 import Topup from '../../app/topup/index';
 import GroupScreen from '../../app/groups/[id]/index';
@@ -77,6 +80,9 @@ export const allRoutes = {
   'requests/[id]': RequestScreen,
   'coming-soon': ComingSoon,
   deposit: Deposit,
+  'diaspora/index': Diaspora,
+  'diaspora/received/index': Received,
+  'diaspora/received/[id]': ReceivedReceipt,
   'topup/index': Topup,
   'topup/[id]': TopupStatus,
   'withdraw/index': WithdrawPoint,

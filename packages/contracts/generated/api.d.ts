@@ -683,6 +683,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inbound-transfers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One transfer received through a corridor partner, for its beneficiary (receipt). */
+        get: operations["getInboundTransfer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ops/inbound-transfers/report": {
         parameters: {
             query?: never;
@@ -3109,7 +3126,24 @@ export interface components {
             /** @enum {string} */
             direction: "IN" | "OUT";
             /** @enum {string} */
-            kind: "PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "SALARY";
+            kind: "PAYMENT" | "REFUND" | "CASH_DEPOSIT" | "CASH_WITHDRAWAL" | "SALARY" | "TOPUP" | "INBOUND_TRANSFER" | "CARD_CHARGEBACK";
+            /**
+             * Format: uuid
+             * @description TOPUP and CARD_CHARGEBACK only; the top-up is GET /v1/wallet-topups/{id}.
+             */
+            wallet_topup_id?: string;
+            /**
+             * Format: uuid
+             * @description INBOUND_TRANSFER only (ADR-0031).
+             */
+            inbound_transfer_id?: string;
+            /** @description INBOUND_TRANSFER only: the source side as the licensed partner declared it (never booked). */
+            inbound?: {
+                source_currency: string;
+                source_amount_minor: components["schemas"]["Amount"];
+                fx_rate: string;
+                sender_country: string;
+            };
             /** @description SALARY only: the pay period. The employee sees the employer and the net received, never the batch, the other lines or the employer's fees. */
             salary_period?: string;
             /**
@@ -3127,7 +3161,11 @@ export interface components {
             principal_minor: components["schemas"]["Amount"];
             fee_minor: string | null;
             tax_total_minor: string | null;
-            counterparty: components["schemas"]["Recipient"];
+            /** @description Who paid or was paid. TOPUP and CARD_CHARGEBACK: display_name is the method (MTN_MOMO, ORANGE_MONEY, CARD) and account_number_masked the masked paying number or null. INBOUND_TRANSFER: the sender's masked name, no account number. */
+            counterparty: {
+                display_name: string | null;
+                account_number_masked: string | null;
+            };
             /** Format: date-time */
             occurred_at: string;
             simulation: boolean;
@@ -5889,6 +5927,31 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    getInboundTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Received transfer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundTransfer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     inboundTransfersMonthlyReport: {

@@ -2,7 +2,7 @@ import { newIdempotencyKey } from '@aurelius/ui/src/api/idempotency';
 import { Body, Button, Field, Heading, Notice, Row, Screen } from '@aurelius/ui/src/components';
 import { formatMinor, parseAmountInput } from '@aurelius/ui/src/money';
 import { StateView, useErrorText, useResource } from '@aurelius/ui/src/state';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking } from 'react-native';
@@ -65,7 +65,11 @@ function TopupForm({
   const { api, random } = useServices();
   const router = useRouter();
   const errorText = useErrorText();
-  const [method, setMethod] = useState<TopupMethod>(methods[0]!.method);
+  // "Envoyer au Cameroun" opens this screen on the card (?method=CARD) when it is open.
+  const wanted = useLocalSearchParams<{ method?: string }>().method;
+  const [method, setMethod] = useState<TopupMethod>(
+    methods.find((m) => m.method === wanted)?.method ?? methods[0]!.method,
+  );
   const [text, setText] = useState('');
   const [phone, setPhone] = useState('');
   const [quote, setQuote] = useState<WalletTopup | null>(null);

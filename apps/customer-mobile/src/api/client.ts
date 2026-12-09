@@ -30,6 +30,7 @@ export type PublicInvoice = Schemas['PublicInvoice'];
 export type AgentPoint = Schemas['AgentPoint'];
 export type WithdrawalQuote = Schemas['CashWithdrawalQuote'];
 export type WalletTopup = Schemas['WalletTopup'];
+export type InboundTransfer = Schemas['InboundTransfer'];
 export type TopupMethod = WalletTopup['method'];
 export type OpenFundingMethod = {
   method: Schemas['FundingMethod'];
@@ -405,6 +406,14 @@ export class Api extends ApiClient {
   }
   topup(id: string) {
     return this.send<WalletTopup>('GET', `/wallet-topups/${id}`);
+  }
+
+  // ---- money received from abroad (ADR-0031) ----
+  inboundTransfers() {
+    return this.send<{ inbound_transfers: InboundTransfer[] }>('GET', '/inbound-transfers');
+  }
+  inboundTransfer(id: string) {
+    return this.send<InboundTransfer>('GET', `/inbound-transfers/${id}`);
   }
 
   // ---- cash at an agent (spec ch. 11) ----
